@@ -1,0 +1,41 @@
+# Layer for the hatch Flux Kustomization (../../hatch.yaml): the instance
+# itself, behind the database and the migration layers next door - the
+# Deployment and its disruption budget, the Service, the Ingress and its
+# certificate, and the Flux image automation
+# that follows upstream's builds.
+#
+# The order below is the order the layer reads in: what runs, how it is
+# reached, what keeps three replicas behaving like three, the Ingress that
+# stands in front of it, the certificate it names, and last
+# the image objects that follow upstream's builds. Applied order is not
+# ordering in any operational sense - kustomize hands Flux one stream and
+# server-side apply sorts it - so this is for whoever reads the directory.
+#
+# The certificate landed ahead of the Ingresses that name it (AERIE-966) and
+# was correct on its own: cert-manager issues into `hatch-tls` whether or not
+# anything reads that Secret yet. The coupling between the two is that one
+# string. Until the certificate is Ready, Traefik answers this host with the
+# default TLSStore's `${DOMAIN}` wildcard - which does not cover a name outside
+# ${DOMAIN} - and a browser warns. Expected, and the only symptom.
+#
+# The image objects are correct on their own too, and for a related reason:
+# nothing in this layer is downstream of them, and the tag they select is read
+# back out of the site repository rather than from anything here.
+#
+# Every namespaced manifest filed here declares `namespace: hatch` in its own
+# metadata. The one exception is the ImageRepository/ImagePolicy pair in
+# image-automation.yaml, which declares `namespace: flux-system` like every
+# other image object in the tree - image-reflector-controller watches its own
+# namespace, and the ImageUpdateAutomation that reads the policy lives there.
+# That exception is also why none of these three layers carries a
+# `namespace:` transformer: it would be the tidier way to guarantee the rest,
+# and it would relocate the pair. ../../trading/app/ is the same arrangement.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+  - ingress.yaml
+  - certificate.yaml
+  - image-automation.yaml

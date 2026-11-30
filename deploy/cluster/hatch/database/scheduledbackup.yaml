@@ -1,0 +1,32 @@
+# AERIE-963 - nightly base backups through the same barman-cloud plugin
+# ./cluster.yaml's `plugins:` block already enables for continuous WAL
+# archiving. Modeled on ../../trading/database/scheduledbackup.yaml.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: hatch-pg-daily
+  namespace: hatch
+spec:
+  cluster:
+    name: hatch-pg
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  # Six fields, not five - CNPG's schedule carries a leading seconds field. A
+  # five-field expression is accepted and silently fires an hour off from what
+  # it reads as.
+  #
+  # 02:30, chosen against what else already runs on these nodes rather than
+  # against anything about this database. Taken: 01:00 immich-pg's base
+  # backup, 01:30 trading-pg's, 02:00 aerie-pg's, 03:10 the restic backup,
+  # 04:00 Sundays the restic verify. 02:30 is the gap between the last CNPG
+  # backup and the restic run, so no two clusters compress and upload at once.
+  #
+  # Nodes run UTC (Linux VMs with no TZ set, and CNPG's scheduler has no
+  # timezone field), which is the frame every schedule above is in.
+  schedule: "0 30 2 * * *"
+  backupOwnerReference: self
+  # Take the first base backup on apply rather than waiting for 02:30 - which
+  # is what makes this story's gate ("a completed backup within a day of the
+  # cluster coming up") checkable in the same sitting it is committed in.
+  immediate: true

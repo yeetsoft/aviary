@@ -1,0 +1,27 @@
+# GENERATED FILE - do not edit.
+#
+# Every ExternalSecret the map asks for, one file per target Secret.
+#
+# Source:    scripts/secrets/parameters.json
+# Generator: scripts/secrets/New-ExternalSecrets.ps1
+# Step:      docs/plans/swarm/phase-3-platform-services.md 3b.6
+#
+# Regenerate:  pwsh ./scripts/secrets/New-ExternalSecrets.ps1
+# Verify:      pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -Check   (ci.yml runs this)
+#
+# An edit here survives until the next run of either, and then loses. The
+# paths, the target namespace, the Secret name and the key inside it are all
+# fields of parameters.json - change one there.
+#
+# Rendered into this layer, not infra-config, because the credential arrives
+# after the manifest merges: an unseeded parameter stalls this layer and not
+# the cluster. This layer's own kustomization.yaml must list this directory
+# by hand - nothing checks that.
+#
+# Referenced by the owning layer's own kustomization.yaml, not by the
+# infra-config one. That layer has to start after infra-controllers, which
+# registers the ExternalSecret CRD every file here is an instance of.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - tailscale-operator-oauth.yaml

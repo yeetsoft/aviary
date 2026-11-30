@@ -1,0 +1,118 @@
+# AERIE-967 - the standalone Hatch instance's database, as something that
+# exits 0. The same thin-wrapper shape verify-data-tier.yml and every other
+# verify-*.yml in this directory established: check out the repo, ensure
+# PowerShell and the OpenSSH client, and hand every decision to one script.
+#
+# **Its own gate rather than a widening of two that already exist**, and the
+# repository is what decided it. verify-data-tier.yml asserts the cluster
+# plan's Phase 4b exit criteria and takes its instance count from
+# POSTGRES_INSTANCES - Aerie's own knob, not this tenant's. verify-backup.yml
+# is Phase 8b, and most of it is restic and Longhorn. Neither is a
+# database-agnostic gate, and the silo that proved the gap is `trading`: a full
+# tenant with its own CNPG cluster and no verify-* coverage anywhere.
+#
+# So scripts/k3s/Test-HatchInstance.ps1 takes -Namespace, -Cluster and
+# -ClusterManifestPath, defaulted to hatch / hatch-pg / the hatch silo's
+# committed manifest. This workflow passes none of them: it is the gate for
+# the instance this epic built. Reaching a second tenant is three arguments to
+# the same script, by hand or from a sibling workflow, with nothing to rewrite
+# - which is the whole reason the parameters exist. Adding one is its own
+# ticket.
+#
+# What it asserts, and nothing else: hatch-pg is ready at the instance count
+# its manifest declares, those instances sit on that many distinct nodes, a
+# Backup completed inside the last 36 hours, and continuous WAL archiving is
+# healthy into the prefix the ObjectStore names. A check it cannot evaluate is
+# reported as a failure rather than skipped, so a run against a cluster that is
+# off fails loudly instead of passing quietly.
+#
+# It says nothing about whether a restore from those backups works. That is a
+# rehearsal, recorded by date in docs/disaster-recovery.md, and no re-runnable
+# gate can stand in for one.
+#
+# Billing: `runs-on` pins `self-hosted`, so runs never land on a GitHub-hosted
+# runner (which has no route to the node's LAN address anyway) and never
+# consume Actions minutes.
+name: 'Verify: Hatch instance'
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'Runner to dispatch from (any host works - it needs SSH to the nodes)'
+        required: true
+        type: string
+      ip_address:
+        description: "A k3s server's LAN address. Any server - everything read here is cluster state"
+        required: true
+        type: string
+
+# Read-only, so two concurrent runs cannot corrupt anything - but they would
+# interleave their output in the same summary and prove nothing twice, so a
+# second dispatch waits rather than doubling up.
+concurrency:
+  group: verify-hatch
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Hatch instance gate
+    runs-on: [self-hosted, '${{ inputs.host }}']
+
+    # One SSH round trip reading four object sets, and no exec into a pod.
+    # Nothing here waits on a reconciliation.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
+    # AE-70. History is thin, so the floor applies.
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out provisioning scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Before anything else PowerShell-shaped. `shell: powershell` is
+      # implemented as a dot-source of a temp .ps1, which an execution policy of
+      # Restricted - the Windows *client* default - refuses outright, so the
+      # `Set-ExecutionPolicy -Scope Process` inside every step below is in the
+      # file that will not load. See the action, and scripts/runner/README.md.
+      - name: Ensure PowerShell can run repository scripts
+        uses: ./.github/actions/ensure-powershell
+
+      - name: Ensure runner dependencies
+        shell: powershell
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
+
+      # ASCII only in this block - no em dashes, no curly quotes, in code OR in
+      # comments. The runner writes it to a temp .ps1 as UTF-8 with no BOM and
+      # Windows PowerShell 5.1 decodes that as CP1252, where an em dash's third
+      # byte is a curly closing quote and PowerShell treats curly quotes as real
+      # string delimiters. See cutover-tag-snapshot.yml for the full account.
+      - name: Assert hatch-pg is sized, spread, backed up and archiving
+        shell: powershell
+        env:
+          IP_ADDRESS: ${{ inputs.ip_address }}
+
+          # Same keypair every provision-*/verify-* workflow uses.
+          NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+
+          if (-not $env:NODE_SSH_PRIVATE_KEY) {
+            throw "NODE_SSH_PRIVATE_KEY is not set. It's the same repository secret provision-0-new-node.yml already requires."
+          }
+
+          & .\scripts\k3s\Test-HatchInstance.ps1 `
+            -IPAddress $env:IP_ADDRESS `
+            -SshPrivateKey $env:NODE_SSH_PRIVATE_KEY
+
+          # Same reason every other verify-*.yml propagates this explicitly:
+          # `exit` inside a script invoked with & sets $LASTEXITCODE without
+          # ending the caller.
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

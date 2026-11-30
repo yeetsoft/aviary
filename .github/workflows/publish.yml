@@ -1,0 +1,184 @@
+name: Build and publish containers
+
+# Triggered directly off the push, in parallel with the "Build and test" CI
+# workflow, rather than waiting for CI to finish first. Each job builds its
+# image optimistically and only pushes it once CI reports success for the
+# same commit (see .github/actions/wait-for-ci). This assumes main usually
+# builds cleanly; if CI fails, the already-built image is simply discarded.
+#
+# Note for any job below that uses sparse-checkout: a local `uses: ./path`
+# action is resolved from the workspace on disk, not fetched, so every such
+# job must also list the action's directory in its sparse-checkout or it fails
+# with "Can't find 'action.yml' ... under .github/actions/<name>".
+on:
+  push:
+    branches: [main]
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  detect-backup-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      backup-changed: ${{ steps.filter.outputs.changed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            containers/backup
+            .github/actions/detect-image-changes
+
+      - name: Check for changes under containers/backup
+        id: filter
+        uses: ./.github/actions/detect-image-changes
+        timeout-minutes: 2
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/aerie-backup
+          path: containers/backup
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  build-and-push-backup-image:
+    needs: detect-backup-changes
+    if: needs.detect-backup-changes.outputs.backup-changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            containers/backup
+            .github/actions/wait-for-ci
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/aerie-backup
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ github.sha }}
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        timeout-minutes: 2
+        with:
+          context: ./containers/backup
+          file: ./containers/backup/Dockerfile
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Wait for CI to succeed
+        uses: ./.github/actions/wait-for-ci
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker image
+        timeout-minutes: 2
+        run: docker push --all-tags ghcr.io/${{ github.repository_owner }}/aerie-backup
+
+  detect-kuma-provision-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      kuma-provision-changed: ${{ steps.filter.outputs.changed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            containers/kuma-provision
+            .github/actions/detect-image-changes
+
+      - name: Check for changes under containers/kuma-provision
+        id: filter
+        uses: ./.github/actions/detect-image-changes
+        timeout-minutes: 2
+        with:
+          image: ghcr.io/${{ github.repository_owner }}/aerie-kuma-provision
+          path: containers/kuma-provision
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  build-and-push-kuma-provision-image:
+    needs: detect-kuma-provision-changes
+    if: needs.detect-kuma-provision-changes.outputs.kuma-provision-changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            containers/kuma-provision
+            .github/actions/wait-for-ci
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata (tags, labels) for Docker
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/aerie-kuma-provision
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ github.sha }}
+
+      - name: Build Docker image
+        uses: docker/build-push-action@v7
+        timeout-minutes: 2
+        with:
+          context: ./containers/kuma-provision
+          file: ./containers/kuma-provision/Dockerfile
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Wait for CI to succeed
+        uses: ./.github/actions/wait-for-ci
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker image
+        timeout-minutes: 2
+        run: docker push --all-tags ghcr.io/${{ github.repository_owner }}/aerie-kuma-provision
+

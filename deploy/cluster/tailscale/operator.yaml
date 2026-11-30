@@ -1,0 +1,100 @@
+# Kept in the component's own namespace for the reason
+# ../../infrastructure/controllers/external-secrets.yaml gives for its own:
+# the whole component is this one file, and the HelmRelease's sourceRef then
+# needs no namespace field and so does not rely on cross-namespace source
+# references being permitted.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: tailscale
+  namespace: tailscale
+spec:
+  # Only new *versions* are discovered by this poll, and the release below
+  # names one exact version, so it changes nothing until a commit does.
+  interval: 1h
+  url: https://pkgs.tailscale.com/helmcharts
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tailscale-operator
+  namespace: tailscale
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: tailscale-operator
+      # Exact, never a range - the same argument ../../infrastructure/
+      # controllers/external-secrets.yaml makes about its own pin. Chart
+      # version and appVersion are identical in this chart, published as
+      # 1.104.7 / v1.104.7, current at the time this layer was written.
+      version: 1.104.7
+      sourceRef:
+        kind: HelmRepository
+        name: tailscale
+  # 10m, matching ../tailscale.yaml's own timeout for the Kustomization: one
+  # Deployment, two small images (the operator and the proxy it is templated
+  # against), no post-install hook.
+  timeout: 10m
+  install:
+    remediation:
+      retries: 1
+  upgrade:
+    remediation:
+      retries: 1
+    # A failed upgrade otherwise leaves behind whatever it managed to create
+    # before it stopped, and the next attempt then collides with objects Helm
+    # does not believe it owns.
+    cleanupOnFail: true
+  values:
+    # ---------------------------------------------------------------------
+    # oauth - deliberately absent
+    # ---------------------------------------------------------------------
+    # Left unset rather than written as `oauth: {}`, so two things both stay
+    # true: the chart's own oauth-secret.yaml template only renders when
+    # oauth.clientId is set, so leaving this out means the chart creates no
+    # Secret of its own: and the chart's Deployment always mounts a Secret
+    # named `operator-oauth` (the chart's fullname, which defaults to the
+    # literal string `operator` regardless of the release name above, plus
+    # `-oauth`) when neither oauth nor oauthSecretVolume is set. That is the
+    # same name and the same two keys - `client_id`, `client_secret` - that
+    # scripts/secrets/parameters.json's tailscale-operator/client-id and
+    # tailscale-operator/client-secret blocks write, generated into
+    # ./external-secrets/. One pre-existing Secret, and this chart never
+    # tries to template a second one over it.
+
+    # ---------------------------------------------------------------------
+    # The Kubernetes API, off the business tailnet - a chart bump must not be
+    # able to turn this on
+    # ---------------------------------------------------------------------
+    # "false" is already the chart's own default; written anyway so a future
+    # chart version that changes that default cannot change this installation
+    # without a line here also changing. AE-62's decision: this operator's
+    # only job is the one proxy Service AE-66 adds, never the apiserver.
+    apiServerProxyConfig:
+      mode: "false"
+
+    # operatorConfig.hostname is left at its chart default, `tailscale-
+    # operator` - not set here - so the admin console shows the operator
+    # under a name that says what it is.
+    #
+    # proxyConfig.defaultTags is left at its chart default, `tag:k8s` - not
+    # set here either. AE-63's business tailnet policy owns that tag by
+    # `tag:k8s-operator`, which is operatorConfig.defaultTags' own default and
+    # also left unset.
+
+    # ---------------------------------------------------------------------
+    # Resources
+    # ---------------------------------------------------------------------
+    # The chart ships operatorConfig.resources: {} - no request, no limit,
+    # and no commented-out suggestion the way external-secrets' chart carries
+    # one. 10m / 32Mi matches this tree's other small controllers anyway
+    # (../../infrastructure/controllers/external-secrets.yaml). No memory
+    # limit: this operator is not in Postgres's or the app tier's data path,
+    # and an OOMKill here costs a restart, not a stuck rollout. No CPU limit,
+    # the same rule 5b.11 states for every workload in this tree.
+    operatorConfig:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi

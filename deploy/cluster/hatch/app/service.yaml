@@ -1,0 +1,24 @@
+# AERIE-976 - how the Ingress in front of the instance reaches the pods.
+#
+# The port is *named*, and that is load-bearing rather than tidy, for the
+# reason ../../trading/app/service.yaml gives about its own: a scrape or a
+# route that selects an endpoint by port name stops silently when the name
+# changes, with nothing reporting a fault. AERIE-967's PodMonitor is the
+# selector that will read it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: hatch-api
+  namespace: hatch
+  labels:
+    app.kubernetes.io/name: hatch
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: aerie
+spec:
+  selector:
+    app.kubernetes.io/name: hatch
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

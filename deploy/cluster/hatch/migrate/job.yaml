@@ -1,0 +1,162 @@
+# AERIE-975 - the schema migration, in its own layer and ahead of everything
+# that reads the schema.
+#
+# The upstream api image carries its own migration mode: src/Hatch.Api's
+# Program.cs reads HATCH_MIGRATE and, when it is `1`, migrates the core context
+# and every registered module context and exits before app.Run(). So this Job
+# runs the *same build* as the replicas it precedes rather than a second image
+# that can drift from them - the property
+# charts/aerie/templates/migrate-job.yaml is built around on Aerie's own side,
+# reached here with the same image and the same ${HATCH_IMAGE_TAG} the
+# Deployment next door reads.
+#
+# A layer rather than an init container, which ../../hatch.yaml's header
+# argues at length: an init container is run by every replica, and this API
+# runs three.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hatch-migrate
+  namespace: hatch
+  labels:
+    app.kubernetes.io/name: hatch
+    app.kubernetes.io/component: migrate
+    app.kubernetes.io/part-of: aerie
+spec:
+  # Two retries, for the ordinary race rather than for the DDL: the layer's
+  # dependsOn already waits on a Ready CNPG Cluster, so the only thing left to
+  # lose is a primary mid-failover. A migration that fails three times is one
+  # to go and read the logs of, which is what the absent TTL below keeps.
+  backoffLimit: 2
+  # **No ttlSecondsAfterFinished, deliberately.** A Job that deletes itself on
+  # success is one Flux re-creates on the next reconcile - a migration that
+  # runs again for no reason - and it takes its own logs with it, which are the
+  # only record of what the migration that ran last Tuesday did. Without a TTL
+  # there is exactly one Job on the cluster at a time, replaced when the tag
+  # moves. That is the same property charts/aerie/templates/migrate-job.yaml
+  # buys with `helm.sh/hook-delete-policy: before-hook-creation`.
+  #
+  # What makes "replaced when the tag moves" true is `force: true` on this
+  # layer's Kustomization (../../hatch.yaml) - a Job's spec is immutable once
+  # created, so an image tag that changes underneath it is an apply that would
+  # otherwise be rejected. The arithmetic ruling out the alternative - a Job
+  # name carrying the tag - is written there.
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hatch
+        app.kubernetes.io/component: migrate
+        app.kubernetes.io/part-of: aerie
+    spec:
+      restartPolicy: Never
+      # No API access of any kind, stated rather than left to the default,
+      # which is true: a migration reads a database and nothing else.
+      automountServiceAccountToken: false
+      # **No imagePullSecrets.** The ghcr.io/yeetsoft/* packages are public
+      # (decided on AERIE-960), so the pull needs no credential - the one
+      # workload in this tree that carries none. A refused pull here is
+      # upstream's package visibility, not a missing Secret; see
+      # ../app/image-automation.yaml's footer.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: "ghcr.io/yeetsoft/hatch-api:${HATCH_IMAGE_TAG}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # As charts/aerie/values.yaml sizes the same work: a migration is a
+          # burst of EF model building against a database that answers in
+          # milliseconds, and the memory limit is 2x the request as every
+          # limit in this repository is.
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          env:
+            # Docker, as both the chart's api Deployment and its migrate Job
+            # set, and it reads like a mistake without this note: the image's
+            # own appsettings.Docker.json carries connection strings naming the
+            # compose stack's `db` container. The block below overrides them,
+            # because .NET adds the environment provider *after* the JSON
+            # files.
+            - name: DOTNET_ENVIRONMENT
+              value: Docker
+            # The migrate-mode switch. Migrates and exits, instead of serving.
+            - name: HATCH_MIGRATE
+              value: "1"
+            # Written though the image's appsettings.json already defaults to
+            # it - which is the reason to write it. The manifest is where an
+            # operator reads the posture, and a default that moves upstream
+            # must not quietly move the wall before an operator has decided
+            # to. The operator has: the wall is up, and nobody reaches the
+            # board without a Google sign-in at /apps/auth/ or an API key. This
+            # Job writes the log line that says how the first Administrator
+            # comes to exist, which it can only describe for the wall the
+            # replicas actually run with - so the Deployment next door carries
+            # the same line, and the two cannot disagree about whether this
+            # install has a wall. Lowering it is this line and that one back to
+            # "false"; nothing is lost.
+            - name: Auth__Enabled
+              value: "true"
+            # The Google client, as the Deployment next door reads it and for
+            # the same reason this Job repeats Auth__Enabled: one host, one
+            # configuration, so a migration never boots against an auth
+            # section the replicas do not share. That file has the long form.
+            - name: Auth__Google__ClientId
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-google-oauth
+                  key: client-id
+            - name: Auth__Google__ClientSecret
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-google-oauth
+                  key: client-secret
+            - name: Auth__Google__RedirectUri
+              value: "https://${HATCH_HOST}/api/auth/google/callback"
+            # Credentials from the Secret CNPG generated for the `hatch` role
+            # (../database/cluster.yaml's bootstrap.initdb). libpq's own
+            # variable names, which is also what psql in a debugging shell
+            # reads - the same block ../database/quartz-ddl-job.yaml uses.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-pg-app
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-pg-app
+                  key: password
+            # $(VAR), not ${VAR}: this is Kubernetes' own expansion, resolved
+            # by the kubelet against the two variables above. ${VAR} would be
+            # eaten by Flux's postBuild substitution before the pod ever saw
+            # it - and, substituting in strict mode, it would fail the whole
+            # layer's build rather than arrive empty.
+            #
+            # The host is the CNPG primary's read-write Service, not the
+            # Secret's `host` key: two databases live on one cluster and only
+            # one of them is the Secret's own `dbname`. Same reason
+            # ../database/quartz-ddl-job.yaml writes `quartz` as a literal.
+            - name: ConnectionStrings__Hatch
+              value: "Host=hatch-pg-rw;Port=5432;Database=hatch;Username=$(PGUSER);Password='$(PGPASSWORD)'"
+            - name: ConnectionStrings__Quartz
+              value: "Host=hatch-pg-rw;Port=5432;Database=quartz;Username=$(PGUSER);Password='$(PGPASSWORD)'"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # readOnlyRootFilesystem above leaves nowhere for .NET's own
+        # Path.GetTempPath() writes to land - the same reasoning
+        # charts/aerie/templates/migrate-job.yaml gives.
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,129 @@
+# AERIE-966, part 2 of the host's own TLS: one Certificate, for one name, in
+# the namespace that serves it.
+#
+# The wildcard next door (../../infrastructure/config/wildcard-certificate.yaml)
+# covers every hostname under ${DOMAIN} and this one is not under it. That is
+# the whole reason this object exists - there is no third option between a
+# wildcard that cannot reach this name and a certificate issued for it alone.
+#
+# ---------------------------------------------------------------------------
+# Why this lives in `hatch` and not in kube-system
+#
+# The wildcard sits in kube-system because a `default` TLSStore can only read a
+# Secret in its own namespace, and Traefik's k3s install lives there. None of
+# that applies here. cert-manager writes the Secret into the Certificate's own
+# namespace, and Traefik resolves an Ingress's `tls.secretName` in the
+# *Ingress's* namespace - so a certificate one Ingress names directly belongs
+# beside that Ingress, and this is the namespace the hatch silo serves from.
+#
+# The Secret is `hatch-tls`, the name the Ingress `tls:` block expects. That is
+# the only coupling between the two, and it is a string that has to match.
+#
+# ---------------------------------------------------------------------------
+# Expect the `hatch` Kustomization to report NotReady while this is issuing
+#
+# A Certificate carries status conditions, so the layer's `wait: true` blocks
+# on this object until it issues. One DNS-01 challenge means one Route53
+# change reaching INSYNC (up to 120s) and then a propagation wait against the
+# public resolvers ../../infrastructure/controllers/cert-manager.yaml names.
+# One challenge here rather than the wildcard's two, because a single name
+# needs no apex companion - but one is still long enough to outrun a layer
+# timeout on a first issuance.
+#
+# That is the intended report and not a fault. The Kustomization retries, the
+# Certificate keeps its own state across the retry, and the layer goes Ready
+# once the order completes. The number worth reading is
+# `kubectl describe certificate hatch -n hatch`, not the Kustomization's.
+# ---------------------------------------------------------------------------
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: hatch
+  namespace: hatch
+spec:
+  secretName: hatch-tls
+  # ###################################################################
+  # THE SECOND DELIBERATE STOP OF THIS KIND IN THE TREE.
+  #
+  # This says `letsencrypt-staging`, and it is committed that way on
+  # purpose - the same stop wildcard-certificate.yaml established, and
+  # the second issuance in this cluster's life to have earned one.
+  # Issue against staging first, read the result, and only then change
+  # this one word to `letsencrypt-prod` and commit again.
+  #
+  # What is unproven here is not the propagation self-check - 3b.10
+  # proved that. It is the three things this host introduces, and each
+  # fails differently:
+  #   - a `selector.dnsZones` that fails to match, which is an Order
+  #     sitting with no solver configured, reported only in an event;
+  #   - a wrong HATCH_ROUTE53_HOSTED_ZONE_ID, which is NoSuchHostedZone
+  #     on the Challenge;
+  #   - the hatch solver's own Route53 credential. It is a SECOND IAM
+  #     user, in the AWS account that owns this host's zone rather than
+  #     the one 3b.10 proved - an IAM policy grants access to resources
+  #     in its own account, so there is nothing to widen. A key that is
+  #     missing, wrong or scoped to the other zone is AccessDenied on
+  #     the Challenge.
+  # Against production each attempt spends one of five duplicate
+  # certificates per registered domain per week; against staging there
+  # is no comparable limit and the loop closes in minutes.
+  #
+  #   1. Watch the order:
+  #        kubectl describe certificate hatch -n hatch
+  #        kubectl get challenges -A
+  #      One challenge, reaching valid. A challenge stuck `pending` for
+  #      minutes is one of the three above.
+  #   2. When the certificate reports Ready=True, confirm what signed it
+  #      and what it covers:
+  #        kubectl get secret hatch-tls -n hatch \
+  #          -o jsonpath='{.data.tls\.crt}' | base64 -d | \
+  #          openssl x509 -noout -issuer -ext subjectAltName
+  #      Expect a STAGING issuer and exactly one name in the SAN list -
+  #      the host itself, and no wildcard.
+  #   3. Then flip the name below to `letsencrypt-prod` and commit.
+  #
+  # Nothing else has to be done to make that flip take effect, and the
+  # staging Secret must NOT be deleted first. The certificates-trigger
+  # controller's policy chain includes SecretIssuerAnnotationsMismatch,
+  # so a changed issuerRef is itself a re-issuance trigger - the Secret
+  # carries the issuer it was signed by as an annotation and the
+  # mismatch is what fires. wildcard-certificate.yaml has the longer
+  # account of why deleting it is worse than useless.
+  # ###################################################################
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  # One name, and no wildcard sibling. The zone above this host belongs to
+  # whoever owns that domain and this installation owns one name in it; a
+  # wildcard there would be a certificate for names it does not serve. This is
+  # also the value the second solver in
+  # ../../infrastructure/config/cluster-issuers.yaml selects on, so the two
+  # read the same token or the challenge finds no solver.
+  dnsNames:
+    - "${HATCH_HOST}"
+# ---------------------------------------------------------------------------
+# What is deliberately absent - the same five omissions
+# ../../infrastructure/config/wildcard-certificate.yaml's footer argues for,
+# and for the same reasons, which are properties of Let's Encrypt and
+# cert-manager rather than of the wildcard.
+#
+# No `commonName`. Let's Encrypt stopped including a CN in issued certificates
+# in 2025 and every validator has read the SAN list for far longer.
+#
+# No `duration` / `renewBefore`. Let's Encrypt issues for 90 days and
+# cert-manager renews at two thirds of the actual lifetime, which is a renewal
+# 30 days out. A duration Let's Encrypt does not honour is a number in this
+# file the certificate does not have.
+#
+# No `privateKey.rotationPolicy`. It defaults to `Always` since cert-manager
+# v1.18 - a new key on every re-issuance, including the staging-to-production
+# flip above. Set explicitly it would read as a decision; the decision is to
+# take the default and to know what it is.
+#
+# No `revisionHistoryLimit`, which defaults to 1: one CertificateRequest kept
+# per Certificate rather than one object per renewal forever.
+#
+# No Namespace object. ../../infrastructure/config/namespaces.yaml owns the
+# `hatch` namespace, along with every other tenant namespace in the tree - and
+# its own header says why it is there rather than in the layer that fills it.
+# ---------------------------------------------------------------------------

@@ -1,0 +1,29 @@
+# AERIE-976 - what makes three replicas survive a node drain as three rather
+# than as one eviction wave.
+#
+# maxUnavailable: 1, not minAvailable, the choice
+# charts/aerie/templates/poddisruptionbudgets.yaml writes out at length and
+# ../../trading/runs/worker-pdb.yaml repeats: a PDB expressed as a floor turns
+# a planned reboot into a stuck `kubectl drain` the moment the replica count
+# changes underneath it, and a PDB that blocks maintenance is worse than no
+# PDB at all - it fails during the maintenance window, which is the one time
+# nobody is watching for it.
+#
+# The selector is the Deployment's selector labels, not its full label set: a
+# PDB selects pods, and ./deployment.yaml's `matchLabels` is the pair that
+# identifies them.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: hatch-api
+  namespace: hatch
+  labels:
+    app.kubernetes.io/name: hatch
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: aerie
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hatch
+      app.kubernetes.io/component: api

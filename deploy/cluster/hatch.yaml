@@ -1,0 +1,186 @@
+# The hatch silo: one standalone Hatch instance, database and API, on the
+# house cluster. Not the `hatch.${DOMAIN}` module that ships inside
+# Aerie.Api - that one stays where it is and nothing here touches it. This
+# silo runs the product's own build, from the product's own repository and its
+# own images, against a database of its own.
+#
+# ---------------------------------------------------------------------------
+# Why this is a top-level layer and not a directory inside ./apps
+#
+# The same two arguments ./photos.yaml makes about Immich and ./trading.yaml
+# makes about the trading silo, and the second one lands harder here than it
+# does for either:
+#
+#   - ./apps.yaml carries `wait: true` and holds the family's own site tier. A
+#     Hatch that will not converge - a migration that fails, an image tag
+#     upstream has not published yet - must not be able to hold the house's
+#     HelmRelease NotReady. Inside ./apps it would be exactly that, and this
+#     tenant's failure modes are not in this repository's hands at all.
+#   - The source is another repository. Everything in ./apps is built from
+#     this tree; this silo tracks upstream's `main` and follows its image
+#     tags. A tenant whose code Aerie does not own is the extraction seam
+#     ./trading.yaml describes, already extracted - so it gets the containment
+#     that shape is for rather than being nested inside a layer it has nothing
+#     to do with.
+#
+# ---------------------------------------------------------------------------
+# Three Kustomizations, where ./trading.yaml has two
+#
+# hatch-database is the data half: the CNPG Cluster, its WAL destination, the
+# databases and the nightly base backup. hatch is the application half: the
+# Deployment, its Service, the path-rewrite Middleware, the Ingress and the
+# image automation. Between them, and unlike trading, a third: hatch-migrate,
+# one Job running the api image in its migration mode.
+#
+# That middle layer is the difference, and the reason is replica count rather
+# than taste. Trading migrates in an init container, which is correct for a
+# single-replica Deployment and wrong for this one: every replica runs the
+# init container, so a migration there is either serialized behind a
+# one-at-a-time rollout or run concurrently by three pods against one
+# database. This API runs three replicas, so the migration is hoisted out into
+# a layer of its own, where it runs exactly once and `wait: true` on it is
+# what the application half's dependsOn means. ../cluster/data/schema is the
+# same shape for the same reason: one-shot Jobs against a database that is
+# already up, split from the layer that brought it up.
+#
+# Each of the three lands with a story of its own. This file and the three
+# directories it points at are AERIE-962; ../cluster/hatch/database is filled
+# by AERIE-963, ../cluster/hatch/migrate and ../cluster/hatch/app by AERIE-964.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hatch-database
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  # 10m, matching trading-database and data-cluster: this brings up a Postgres
+  # primary from a cold local-path PVC and, on a first reconcile, pulls the
+  # operand image before it can start.
+  timeout: 10m
+  dependsOn:
+    - name: infra-config
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./deploy/cluster/hatch/database
+  prune: true
+  # What makes the boundary the two layers downstream depend on real rather
+  # than decorative - without it this is Ready as soon as the Cluster object is
+  # *applied*, not once CNPG reports it healthy, and the migration Job below
+  # would spend its backoffLimit failing to connect to a primary that does not
+  # exist yet.
+  wait: true
+  postBuild:
+    substituteFrom:
+      # ${WAL_BUCKET} and ${POSTGRES_INSTANCES}, for the Cluster and its
+      # ObjectStore. `optional` stays false: a missing ConfigMap should fail
+      # reconciliation loudly rather than substitute an empty string into a
+      # backup destination.
+      - kind: ConfigMap
+        name: aerie-cluster-config
+---
+# The migration half. One Job, and nothing else.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hatch-migrate
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  # 5m, matching data-schema - the one other layer in the tree that is nothing
+  # but one-shot Jobs against a database that is already up. Shorter than
+  # either neighbour on purpose: the database is Ready before this starts, and
+  # a migration still running at five minutes is a migration to go and look at
+  # rather than one to keep waiting on.
+  timeout: 5m
+  dependsOn:
+    # The database, and site-config. site-config is here for one value:
+    # ${HATCH_IMAGE_TAG} lives in the site repo's aerie-image-tags ConfigMap,
+    # which site-config is what applies. Reconciling before it exists fails
+    # the substitution outright - kustomize-controller substitutes in strict
+    # mode - which reads as a broken manifest rather than as the ordering
+    # problem it is.
+    - name: hatch-database
+    - name: site-config
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./deploy/cluster/hatch/migrate
+  prune: true
+  # A Job's spec is immutable once created, so the Job this layer carries
+  # cannot be updated in place when ${HATCH_IMAGE_TAG} moves: the apply is
+  # rejected, and without this the layer would sit NotReady with a stale
+  # migration while the tag it is meant to precede rolled past it. `force`
+  # deletes and re-creates the object instead, which is what makes "one Job at
+  # a time, replaced when the tag moves" true (../cluster/hatch/migrate/job.yaml
+  # on why it also carries no ttlSecondsAfterFinished).
+  #
+  # The alternative - a Job name carrying the tag, so each tag gets its own
+  # object - is ruled out by arithmetic rather than taste. Upstream publishes
+  # `<14-digit timestamp>-<40-hex sha>` (its .github/workflows/publish.yml), 55
+  # characters; `hatch-migrate-` in front of that is 69, past the 63 a Job name
+  # has to fit inside, because the name becomes the `job-name` label on every
+  # pod the Job makes. ./trading/app/deployment.yaml records the same
+  # arithmetic reaching the same wall from the other side.
+  #
+  # `force` is a blunt instrument and this is where it is least blunt: it is
+  # scoped to the Kustomization that carries it, and this layer holds exactly
+  # one object, so there is nothing else it can force.
+  force: true
+  # The whole point of the layer: the application half's dependsOn means
+  # "the schema is migrated", which is only true if this waits for the Job to
+  # succeed rather than reporting Ready once it has been applied.
+  wait: true
+  postBuild:
+    substituteFrom:
+      # Both, and Flux merges tokens across every ConfigMap named here, so the
+      # manifests draw from either without caring which holds a given key:
+      # aerie-cluster-config for the cluster's own values, and aerie-image-tags
+      # (the site repo, via site-config above) for ${HATCH_IMAGE_TAG} - which
+      # is a fact about one installation's deployment, exactly the kind of
+      # thing docs/ethos.md keeps out of this repository. Neither is optional.
+      - kind: ConfigMap
+        name: aerie-cluster-config
+      - kind: ConfigMap
+        name: aerie-image-tags
+---
+# The application half.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hatch
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  # 15m, matching trading and apps: a first pull of an image nothing on the
+  # node has seen, then three replicas spread across three nodes reaching
+  # Ready against a readiness probe that touches the database.
+  timeout: 15m
+  dependsOn:
+    # The migration, and site-config for ${HATCH_IMAGE_TAG} - the same value
+    # the middle layer reads, named again because dependsOn is not transitive
+    # in what it guarantees about a substitution source: hatch-migrate being
+    # Ready says the Job ran, not that the ConfigMap is still there.
+    - name: hatch-migrate
+    - name: site-config
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./deploy/cluster/hatch/app
+  prune: true
+  # The phase gate as much as the ordering: a Deployment whose pods never go
+  # Ready should surface as this Kustomization staying NotReady rather than as
+  # a green reconciliation over something that never converged.
+  wait: true
+  postBuild:
+    substituteFrom:
+      # As hatch-migrate above, and for the same reasons: ${DOMAIN},
+      # ${HATCH_HOST} and ${IMAGE_REGISTRY} from the cluster's own ConfigMap,
+      # ${HATCH_IMAGE_TAG} from the site repo's. Neither is optional.
+      - kind: ConfigMap
+        name: aerie-cluster-config
+      - kind: ConfigMap
+        name: aerie-image-tags

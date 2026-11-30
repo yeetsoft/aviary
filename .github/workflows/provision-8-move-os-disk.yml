@@ -1,0 +1,217 @@
+# Step 8 of the provisioning pipeline: move one node's OS disk onto its host's
+# fastest volume as a fixed VHDX, and grow it.
+#
+# For a node built before scripts/hyperv/README.md's on-disk layout rule, or
+# one whose host has gained a faster volume since. Nodes built by Provision 0
+# already land this way and never need this.
+#
+# **Once per node, one node at a time.** Quorum is a majority of the etcd
+# membership, so exactly one node may be down at a time in a three-node
+# cluster. The script refuses to start when taking the target down would lose
+# quorum, but nothing stops two humans dispatching this twice at once - hence
+# the concurrency group below, which is keyed on the *workflow* rather than on
+# the VM. That is deliberate and is the one place this differs from Provision
+# 5 and 7.
+#
+# **`runs-on` picks the host, not just a runner.** Convert-VHD and
+# Set-VMHardDiskDrive are Hyper-V operations on the machine that holds the VM,
+# so unlike Provision 7 the `host` input is not "any runner with a route to
+# the node" - it is the host the VM lives on, and the run fails in preflight
+# if the named VM is not there.
+#
+# Same thin-wrapper rule as Provision 0-7: this file checks out the repo and
+# hands every decision to scripts/hyperv/Move-NodeOsDisk.ps1, which also runs
+# by hand from an elevated PowerShell on the host. That manual path is a
+# fallback only. Logic added here instead of the script would exist on only
+# one of the two paths and let them drift.
+#
+# Nothing here is a repository variable, and `destination_path` in particular
+# is not - it has no default either. Which volume on which host is the fast one
+# was measured per host and is a fact about one installation, not about Aerie -
+# see docs/ethos.md, and scripts/hyperv/README.md's "Choosing the OS disk's
+# volume" for how to measure it. It is
+# not the same answer on every host: a host whose VM volume is already the
+# fastest large one it owns takes its own path here, which the script reads as
+# "convert in place" and reports as such. Nothing moves; the whole of the
+# change is dynamic -> fixed and a bigger disk.
+#
+# Hyper-V's automatic checkpoints matter here more than anywhere else in this
+# repo. They are created at every VM start and removed only on a clean
+# shutdown, so a node that has been up for weeks is writing to a dynamic
+# .avhdx layered over its OS disk - and a *fixed* disk underneath one is a
+# dynamic differencing disk again, which would silently undo this whole
+# migration at the next boot. The script refuses to convert a chain, disables
+# the setting on any VM it touches, and merges the chain when
+# `merge_checkpoints` says so. `preflight_only` reports both without changing
+# either.
+#
+# **The merge happens after the drain, with the VM off**, and that ordering was
+# bought the hard way. Merging rewrites every block the .avhdx holds; against a
+# running node, on a host whose VM volume backs both the OS disk and the node's
+# Longhorn data disk, it starves the guest badly enough to kill Longhorn's
+# instance-manager, stop its replicas, and start a rebuild storm on the same
+# saturated disk. With the VM off there is no guest to starve, and the node is
+# already down for the conversion that follows.
+#
+# Before dispatching, and not automated because it is a judgement rather than
+# a step: silence `alertname=~"etcd.*"` and `alertname="EtcdMemberDown"` for
+# the window, by alertname and never by receiver. EtcdMemberDown fires at
+# `for: 15m` and the node is down for longer than that.
+#
+# Previous step: provision-7-bulk-disk.yml.
+name: 'Provision 8: Move node OS disk'
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'The Hyper-V host the VM lives on. Convert-VHD runs here, so this must be that host and not merely a runner with a route to the node'
+        required: true
+        type: string
+      vm_name:
+        description: 'The node VM to move (e.g. aerie-node-N). Checked against the node''s own hostname, and against the guest''s root disk size, before anything is converted'
+        required: true
+        type: string
+      ip_address:
+        description: 'That node''s LAN address'
+        required: true
+        type: string
+      mode:
+        description: 'move: the migration. rollback: repoint the VM back at the recorded source disk. remove-source: delete that source disk, after the 7-day soak'
+        required: true
+        default: 'move'
+        type: choice
+        options:
+          - move
+          - rollback
+          - remove-source
+      destination_path:
+        description: 'move only, no default on purpose. The PARENT of the per-VM folder on this host''s fastest volume with room, e.g. C:\aerie\VMs for a disk at C:\aerie\VMs\<vm_name>\os-disk.vhdx. Run preflight_only first: it prints the disk''s current path and the exact value to paste here for a convert-in-place. There is no separate in-place mode - naming the location it is already in IS the in-place run'
+        required: false
+        type: string
+      size_gb:
+        description: 'move only: virtual size of the new fixed disk, in GiB. 100 matches what Provision 0 builds; a host whose fast volume cannot hold 100 + 40 GiB takes 64 instead'
+        required: false
+        default: '100'
+        type: string
+      merge_checkpoints:
+        description: 'Merge any Hyper-V checkpoints - AFTER the drain, with the VM off, never against a serving node. Needed on any VM that has been up a while: an automatic checkpoint means the guest writes to a dynamic .avhdx over its disk, and a fixed disk under one is a dynamic differencing disk again. preflight_only reports a chain without needing this'
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: 'force (move only): proceed against a node that is NotReady. remove-source: waive the 7-day soak. Never widens the quorum, free-space or never-delete-on-move refusals'
+        required: false
+        default: false
+        type: boolean
+      preflight_only:
+        description: 'preflight_only (move only): inspect the host and the node, print what would change and the current etcd fsync p99, then stop without draining anything'
+        required: false
+        default: false
+        type: boolean
+
+# Keyed on the workflow, not on the VM. Two runs against *different* nodes are
+# exactly as dangerous as two against the same one: each takes an etcd member
+# down, and a three-member cluster survives one.
+concurrency:
+  group: provision-8-move-os-disk
+  cancel-in-progress: false
+
+jobs:
+  move:
+    name: '${{ inputs.mode }} OS disk for ${{ inputs.vm_name }}'
+    runs-on: [self-hosted, '${{ inputs.host }}']
+
+    # Convert-VHD writes size_gb of zeroes plus the data, and that is nearly
+    # all of the wall clock: ~15-25 min per node at 100 GiB on the volumes
+    # this plan measured, and less for a conversion in place, which never
+    # crosses a volume boundary. The rest - drain, boot, growpart, waiting for
+    # etcd to rejoin - is minutes. Failing at 155m means something hung, most
+    # likely a drain blocked on a PodDisruptionBudget.
+    #
+    # Ceilings come from the measurement table on AE-69 (slowest green run on
+    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # wait deadline and for first-run installs). Thin history (7 green runs).
+    # 'Move the OS disk' stays above the script's own 90-minute
+    # checkpoint-merge deadline, which runs before a conversion of about 36
+    # minutes.
+    timeout-minutes: 155
+
+    steps:
+      - name: Check out provisioning scripts
+        timeout-minutes: 2
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Before anything else PowerShell-shaped. `shell: powershell` is
+      # implemented as a dot-source of a temp .ps1, which an execution policy of
+      # Restricted - the Windows *client* default - refuses outright, so the
+      # `Set-ExecutionPolicy -Scope Process` inside every step below sits in the
+      # file that will not load. See the action, and scripts/runner/README.md.
+      - name: Ensure PowerShell can run repository scripts
+        timeout-minutes: 2
+        uses: ./.github/actions/ensure-powershell
+
+      # Hyper-V is already on this host by definition. What the runner needs
+      # on top is an SSH client, for everything that happens on the node.
+      - name: Ensure runner dependencies
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient, HyperV
+
+      - name: Move the OS disk
+        timeout-minutes: 150
+        shell: powershell
+        env:
+          # Same quoting hazard as provision-0-new-node.yml: every input
+          # arrives as an env var rather than being interpolated into the
+          # script body, since `${{ }}` substitution happens before PowerShell
+          # parses anything - and destination_path is a Windows path full of
+          # backslashes.
+          VM_NAME: ${{ inputs.vm_name }}
+          IP_ADDRESS: ${{ inputs.ip_address }}
+          MODE: ${{ inputs.mode }}
+          MERGE_CHECKPOINTS: ${{ inputs.merge_checkpoints }}
+          DESTINATION_PATH: ${{ inputs.destination_path }}
+          SIZE_GB: ${{ inputs.size_gb }}
+          FORCE: ${{ inputs.force }}
+          PREFLIGHT_ONLY: ${{ inputs.preflight_only }}
+
+          # Same keypair provision-0/1/2/3/4/5/7 used.
+          NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+
+          if (-not $env:NODE_SSH_PRIVATE_KEY) {
+            throw "NODE_SSH_PRIVATE_KEY is not set. It's the same repository secret provision-0-new-node.yml already requires."
+          }
+
+          $params = @{
+            VMName        = $env:VM_NAME
+            IPAddress     = $env:IP_ADDRESS
+            SshPrivateKey = $env:NODE_SSH_PRIVATE_KEY
+          }
+
+          switch ($env:MODE) {
+            'move' {
+              if (-not $env:DESTINATION_PATH) {
+                throw "mode 'move' needs destination_path - the directory on this host's fastest volume that the disk moves to."
+              }
+              $params.DestinationPath = $env:DESTINATION_PATH
+              $params.SizeGB = [int]$env:SIZE_GB
+              if ([bool]::Parse($env:PREFLIGHT_ONLY)) { $params.PreflightOnly = $true }
+            }
+            'rollback'      { $params.Rollback = $true }
+            'remove-source' { $params.RemoveSourceDisk = $true }
+            default         { throw "Unknown mode '$($env:MODE)'." }
+          }
+
+          if ([bool]::Parse($env:MERGE_CHECKPOINTS)) { $params.MergeCheckpoints = $true }
+          if ([bool]::Parse($env:FORCE)) { $params.Force = $true }
+
+          & .\scripts\hyperv\Move-NodeOsDisk.ps1 @params

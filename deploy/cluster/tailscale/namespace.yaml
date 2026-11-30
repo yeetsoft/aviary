@@ -1,0 +1,15 @@
+# Here, in the layer that fills it, rather than in
+# ../infrastructure/config/namespaces.yaml - the same reasoning
+# ../infrastructure/controllers/external-secrets.yaml gives for its own
+# namespace: nothing in infra-config targets `tailscale`, so nothing requires
+# it to exist before this layer does, and the whole component - namespace,
+# source, release - reaches the cluster or leaves it as one unit.
+#
+# The HelmRelease in ./operator.yaml does not set install.createNamespace, on
+# purpose: this is the one object that creates the namespace, so there is one
+# owner and deleting this file (../tailscale.yaml prunes) takes the namespace
+# with it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tailscale

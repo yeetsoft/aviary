@@ -1,0 +1,251 @@
+# The cluster plan Phase 6b.12 - AutoKuma, syncing monitors from
+# ./static-monitors-configmap.yaml continuously, replacing the
+# compose bind mount with a ConfigMap volume.
+#
+# Reads the admin password from ../admin-secrets.yaml's kuma-admin Secret,
+# not a literal - that file's own comment is the one to read before ever
+# rotating Kuma's password, since this Deployment is where a UI-only change
+# shows up. After a UI-only rotation the failure now surfaces one step
+# earlier and far more legibly, in the kuma-setup initContainer below: it
+# logs in with the Secret's value and fails the pod when that is rejected,
+# rather than letting AutoKuma start and quietly stop converging monitors.
+#
+# Image pinned to 2.0.0, the plain (non "uptime-kuma-v1-") tag from
+# BigBoot/AutoKuma's docker-build-push.yml matrix - that build carries no
+# `uptime-kuma-v1` Cargo feature, which is what targets the current Kuma
+# wire protocol ../uptime-kuma.yaml's 2.4.0 speaks. The "uptime-kuma-v1-"
+# prefixed tags in the same registry are for the old API and would silently
+# fail to talk to this cluster's Kuma.
+#
+# No securityContext beyond seccompProfile/capabilities, same caution as
+# ../uptime-kuma.yaml: the upstream Dockerfile builds on
+# gcr.io/distroless/cc-debian13:debug with no USER directive, i.e. root by
+# default, and this file has not verified the image tolerates being forced
+# non-root.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autokuma
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: autokuma
+    app.kubernetes.io/instance: autokuma
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: autokuma
+      app.kubernetes.io/instance: autokuma
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: autokuma
+        app.kubernetes.io/instance: autokuma
+    spec:
+      # 6b.14's PriorityClass.
+      priorityClassName: aerie-observability
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      # For the initContainer below only - a first-party image in a private
+      # repository, the same reason ../config/provisioning/kuma-provision.yaml
+      # carries this. 6b.2's ghcr-pull ExternalSecret puts it in this
+      # namespace; the autokuma image itself is public and needs none.
+      imagePullSecrets:
+        - name: ghcr-pull
+      initContainers:
+        # Creates Uptime Kuma's admin account before AutoKuma ever tries to
+        # authenticate. Without it the two layers deadlock: `setup` is only
+        # called by containers/kuma-provision/provision.py, whose CronJob is in
+        # observability-config, which dependsOn observability-controllers with
+        # wait: true - and this Deployment is in controllers. AutoKuma never
+        # goes Ready against an unconfigured Kuma, so controllers never goes
+        # Ready, so config never applies, so the account is never created.
+        # Presents as `HealthCheckFailed ... Deployment/observability/autokuma`
+        # on the controllers Kustomization with nothing obviously wrong in it,
+        # and takes the whole OpenSearch provisioning chain (6b.11) down with
+        # it, since that CronJob is in the same blocked layer.
+        #
+        # Same image and same script as that CronJob, with --setup-only: the
+        # account setup is the only part AutoKuma depends on, and it is the
+        # only part that needs no Home Assistant configuration. The hourly
+        # CronJob still owns the notification provider and its attachment to
+        # every monitor - this does not replace it, and running both is
+        # idempotent by that script's own design.
+        #
+        # An initContainer rather than a probe or a wrapper on the main
+        # container because the ordering is per-pod and absolute: it must
+        # finish before AutoKuma starts, every time AutoKuma restarts, and a
+        # failure here should hold the pod rather than let AutoKuma spin
+        # against a Kuma it cannot log into.
+        - name: kuma-setup
+          # ${IMAGE_REGISTRY} resolves from aerie-cluster-config through this
+          # layer's postBuild.substituteFrom (../../observability.yaml), the
+          # same substitution ../config/provisioning/kuma-provision.yaml uses
+          # for the same image. Pinned to :latest by hand for the reason that
+          # file gives - this script changes twice a year.
+          image: ${IMAGE_REGISTRY}/aerie-kuma-provision:latest
+          args: ["--setup-only"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: KUMA_URL
+              value: http://uptime-kuma:3001
+            - name: KUMA_USERNAME
+              value: admin
+            - name: KUMA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuma-admin
+                  key: password
+            # 60 attempts, 2s apart - two minutes, against the CronJob's
+            # default of 30 seconds. This one races ../uptime-kuma.yaml's own
+            # cold start in the same namespace: a Longhorn RWO attach plus
+            # SQLite's first-run migration. The pod-level retry would converge
+            # anyway, but only after presenting as Init:CrashLoopBackOff,
+            # which reads as a broken deployment rather than a slow volume.
+            - name: KUMA_CONNECT_RETRIES
+              value: "60"
+          # Same sizing note as the provisioning CronJobs: transient, no CPU
+          # limit, and it holds none of this while AutoKuma runs.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+      containers:
+        - name: autokuma
+          image: ghcr.io/bigboot/autokuma:2.0.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: AUTOKUMA__KUMA__URL
+              value: http://uptime-kuma:3001
+            - name: AUTOKUMA__KUMA__USERNAME
+              value: admin
+            - name: AUTOKUMA__KUMA__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kuma-admin
+                  key: password
+            - name: AUTOKUMA__STATIC_MONITORS
+              value: /static-monitors
+            # Without this AutoKuma reads the directory above as empty and
+            # creates nothing, silently, forever. Kubernetes does not project
+            # a ConfigMap volume as files: it writes them into a timestamped
+            # `..2026_08_20_22_13_21.19786.../` directory, points a `..data`
+            # symlink at it, and makes every key a symlink to `..data/<key>`.
+            # So `/static-monitors/watchdog.toml` is a symlink, AutoKuma's
+            # file source skips symlinks unless told otherwise, and the scan
+            # finds six entries it will not open.
+            #
+            # The failure has no symptom that points at it. AutoKuma logs its
+            # banner, migrates its own database, and then logs **nothing** -
+            # no error, no "0 monitors", no warning - and Uptime Kuma sits
+            # with an empty `monitor` table looking like a fresh install. It
+            # ran that way from 2026-08-20 to 2026-08-24, and what surfaced it
+            # was not this container at all: it was Alertmanager's
+            # `alertmanager_notifications_failed_total` climbing every five
+            # minutes because the Watchdog push URL in
+            # ./kube-prometheus-stack.yaml answered `404 Monitor not found or
+            # not active` - the dead-man's switch reporting, correctly, that
+            # it did not exist. Setting this created all six monitors within
+            # 300ms of the pod restarting.
+            - name: AUTOKUMA__FILES__FOLLOW_SYMLINKS
+              value: "true"
+            # Default is true (autokuma/src/config.rs's DockerConfig), and on
+            # a machine with no /var/run/docker.sock that costs a failed sync
+            # every five seconds - "Socket not found: /var/run/docker.sock",
+            # forever, drowning the log this container exists to be read
+            # from. The whole point of 6b.12 is that the cluster's monitors
+            # come from ../static-monitors-configmap.yaml rather than from
+            # container labels, so the Docker source has nothing to find
+            # here even where a socket exists.
+            - name: AUTOKUMA__DOCKER__ENABLED
+              value: "false"
+          # No ports and no probes, and this is a correction rather than an
+          # omission. What stood here was a `health` port on 8090 with an
+          # httpGet on /health, justified as mirroring "the image's own
+          # Dockerfile HEALTHCHECK" - AutoKuma 2.0.0's Dockerfile has no
+          # HEALTHCHECK, and its source has no HTTP listener of any kind
+          # (nothing in autokuma/src/ binds a socket or serves /health). The
+          # probes could therefore only ever fail: kubelet got `connection
+          # refused` on every attempt, killed the container on the liveness
+          # probe roughly every 30 seconds, and the Deployment never went
+          # Available. That kept observability-controllers un-Ready, which
+          # kept observability-config - and with it the opensearch-provision
+          # CronJob - from ever being applied.
+          #
+          # A single-process container that exits when its work fails is
+          # already covered by restartPolicy; the gap a real liveness probe
+          # would close is a *hung* AutoKuma, and there is no endpoint here
+          # to detect that with. An invented probe that always fails is
+          # strictly worse than none.
+          # observed 32MiB (sizing table) against one reconciler with no
+          # series of its own - the smallest request in this phase alongside
+          # ../opensearch.yaml's operator-shaped workloads.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: static-monitors
+              mountPath: /static-monitors
+              readOnly: true
+            # AutoKuma 2.x tracks which monitors it created in its own SQLite
+            # database, and writes it to /data/autokuma.db with no way to
+            # move it - there is no db-path setting in its configuration. On
+            # the container's ephemeral layer that mapping dies with the pod,
+            # and the next start reads an empty database, concludes it has
+            # created nothing, and **creates all six monitors again**. Two
+            # restarts on 2026-08-24 left twelve monitors in Uptime Kuma,
+            # including two `Watchdog` push monitors sharing the pinned token
+            # from ../static-monitors-configmap.yaml - so an alert that
+            # reached the push URL would mark one of them up and leave the
+            # other going red on its own retry timer.
+            #
+            # This is also why AutoKuma logs `Migrating database to version
+            # 1`/`2` on every single start: that line is not a version
+            # upgrade, it is a fresh database being built. Seeing it twice in
+            # two different pod logs is the symptom.
+            - name: state
+              mountPath: /data
+      volumes:
+        - name: static-monitors
+          configMap:
+            name: kuma-static-monitors
+        - name: state
+          persistentVolumeClaim:
+            claimName: autokuma-state
+---
+# The cluster plan Phase 8b.12's tail. 1Gi is far more than a mapping table of
+# six rows needs and is the smallest amount worth asking Longhorn for; what is
+# actually being bought here is identity across restarts, not capacity.
+#
+# longhorn-r2, not r3: losing this volume costs a duplicate set of monitors
+# that a person deletes in the Kuma UI, not data - every monitor it describes
+# is regenerated from ../static-monitors-configmap.yaml, which is in git. That
+# is the same reasoning ../../infrastructure/config/longhorn-storageclasses.yaml
+# uses to keep the bulk class off the critical one, applied to a volume whose
+# worst-case loss is an afternoon of tidying.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: autokuma-state
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: autokuma
+    app.kubernetes.io/instance: autokuma
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: longhorn-r2
+  resources:
+    requests:
+      storage: 1Gi

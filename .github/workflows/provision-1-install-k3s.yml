@@ -1,0 +1,217 @@
+# Step 1 of the provisioning pipeline: install k3s on one node (the cluster
+# plan Phase 2) - as a server that forms the cluster's embedded etcd or joins
+# an existing one, or as an agent (worker) that joins without becoming an etcd
+# member at all. Dispatch-only, one node per run.
+#
+# `role: agent` makes "add a worker" a normal operation for any installation,
+# which until that role existed here was not expressible. An agent is a
+# normal, schedulable node - it is not tainted and nothing has to opt into it
+# - it simply runs no control plane.
+#
+# This workflow is deliberately thin: it checks out the repo and hands every
+# decision to scripts/k3s/Install-K3sNode.ps1, which also supports being run
+# by hand from any Windows box with the OpenSSH client. That manual path is a
+# fallback only - this repo's goal is infrastructure-as-code, so the
+# dispatched run (auditable, with a job summary) is what "installing a node"
+# means here. Any logic added to this file instead of the script would exist
+# on only one of the two paths and let them drift.
+#
+# The runner doesn't need to be the node being installed - it only needs
+# outbound SSH to -ip_address (and, when joining, to the target server's
+# :6443, plus its :22 for an agent, which has no kubeconfig of its own for
+# the script to verify through). Reusing
+# the same runners as provision-0-new-node.yml means no new
+# runner prerequisite: they already carry the OpenSSH client that script
+# needs.
+#
+# Billing: `runs-on` pins `self-hosted`, so runs never land on a
+# GitHub-hosted runner (which has no route to these LAN addresses anyway) and
+# never consume Actions minutes.
+#
+# Also the mechanism behind the cluster plan's Phase 6b.1 and the node-setting
+# plan's Phase 2: re-dispatching this workflow against a node that already
+# joined reconciles all four node-level settings - vm.max_map_count,
+# etcd-expose-metrics, kubelet's image-GC thresholds and journald's size cap -
+# without a full reinstall (Install-K3sNode.ps1's "Node configuration" stage),
+# restarting k3s only if a file k3s reads at start actually changed.
+# Dispatch it once per node, one at a time, waiting for `kubectl get nodes` to
+# show every node Ready before reconfiguring the next - a restart takes that
+# node's etcd member down for its duration, and three members survive one.
+# See docs/plans/swarm/phase-6-observability.md (6b.1) and
+# scripts/k3s/README.md for why each setting is what it is.
+#
+# An agent reconciles three of those four: etcd-expose-metrics is a
+# server-only key, and `k3s agent` exits at start on it rather than ignoring
+# it - see the script. Re-dispatching is also the way `node_labels` change
+# after a node has joined, since --node-label alone applies at registration
+# and never again.
+#
+# Previous step: provision-0-new-node.yml, once the node answers SSH.
+# Next step: provision-2-seed-secrets.yml, then provision-3-bootstrap-flux.yml.
+name: 'Provision 1: Install k3s'
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'Runner to dispatch from (any host works - it only needs to reach the node over SSH)'
+        required: true
+        type: string
+      vm_name:
+        description: 'The node VM name, as given to provision-0-new-node.yml (e.g. aerie-node-1)'
+        required: true
+        type: string
+      ip_address:
+        description: 'The node''s LAN address'
+        required: true
+        type: string
+      role:
+        description: 'cluster-init forms the etcd cluster (node 1 only); join adds a server to an existing one; agent adds a worker that never joins etcd'
+        required: true
+        type: choice
+        options:
+          - cluster-init
+          - join
+          - agent
+      join_server:
+        description: 'Required when role=join or role=agent: an existing server''s LAN address'
+        required: false
+        type: string
+      node_labels:
+        description: 'Optional comma-separated key=value node labels, e.g. aerie.family/gpu=none,aerie.family/storage=none. Placement should key off these, never off a node name'
+        required: false
+        default: ''
+        type: string
+      reinstall:
+        description: 'DESTRUCTIVE: if k3s is already active on this node, uninstall it first and reinstall clean with today''s inputs (see the script''s -Reinstall notes on etcd membership before using this on a server that already joined)'
+        required: false
+        default: false
+        type: boolean
+      preflight_only:
+        description: 'Check SSH reachability and stop without installing anything'
+        required: false
+        default: false
+        type: boolean
+
+# Keyed on the node, not the runner host: two different nodes can install
+# concurrently from the same or different runners with no conflict, but
+# running the same node twice at once would race the same k3s.service.
+concurrency:
+  group: provision-1-install-k3s-${{ inputs.vm_name }}
+  cancel-in-progress: false
+
+jobs:
+  install:
+    name: ${{ inputs.vm_name }} (${{ inputs.role }})
+    runs-on: [self-hosted, '${{ inputs.host }}']
+
+    # Generous on purpose: the install script pulls the k3s binary and, on
+    # -reinstall, uninstalls first. Failing at 30m means something hung.
+    #
+    # Ceilings come from the measurement table on AE-69 (slowest green run on
+    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # wait deadline and for first-run installs). Thin history (8 green runs).
+    # 'Install k3s' stays above the 15-minute ReadyTimeoutMinutes this
+    # workflow passes.
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out provisioning scripts
+        timeout-minutes: 2
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Before anything else PowerShell-shaped. `shell: powershell` is
+      # implemented as a dot-source of a temp .ps1, which an execution policy of
+      # Restricted - the Windows *client* default - refuses outright, so the
+      # `Set-ExecutionPolicy -Scope Process` inside every step below sits in the
+      # file that will not load. See the action, and scripts/runner/README.md.
+      - name: Ensure PowerShell can run repository scripts
+        timeout-minutes: 2
+        uses: ./.github/actions/ensure-powershell
+
+      # Everything this job does reaches the node over SSH. Installed here
+      # rather than assumed, so a newly-registered runner works on its first
+      # dispatch - see scripts/runner/README.md.
+      - name: Ensure runner dependencies
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
+
+      - name: Install k3s
+        timeout-minutes: 25
+        shell: powershell
+        env:
+          # Same quoting hazard as provision-0-new-node.yml: every input
+          # arrives as an env var rather than being interpolated into the
+          # script body, since `${{ }}` substitution happens before
+          # PowerShell parses anything.
+          VM_NAME: ${{ inputs.vm_name }}
+          IP_ADDRESS: ${{ inputs.ip_address }}
+          ROLE: ${{ inputs.role }}
+          JOIN_SERVER: ${{ inputs.join_server }}
+          NODE_LABELS: ${{ inputs.node_labels }}
+          REINSTALL: ${{ inputs.reinstall }}
+          PREFLIGHT_ONLY: ${{ inputs.preflight_only }}
+          # No K3S_VERSION here on purpose: the pin is structural, so it is
+          # committed in scripts/versions.json and read by the script from the
+          # checkout above. That ties the version to the commit this run was
+          # dispatched from - to try a bump, dispatch from its branch.
+          #
+          # Shared across every server in the cluster. Generated once with
+          # `openssl rand -hex 32` before node 1's install and never rotated
+          # without reinstalling every node.
+          K3S_CLUSTER_TOKEN: ${{ secrets.K3S_CLUSTER_TOKEN }}
+          # Same keypair provision-0-new-node.yml verified the node with -
+          # cloud-init baked the public half into this node's authorized_keys.
+          NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+
+          foreach ($required in 'K3S_CLUSTER_TOKEN', 'NODE_SSH_PRIVATE_KEY') {
+            if (-not (Get-Item "env:$required" -ErrorAction SilentlyContinue).Value) {
+              throw "$required is not set. Add it as a repository secret under Settings > Secrets and variables > Actions."
+            }
+          }
+
+          if ($env:ROLE -ne 'cluster-init' -and -not $env:JOIN_SERVER) {
+            throw "role=$($env:ROLE) needs join_server (the LAN address of a server that is already up)."
+          }
+
+          $params = @{
+            VMName              = $env:VM_NAME
+            IPAddress           = $env:IP_ADDRESS
+            Token               = $env:K3S_CLUSTER_TOKEN
+            SshPrivateKey       = $env:NODE_SSH_PRIVATE_KEY
+            ReadyTimeoutMinutes = 15
+          }
+
+          if ($env:ROLE -eq 'cluster-init') {
+            $params.ClusterInit = $true
+          }
+          else {
+            $params.JoinServer = $env:JOIN_SERVER
+            if ($env:ROLE -eq 'agent') { $params.Agent = $true }
+          }
+
+          # Split here rather than asking the operator for YAML: a
+          # comma-separated line is what fits in a workflow_dispatch text box.
+          # The script validates each entry against Kubernetes' own label
+          # grammar, so a typo fails before anything is installed.
+          if ($env:NODE_LABELS) {
+            $params.NodeLabel = @(
+              $env:NODE_LABELS -split ',' |
+                ForEach-Object { $_.Trim() } |
+                Where-Object { $_ }
+            )
+          }
+
+          if ([bool]::Parse($env:REINSTALL)) { $params.Reinstall = $true }
+          if ([bool]::Parse($env:PREFLIGHT_ONLY)) { $params.PreflightOnly = $true }
+
+          & .\scripts\k3s\Install-K3sNode.ps1 @params

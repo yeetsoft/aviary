@@ -1,0 +1,53 @@
+# AE-66 - the business tailnet's own path to Hatch, and nothing else the
+# house serves. A Service carrying `tailscale.com/expose: "true"` becomes a
+# machine in the business tailnet, and the operator's proxy forwards every
+# port *of that Service* to its ClusterIP as plain TCP - so what this Service
+# selects, and which port it carries, is the whole security boundary.
+#
+# Lives in this layer rather than beside Traefik's own HelmChartConfig so
+# that pruning this layer takes the machine with it, and so the annotation
+# that makes it one sits next to the operator that reads it.
+#
+# Selects Traefik's own pods directly, in their own namespace - a Service
+# selects pods in its own namespace, and Traefik's live in kube-system, not
+# here. Labels confirmed from the pinned chart's own helpers
+# (traefik-40.1.4+up40.1.0, _helpers.tpl:61-70: `traefik.name` is the chart
+# name, `traefik.instance-name` is `<release name>-<namespace>`) against this
+# installation's release name (`traefik`) and namespace (`kube-system`), not
+# against a running pod - this increment has no cluster access. Confirm with
+# `kubectl -n kube-system get pods --show-labels` before relying on this
+# selector.
+apiVersion: v1
+kind: Service
+metadata:
+  name: hatch-tailnet
+  namespace: kube-system
+  annotations:
+    tailscale.com/expose: "true"
+    # The machine name a person on the business tailnet reaches this through.
+    tailscale.com/hostname: hatch
+    # Grants the operator's proxy the right to advertise this Service, and
+    # only works because AE-63's business tailnet policy gives the operator's
+    # OAuth client ownership of this exact tag.
+    tailscale.com/tags: tag:hatch
+    # How this was meant to be proven, from a device already on the business
+    # tailnet, with the machine's tailnet address as <ADDR>:
+    #
+    #   curl -sk -o /dev/null -w '%{http_code}\n' --resolve ${HATCH_HOST}:443:<ADDR> https://${HATCH_HOST}/
+    #   curl -sk -o /dev/null -w '%{http_code}\n' --resolve home.${DOMAIN}:443:<ADDR> https://home.${DOMAIN}/
+    #
+    # The first prints Hatch's own answer - a 200 or a redirect to sign in.
+    # The second prints 404, or fails outright; it must never print what the
+    # family app would.
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: traefik
+    app.kubernetes.io/instance: traefik-kube-system
+  ports:
+    - port: 443
+      # By name rather than number: the entrypoint this targets is named, not
+      # numbered, in ../infrastructure/config/traefik-helmchartconfig.yaml -
+      # keeping this a name is what lets that port move without this file
+      # changing too.
+      targetPort: hatch-tailnet

@@ -1,0 +1,54 @@
+# GENERATED FILE - do not edit.
+#
+# Secret 'hatch-google-oauth' in namespace 'hatch', synced from the 2 parameter(s) below.
+#
+# Source:    scripts/secrets/parameters.json
+# Generator: scripts/secrets/New-ExternalSecrets.ps1
+# Step:      docs/plans/swarm/phase-3-platform-services.md 3b.6
+#
+# Regenerate:  pwsh ./scripts/secrets/New-ExternalSecrets.ps1
+# Verify:      pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -Check   (ci.yml runs this)
+#
+# An edit here survives until the next run of either, and then loses. The
+# paths, the target namespace, the Secret name and the key inside it are all
+# fields of parameters.json - change one there.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: hatch-google-oauth
+  namespace: hatch
+spec:
+  # How long a rotated parameter takes to reach the cluster, worst case.
+  # Each tick is one SSM read per data entry, so this is also the cost: the
+  # whole tree is a handful of calls an hour.
+  refreshInterval: 1h
+  secretStoreRef:
+    # ClusterSecretStore, not SecretStore - one store serves every namespace,
+    # and its name carries no provider so swapping Parameter Store for OpenBao
+    # stays the one-file change ../cluster-secret-store.yaml describes. That
+    # store names the namespace of its own credential explicitly, so nothing
+    # here needs a copy of the bootstrap Secret alongside it.
+    kind: ClusterSecretStore
+    name: aerie-secrets
+  target:
+    name: hatch-google-oauth
+    # Owner: ESO creates the Secret and owns it, so deleting this manifest
+    # deletes the Secret with it - which is what makes the git tree the whole
+    # truth. Merge would leave orphans behind after a prune.
+    creationPolicy: Owner
+    # Retain is the default and is set anyway, because the failure it governs
+    # is silent and severe: if the parameter disappears upstream, keep the last
+    # good value and report SecretSyncError, rather than deleting a live
+    # credential out from under a running workload.
+    deletionPolicy: Retain
+  data:
+    # Google OAuth client id for the hatch host's sign-in page - a 'Web application' client in the operator's Google Cloud console, whose authorized redirect URI is https://<hatch host>/api/auth/google/callback. Its own client rather than a share of any other Google credential, so revoking the hatch host's sign-in revokes nothing else. 'phase' is absent for the reason the Schwab entries give: no cluster plan phase consumes it. 'variable' rather than 'secret', unlike the Schwab client id: a Google OAuth client id is public by design - it rides in the address bar of every sign-in redirect to Google - so masking it in a run log hides nothing, and an unmasked one says which client a run seeded. Required, with its manifest, because the Deployment that reads it lands in the same change: seed it before that change merges, or the ExternalSecret sits in SecretSyncError and the hatch pods cannot start.
+    # Consumed by: deploy/cluster/hatch/app/deployment.yaml and deploy/cluster/hatch/migrate/job.yaml, env Auth__Google__ClientId
+    - secretKey: client-id
+      remoteRef:
+        key: /aerie/hatch/google-client-id
+    # Secret half of the hatch host's Google OAuth client. Issued with the client id and rotated with it, which is why both land in the one Secret hatch-google-oauth - a pair that cannot half-rotate.
+    # Consumed by: deploy/cluster/hatch/app/deployment.yaml and deploy/cluster/hatch/migrate/job.yaml, env Auth__Google__ClientSecret
+    - secretKey: client-secret
+      remoteRef:
+        key: /aerie/hatch/google-client-secret

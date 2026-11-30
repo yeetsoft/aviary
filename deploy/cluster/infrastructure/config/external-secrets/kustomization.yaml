@@ -1,0 +1,35 @@
+# GENERATED FILE - do not edit.
+#
+# Every ExternalSecret the map asks for, one file per target Secret.
+#
+# Source:    scripts/secrets/parameters.json
+# Generator: scripts/secrets/New-ExternalSecrets.ps1
+# Step:      docs/plans/swarm/phase-3-platform-services.md 3b.6
+#
+# Regenerate:  pwsh ./scripts/secrets/New-ExternalSecrets.ps1
+# Verify:      pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -Check   (ci.yml runs this)
+#
+# An edit here survives until the next run of either, and then loses. The
+# paths, the target namespace, the Secret name and the key inside it are all
+# fields of parameters.json - change one there.
+#
+# Referenced by ../kustomization.yaml, so these land in the infra-config
+# layer - which starts only after infra-controllers has converged External
+# Secrets and registered the ExternalSecret CRD every file here is an
+# instance of. See ../../../infrastructure.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - aerie-cnpg-wal-s3.yaml
+  - aerie-ghcr-pull.yaml
+  - aerie-restic.yaml
+  - cert-manager-hatch-route53-credentials.yaml
+  - cert-manager-route53-credentials.yaml
+  - flux-system-aerie-site-git.yaml
+  - flux-system-ghcr-pull.yaml
+  - flux-system-grafana-annotations.yaml
+  - hatch-cnpg-wal-s3.yaml
+  - hatch-hatch-google-oauth.yaml
+  - longhorn-system-longhorn-backup-target.yaml
+  - observability-ghcr-pull.yaml
+  - observability-github-datasource.yaml

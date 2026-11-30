@@ -1,0 +1,77 @@
+# Layer 2 of the split described in ../../infrastructure.yaml: instances of the
+# types the controllers in ../controllers install. Nothing here can be applied
+# to a cluster that has not converged that layer first, which is what
+# infra-config's dependsOn expresses.
+#
+# This is also where nearly every ${...} substitution in the tree lands - the
+# domain, the VIP, the region, the hosted zone id. Read the note in
+# ../../infrastructure.yaml about undefined tokens expanding to empty strings
+# before adding a file here.
+#
+# Filled in by the cluster plan 3b.5 (the ClusterSecretStore, alone in its own file
+# because it is the single object that changes when Parameter Store is swapped
+# for in-cluster OpenBao), 3b.6 (the generated external-secrets/ directory, one
+# ExternalSecret per target Secret named in scripts/secrets/parameters.json,
+# plus the app Namespace two of them land in), 3b.9 (Traefik's HelmChartConfig),
+# 3b.10 (both ClusterIssuers, the wildcard Certificate, and the TLSStore that
+# actually serves it), 3b.11 (the longhorn-r2 / longhorn-r3 StorageClasses) and
+# 8b.10 (the RecurringJob that backs up three of the volumes those classes
+# provisioned).
+#
+# As in ../controllers, the order of this list is not an ordering: everything
+# here is applied together, and what sequencing exists inside the layer is the
+# objects' own retry loops - an ExternalSecret reconciled a moment before its
+# store is Ready fails once and succeeds on its next attempt. What that retry
+# does not survive is infra-config's 5m wait: an object still not Ready when it
+# expires is a NotReady Kustomization, which is the intended report.
+# One entry here is a directory rather than a file: external-secrets/ is
+# generated from scripts/secrets/parameters.json by
+# scripts/secrets/New-ExternalSecrets.ps1 and verified by ci.yml, so its own
+# kustomization.yaml is generated with it and this list does not name each
+# manifest. Adding a secret is an edit to parameters.json and a regeneration -
+# nothing in this file moves.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - cluster-secret-store.yaml
+  - external-secrets
+  - traefik-helmchartconfig.yaml
+  # CoreDNS's replica floor and PDB - see that file's header.
+  #
+  # This line was commented out once, and the reason is worth carrying rather
+  # than deleting: the first version of that file patched k3s's CoreDNS
+  # Deployment as a partial server-side apply, which cannot work through Flux
+  # and took every application deploy in the cluster down with it. infra-config
+  # is the root of the dependency chain - data-cluster, then data-schema, then
+  # apps all wait on it - so one un-appliable manifest here stops all of them,
+  # and the symptom was a shipped feature that never appeared on a page rather
+  # than anything that mentioned DNS.
+  #
+  # It is back because the file no longer applies to that Deployment at all.
+  # It creates a HorizontalPodAutoscaler and a PDB, both objects Flux owns
+  # outright, and reaches the Deployment through the scale subresource. The
+  # header of ./coredns-availability.yaml carries the full diagnosis, including
+  # the reproduction that established why the partial apply failed.
+  #
+  # The process lesson from the first attempt applies to anything added to this
+  # layer: confirm it against a live `flux get kustomizations`, not against a
+  # dry-run alone. The dry-run passed.
+  - coredns-availability.yaml
+  # 3b.10, in three files rather than one: the issuers are a pair that must stay
+  # identical, the Certificate is the object with the human stop in it, and the
+  # TLSStore is what serves the result. Splitting them keeps the flip from
+  # staging to production a one-word diff in a file that changes nothing else.
+  - cluster-issuers.yaml
+  - wildcard-certificate.yaml
+  - traefik-tlsstore.yaml
+  # 3b.11's two classes, in one file: they differ on a single parameter, and the
+  # argument for each count is an argument about the other one. The photos
+  # plan's Phase 1.5 added a third, longhorn-bulk, to the same file - it does
+  # not differ on that parameter and says so at length.
+  - longhorn-storageclasses.yaml
+  # 8b.10's nightly backup of the three longhorn-r3 volumes. Beside the classes
+  # rather than folded into them on purpose: Longhorn selects volumes for it by
+  # label on the Volume CR, not by class, which is the finding that file opens
+  # with.
+  - longhorn-recurringjob.yaml

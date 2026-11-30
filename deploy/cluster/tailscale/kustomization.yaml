@@ -1,0 +1,13 @@
+# The tailscale layer (../tailscale.yaml). external-secrets/ is generated -
+# see that directory's own kustomization.yaml, listed here by hand because
+# nothing checks that it is (scripts/secrets/New-ExternalSecrets.ps1's
+# header, and docs/secrets-architecture.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - operator.yaml
+  - external-secrets/
+  # AE-66 - the one Service the operator above is for: Hatch alone, on the
+  # business tailnet.
+  - hatch-service.yaml

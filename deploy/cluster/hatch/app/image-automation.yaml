@@ -1,0 +1,65 @@
+# How a push to upstream Hatch's `main` reaches this cluster - with no commit
+# to this repository. Upstream publishes an image, image-reflector-controller
+# sees the new tag, the ImagePolicy below picks it, and the automation next
+# door commits it to the site repo's image-tags.yaml, where ${HATCH_IMAGE_TAG}
+# reads it back out.
+#
+# Namespace flux-system, not hatch: these are Flux control objects.
+# image-reflector-controller watches its own namespace, and the
+# ImageUpdateAutomation that reads the policy lives there - the same reasoning
+# ../../apps/helmrelease.yaml's header gives, and the exception
+# ./kustomization.yaml's header is written around.
+#
+# There is no second ImageUpdateAutomation here. The one in
+# ../../apps/automation/image-update-automation.yaml is the only such object in
+# the tree, and it writes setters wherever it finds a marker in the site
+# repository, so one automation covers every policy; a second would be two
+# controllers committing to one branch.
+#
+# The registry is written literally rather than as ${IMAGE_REGISTRY}, because
+# it is the *product's* registry and not the operator's - this installation
+# does not build the Hatch api image, it follows somebody else's builds. That
+# is `ghcr.io/cloudnative-pg/postgresql` in ../../data/cluster/cluster.yaml,
+# not `${IMAGE_REGISTRY}/aerie-trading` in ../../trading/app/.
+#
+# And no secretRef, which is why this is the one image pair in the tree without
+# one: the upstream packages are public (decided on AERIE-960), so scanning
+# them needs no credential and neither does pulling them. While upstream's
+# package visibility still refuses an anonymous pull, the refusal is contained
+# to these layers - `flux get image repository hatch` says so and nothing else
+# in the house is affected - which is exactly what the layer split in
+# ../../hatch.yaml was chosen for. The fix is upstream's visibility, not a pull
+# secret here.
+#
+# The operator-side step this implies is written down in
+# ../../../../docs/delivery-architecture.md, because nothing in this repository
+# can do it: the ImageUpdateAutomation can only *move* a value beside an
+# existing marker, never add one.
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: hatch
+  namespace: flux-system
+spec:
+  image: ghcr.io/yeetsoft/hatch-api
+  interval: 5m
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: hatch
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: hatch
+  # `<14-digit UTC timestamp>-<sha>`, the shape upstream's publish emits
+  # alongside `latest` and the bare sha. Neither of those two is selectable as
+  # "newest" - one is a moving pointer and the other has no order - which is
+  # the whole reason the timestamped tag exists. filterTags narrows to that
+  # shape and extracts the timestamp; the policy compares it numerically.
+  filterTags:
+    pattern: '^(?P<ts>\d{14})-[0-9a-f]+$'
+    extract: '$ts'
+  policy:
+    numerical:
+      order: asc

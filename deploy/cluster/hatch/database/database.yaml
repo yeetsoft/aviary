@@ -1,0 +1,31 @@
+# AERIE-963 - the `hatch` database as a reconciled object rather than a
+# bootstrap-only side effect.
+#
+# ./cluster.yaml's bootstrap.initdb already creates it. This object adopts it
+# (`ensure: present` is satisfied by an existing database) and takes over
+# managing what is in it, which is what makes the next change to it a one-line
+# commit rather than an edit to a bootstrap block a running cluster silently
+# ignores. ../../trading/database/database.yaml and
+# ../../photos/database/database.yaml make the same argument at length: initdb
+# runs exactly once, on an empty data directory, and anything expressed only
+# there is unreconcilable afterwards.
+#
+# Its sibling ./quartz-database.yaml declares the second database the same
+# way, and that one was never in a bootstrap block at all.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: hatch-pg-hatch
+  namespace: hatch
+spec:
+  cluster:
+    name: hatch-pg
+  name: hatch
+  owner: hatch
+  ensure: present
+  # The default, written out - `delete` would let a mistaken commit, or
+  # `prune: true` on the hatch-database Kustomization, drop the tracker's
+  # whole database along with the object that declares it. spec.cluster is
+  # immutable, so a wrong cluster name here means deleting and recreating this
+  # object rather than editing it.
+  databaseReclaimPolicy: retain

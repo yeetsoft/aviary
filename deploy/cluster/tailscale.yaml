@@ -1,0 +1,66 @@
+# AE-62 - the Tailscale Kubernetes operator, the `tailscale` layer.
+#
+# ---------------------------------------------------------------------------
+# Why this is a layer of its own
+#
+# The operator's OAuth client belongs to a tailnet that does not exist until
+# AE-63 is worked by hand, after this merges - the opposite order from every
+# other credential in this tree, where the value is seeded before or beside
+# the manifest that reads it. Until then its ExternalSecret sits in
+# SecretSyncError (deploy/cluster/tailscale/external-secrets/, generated from
+# scripts/secrets/parameters.json's path-carrying blocks - see that file and
+# New-ExternalSecrets.ps1 for why a block with 'path' is allowed to be
+# 'required: false').
+#
+# Every other top-level layer - ./photos.yaml, ./trading.yaml, ./hatch.yaml -
+# depends on infra-config and on nothing else, so that one unseeded credential
+# cannot reach past this layer: nothing here is a dependency of anything else
+# in the tree. The alternative - rendering into infra-config, which `wait:
+# true`s and which every other layer depends on - would hold the whole
+# cluster NotReady until an operator who has not yet signed up for a second
+# tailnet gets around to it.
+#
+# Expected report until the credential is seeded: `flux get kustomizations`
+# shows `tailscale` NotReady, reason SecretSyncError on `operator-oauth`
+# (`kubectl -n tailscale get externalsecret operator-oauth` names it), and
+# every other layer Ready. That is not a fault - it is this layer doing
+# exactly what it is for.
+#
+# ---------------------------------------------------------------------------
+# One Kustomization, not two
+#
+# Unlike ./photos.yaml's database/app split, there is no database here: the
+# operator is one Deployment from one HelmRelease. No ${...} token appears
+# anywhere under deploy/cluster/tailscale/ either - nothing here is
+# per-installation - so, unlike every file this one otherwise follows the
+# shape of, there is no `postBuild`.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tailscale
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  # 10m, photos.yaml's photos-database number rather than its 15m photos
+  # number: this brings up one HelmRelease with no database beneath it, a
+  # closer match to a cold-pull of a small operand than to photos' three
+  # replicas behind a user-facing Deployment.
+  timeout: 10m
+  dependsOn:
+    # For External Secrets' types (the ExternalSecret CRD) and the
+    # aerie-secrets ClusterSecretStore, both of which infra-config's layer
+    # registers - the same dependency every other top-level layer takes.
+    - name: infra-config
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./deploy/cluster/tailscale
+  prune: true
+  # The phase gate as much as the ordering: an operator whose Deployment never
+  # goes Ready should surface as this Kustomization staying NotReady rather
+  # than as a green reconciliation over something that never converged. Note
+  # what it cannot promise on its own, though - see the header above: Ready
+  # here says the operator is running, not that its OAuth credential has been
+  # seeded. That is the ExternalSecret's own SecretSyncError to report.
+  wait: true

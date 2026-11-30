@@ -1,0 +1,1 @@
+A LAN address, the shape of a real leak rather than a documentation range: 192.168.50.7

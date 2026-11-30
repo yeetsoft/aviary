@@ -1,0 +1,17 @@
+# Layer for the hatch-migrate Flux Kustomization (../../hatch.yaml): the Job
+# that migrates the schema, and nothing else. Its own layer rather than an
+# init container on the Deployment next door, because an init container is run
+# by every replica and this API runs three - see ../../hatch.yaml's header.
+#
+# One object, and the layer's `wait: true` in ../../hatch.yaml is what makes
+# the application half's dependsOn mean "the schema is migrated" rather than
+# "the Job has been applied".
+#
+# Every namespaced manifest filed here declares `namespace: hatch` in its own
+# metadata, for the reason ../database/kustomization.yaml gives: no
+# `namespace:` transformer on any of the three layers, because the app layer
+# also carries Flux image objects that belong in flux-system.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - job.yaml

@@ -1,0 +1,233 @@
+# The cluster plan Phase 3b.10, part 1 of 3 - the two ACME issuers.
+#
+# Both are committed and only one is ever referenced at a time. That asymmetry
+# is the whole shape of this step: ./wildcard-certificate.yaml points at
+# letsencrypt-staging until a human has read a completed DNS-01 challenge, and
+# is then flipped to letsencrypt-prod in a second commit. The flip, and the
+# reasoning for stopping in the middle at all, lives in that file.
+#
+# The staging issuer is not scaffolding to delete afterwards. Let's Encrypt
+# allows five duplicate certificates per registered domain per week on a rolling
+# window: an afternoon spent debugging a DNS-01 problem against production
+# spends the entire allowance and then waits days to get it back, with the
+# cluster serving nothing in the meantime. Staging has no comparable limit and
+# signs from an untrusted root, which is exactly the right trade while
+# diagnosing. Leaving it committed means the next person to debug a renewal - in
+# a year, on a rebuilt cluster, under pressure - points a scratch Certificate at
+# an issuer that already exists rather than reconstructing this file from memory.
+#
+# ---------------------------------------------------------------------------
+# What the two objects share, and why sharing it is not automated
+#
+# They differ in exactly two fields: the ACME directory URL, and the name of the
+# Secret holding that account's private key. Solver, credential, hosted zone and
+# email must stay in step between them, and nothing enforces that. Kustomize
+# could generate the second from the first with a patch - at the cost of making
+# the one file whose entire purpose is "these differ in exactly two ways"
+# unreadable without running a build first. They are written out in full
+# instead, adjacent, so that a diff between them is a diff on screen.
+#
+# The account keys must NOT be shared, and that is the one difference that is
+# load-bearing rather than cosmetic. An ACME account key is registered with one
+# server; pointing both issuers at one Secret means whichever reconciles second
+# finds a key already registered elsewhere, and the failure surfaces as an
+# unregistered-account error against a Secret that plainly contains a key.
+# cert-manager creates each of these on first use - neither is an ExternalSecret
+# and neither belongs in the /aerie tree, because losing one costs a re-
+# registration and nothing else.
+#
+# ---------------------------------------------------------------------------
+# The credential, and the three namespaces involved
+#
+# A ClusterIssuer is cluster-scoped, so the secretRefs below carry no namespace.
+# They resolve in cert-manager's `clusterResourceNamespace`, set explicitly to
+# `cert-manager` in ../controllers/cert-manager.yaml, which is where 3b.6's
+# generated ExternalSecrets put `route53-credentials` and
+# `hatch-route53-credentials`. Three files have to agree on that and only the
+# controller's can say so; the comment there is the one that explains it.
+#
+# There are TWO credentials, one per solver, because the two hosted zones are
+# in two AWS accounts - see the second solver's own comment for why that is a
+# second Secret and not a widened policy. Within each, both halves come from
+# one Secret. The access key ID is not sensitive and could have been a
+# ConfigMap value or a literal - splitting a single credential across two
+# delivery mechanisms is how the halves drift apart at the first rotation, and
+# a rotation that reaches one half and not the other is an outage that reads as
+# an IAM problem.
+#
+# The first solver's IAM user is the one Caddy already uses
+# (scripts/secrets/parameters.json: "Same IAM user Caddy uses today"); the
+# second solver's is a user of its own in the account that owns the hatch
+# host's zone. Both are scoped per docs/reverse-proxy-architecture.md to
+# `_acme-challenge.*` TXT records on their one hosted zone. cert-manager needs
+# three actions on top of nothing: route53:ChangeResourceRecordSets and
+# route53:ListResourceRecordSets on that zone, and route53:GetChange on
+# arn:aws:route53:::change/* - the last because changeRecord polls the change id
+# until it reports INSYNC (verified in cert-manager's own
+# pkg/issuer/acme/dns/route53/route53.go at v1.21.1). An AccessDenied naming
+# GetChange is that permission missing, not a solver misconfiguration.
+# ---------------------------------------------------------------------------
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    # DIFFERENCE 1 OF 2 from the production issuer below.
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    # DIFFERENCE 2 OF 2. Created by cert-manager on first registration; see the
+    # header on why this is not the same Secret as production's.
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - dns01:
+          route53:
+            # Route53 is a global service with no regional endpoints. This is a
+            # hint for credential scope and partition only (the CRD's own
+            # description says so), and it is the SSM region rather than a key
+            # of its own because both are facts about the same AWS account in
+            # the same partition. It is not a claim about where the zone lives -
+            # there is no such place.
+            region: ${AWS_REGION}
+            # Naming the zone is what stops cert-manager calling
+            # route53:ListHostedZonesByName to find it, which the scoped IAM
+            # policy above does not permit. Getting the id wrong surfaces as
+            # NoSuchHostedZone, which is why Provision 4 validates its case
+            # sensitively (scripts/k3s/cluster-config.json).
+            hostedZoneID: ${ROUTE53_HOSTED_ZONE_ID}
+            accessKeyIDSecretRef:
+              name: route53-credentials
+              key: access-key-id
+            secretAccessKeySecretRef:
+              name: route53-credentials
+              key: secret-access-key
+      # The second solver, for the one host this installation serves outside
+      # ${DOMAIN} (the hatch silo, deploy/cluster/hatch/). Its name sits in a
+      # different hosted zone, and in this installation that zone sits in a
+      # different AWS account - so it needs a hostedZoneID of its own AND a
+      # credential of its own. An IAM policy grants access to resources in its
+      # own account, so there is nothing to widen: the zone's account holds a
+      # Route53 user scoped to `_acme-challenge` TXT records on that one zone,
+      # and neither account's key can touch the other's. Same region, because
+      # that field is a credential-scope and partition hint and both accounts
+      # are in the same partition.
+      #
+      # Still a second solver rather than a third ClusterIssuer. An issuer is
+      # an ACME account, and both names are issued from the same one; a second
+      # AWS account changes the credential, not the ACME identity, so a third
+      # issuer would mean a second ACME registration and a second account key
+      # to keep in step for no gain.
+      #
+      # Where an installation's hatch host sits in the same account as its
+      # domain, the two parameter pairs hold the same key and this is still
+      # correct - which is why this is a second credential rather than a
+      # cross-account `role:` here. A role ARN is a fact about one
+      # installation's account topology (docs/ethos.md).
+      #
+      # The selector is what routes a challenge here rather than to the solver
+      # above. cert-manager ranks a solver whose `selector.dnsZones` matches the
+      # challenge's name above one with an empty selector, so the wildcard keeps
+      # taking the first solver exactly as it does today and this host takes
+      # this one. The match is a suffix match rooted at the value, so
+      # ${HATCH_HOST} matches the host itself and nothing else - naming the zone
+      # above it would route every future name under that domain here, and this
+      # installation owns one name there.
+      - selector:
+          dnsZones:
+            - "${HATCH_HOST}"
+        dns01:
+          route53:
+            region: ${AWS_REGION}
+            # A different zone from the one above, and the reason this solver
+            # exists. Set HATCH_ROUTE53_HOSTED_ZONE_ID and dispatch Provision 4
+            # BEFORE this commit reaches the cluster: kustomize-controller
+            # substitutes in strict mode, so an undeclared token here fails the
+            # whole infra-config layer - cert-manager's own configuration and
+            # Traefik's TLSStore with it, not merely this host's certificate.
+            hostedZoneID: ${HATCH_ROUTE53_HOSTED_ZONE_ID}
+            # A different account from the solver above, and the reason this
+            # is a second Secret rather than the same one twice.
+            accessKeyIDSecretRef:
+              name: hatch-route53-credentials
+              key: access-key-id
+            secretAccessKeySecretRef:
+              name: hatch-route53-credentials
+              key: secret-access-key
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    # DIFFERENCE 1 OF 2 - the same URL without `-staging`. This is the only
+    # field that decides whether the resulting certificate is trusted by a
+    # browser, and it is one hyphenated word apart from the one above it.
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: ${ACME_EMAIL}
+    # DIFFERENCE 2 OF 2.
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - dns01:
+          route53:
+            region: ${AWS_REGION}
+            hostedZoneID: ${ROUTE53_HOSTED_ZONE_ID}
+            accessKeyIDSecretRef:
+              name: route53-credentials
+              key: access-key-id
+            secretAccessKeySecretRef:
+              name: route53-credentials
+              key: secret-access-key
+      - selector:
+          dnsZones:
+            - "${HATCH_HOST}"
+        dns01:
+          route53:
+            region: ${AWS_REGION}
+            hostedZoneID: ${HATCH_ROUTE53_HOSTED_ZONE_ID}
+            # A different account from the solver above, and the reason this
+            # is a second Secret rather than the same one twice.
+            accessKeyIDSecretRef:
+              name: hatch-route53-credentials
+              key: access-key-id
+            secretAccessKeySecretRef:
+              name: hatch-route53-credentials
+              key: secret-access-key
+# ---------------------------------------------------------------------------
+# What is deliberately absent.
+#
+# No `selector` on the FIRST solver of either issuer, and that absence is now
+# load-bearing rather than incidental. A solver with no selector matches every
+# dnsName on every Certificate naming the issuer; the second solver's
+# `selector.dnsZones` matches exactly one host. cert-manager prefers the most
+# specific matching solver and falls back to the unselected one for everything
+# else, so the wildcard keeps the solver it has always taken and ${HATCH_HOST}
+# takes the one added below it. Giving the first solver a selector of its own
+# would leave nothing to catch a name neither pattern anticipated - and a name
+# no solver matches is a Certificate whose Order sits with no solver configured
+# and says so only in an event. That failure mode is why the Certificate in
+# deploy/cluster/hatch/app/certificate.yaml is committed pointing at staging.
+#
+# No `profile`. Let's Encrypt now offers named certificate profiles and
+# cert-manager v1.21 can request one (spec.acme.profile). Leaving it unset takes
+# whatever the server's directory advertises as its default, which is the one
+# behaviour that stays correct as Let's Encrypt retires and replaces profile
+# names on its own schedule. This is the opposite of the pinning rule the rest
+# of the phase follows, and deliberately: a chart version is ours to hold still,
+# a CA's profile catalogue is not.
+#
+# No ordering against 3b.6's ExternalSecret, which is applied in the same layer
+# and could easily land after these. A ClusterIssuer whose credential Secret is
+# not there yet reports Ready=False once, and the issuer controller retries; by
+# the time the Certificate next door has an Order to solve, it has resolved.
+# What that retry does not survive is infra-config's 5m wait - see the timing
+# note in ./wildcard-certificate.yaml, which is the object that actually spends
+# that budget.
+#
+# No Namespace object. Both of these are cluster-scoped, and the namespace their
+# secretRefs resolve in is created by ../controllers/cert-manager.yaml, with the
+# controller that owns it.
+# ---------------------------------------------------------------------------

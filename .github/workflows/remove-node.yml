@@ -1,0 +1,140 @@
+# The inverse of Provision 1: Install k3s, not a numbered step in that
+# pipeline - it takes a node out for good rather than putting one in.
+# Dispatch-only, one node per run.
+#
+# This workflow is deliberately thin: it checks out the repo and hands every
+# decision to scripts/k3s/Remove-K3sNode.ps1, which also supports being run
+# by hand from any Windows box with the OpenSSH client. Any logic added to
+# this file instead of the script would exist on only one of the two paths
+# and let them drift.
+#
+# The runner doesn't need to be the node being removed, or even the node
+# itself - it only needs outbound SSH to -server_address, a k3s **server**,
+# never the node being taken out.
+#
+# Billing: `runs-on` pins `self-hosted`, so runs never land on a
+# GitHub-hosted runner (which has no route to these LAN addresses anyway) and
+# never consume Actions minutes.
+#
+# Next step: verify-cluster-platform.yml (Verify: Cluster platform), to
+# confirm the cluster agrees the node is gone.
+name: 'Remove: node from the cluster'
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'Runner to dispatch from (any host works - it only needs to reach the server over SSH)'
+        required: true
+        type: string
+      node_name:
+        description: 'The node to remove'
+        required: true
+        type: string
+      server_address:
+        description: "A k3s SERVER's LAN address - never the node being removed."
+        required: true
+        type: string
+      username:
+        description: 'SSH username on the server'
+        required: true
+        default: 'aerie'
+        type: string
+      preflight_only:
+        description: 'Print the removal plan and stop without touching the cluster'
+        required: true
+        default: true
+        type: boolean
+      even_if_ready:
+        description: 'Override the Ready guard: removing a node that still answers skips the chance to drain it cleanly'
+        required: true
+        default: false
+        type: boolean
+
+# Keyed on the node, not the runner host: two different nodes can be removed
+# concurrently from the same or different runners with no conflict, but
+# running the same node's removal twice at once would race the same deletes.
+# Queue rather than cancel: a cancelled run could leave the removal half done.
+concurrency:
+  group: remove-node-${{ inputs.node_name }}
+  cancel-in-progress: false
+
+jobs:
+  remove:
+    name: Remove ${{ inputs.node_name }}
+    runs-on: [self-hosted, '${{ inputs.host }}']
+
+    # The work itself is about a minute. Failing at 25m means something hung,
+    # most likely a drain blocked on a PodDisruptionBudget.
+    #
+    # Ceilings come from the measurement table on AE-69 (slowest green run on
+    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # wait deadline and for first-run installs). One green run, so the
+    # ceilings are floor-based estimates pending more runs. `kubectl drain`
+    # there has no --timeout, so the 'Remove node' cap is the only bound on a
+    # blocked drain.
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out provisioning scripts
+        timeout-minutes: 2
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Before anything else PowerShell-shaped. `shell: powershell` is
+      # implemented as a dot-source of a temp .ps1, which an execution policy of
+      # Restricted - the Windows *client* default - refuses outright, so the
+      # `Set-ExecutionPolicy -Scope Process` inside every step below sits in the
+      # file that will not load. See the action, and scripts/runner/README.md.
+      - name: Ensure PowerShell can run repository scripts
+        timeout-minutes: 2
+        uses: ./.github/actions/ensure-powershell
+
+      # Everything this job does reaches the server over SSH. Installed here
+      # rather than assumed, so a newly-registered runner works on its first
+      # dispatch - see scripts/runner/README.md.
+      - name: Ensure runner dependencies
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
+
+      - name: Remove node
+        timeout-minutes: 20
+        shell: powershell
+        env:
+          # Same quoting hazard as provision-1-install-k3s.yml: every input
+          # arrives as an env var rather than being interpolated into the
+          # script body, since `${{ }}` substitution happens before
+          # PowerShell parses anything.
+          SERVER_ADDRESS: ${{ inputs.server_address }}
+          NODE_NAME: ${{ inputs.node_name }}
+          USERNAME: ${{ inputs.username }}
+          PREFLIGHT_ONLY: ${{ inputs.preflight_only }}
+          EVEN_IF_READY: ${{ inputs.even_if_ready }}
+          # Same keypair every provision-*/verify-* workflow uses.
+          NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+
+          foreach ($required in 'NODE_SSH_PRIVATE_KEY') {
+            if (-not (Get-Item "env:$required" -ErrorAction SilentlyContinue).Value) {
+              throw "$required is not set. Add it as a repository secret under Settings > Secrets and variables > Actions."
+            }
+          }
+
+          $params = @{
+            ServerAddress = $env:SERVER_ADDRESS
+            NodeName      = $env:NODE_NAME
+            Username      = $env:USERNAME
+            SshPrivateKey = $env:NODE_SSH_PRIVATE_KEY
+          }
+
+          if ([bool]::Parse($env:PREFLIGHT_ONLY)) { $params.PreflightOnly = $true }
+          if ([bool]::Parse($env:EVEN_IF_READY)) { $params.EvenIfReady = $true }
+
+          & .\scripts\k3s\Remove-K3sNode.ps1 @params

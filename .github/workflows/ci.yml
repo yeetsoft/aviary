@@ -1,0 +1,96 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # From the cluster plan onward, everything under deploy/ reaches the
+  # cluster by being committed - there is no apply step to fail in front of a
+  # human. A kustomization that does not build is otherwise discovered as a
+  # Flux Kustomization that silently stopped reconciling, so it gets found
+  # here instead.
+  deploy-manifests:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # The ExternalSecrets under config/external-secrets/ are a rendering of
+      # scripts/secrets/parameters.json. pwsh is preinstalled on the
+      # GitHub-hosted Ubuntu image.
+      - name: Check the generated ExternalSecrets match parameters.json
+        run: make external-secrets-check
+
+      - name: Build every kustomization under deploy/
+        run: make kustomize-build
+
+      - name: Portability - addresses and substitution tokens
+        run: make portability
+
+  # AE-81's scan: refuses a platform path that carries a value belonging to
+  # one installation - an address, a domain, this repository's own image
+  # under a literal namespace, a secret-shaped string, or a word on the
+  # operator's denylist. The fixture step proves the refusal fires on every
+  # run, before the live scan proves the platform tree of this trunk carries
+  # none of those shapes today.
+  household-values:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: The scan refuses the seeded fixture
+        run: make scan-fixture
+
+      - name: Write the denylist to a temporary file
+        env:
+          HOUSEHOLD_VALUES_DENYLIST: ${{ secrets.HOUSEHOLD_VALUES_DENYLIST }}
+        run: |
+          if [ -z "$HOUSEHOLD_VALUES_DENYLIST" ]; then
+            echo "The HOUSEHOLD_VALUES_DENYLIST secret is not set, so the scan below would check no denylist. Set it: gh secret set HOUSEHOLD_VALUES_DENYLIST < <the operator's denylist file>" >&2
+            exit 1
+          fi
+          printf '%s\n' "$HOUSEHOLD_VALUES_DENYLIST" > "$RUNNER_TEMP/household-values-denylist.txt"
+
+      - name: Scan the platform tree for household values
+        env:
+          HOUSEHOLD_VALUES_DENYLIST_FILE: ${{ runner.temp }}/household-values-denylist.txt
+        run: make scan
+
+      - name: Remove the denylist (no longer needed once the scan has run)
+        if: always()
+        run: rm -f "$RUNNER_TEMP/household-values-denylist.txt"
+
+  # Same scan, replayed against every commit rather than the working tree -
+  # the one the plain job cannot do, since it checks out HEAD alone.
+  household-values-history:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Write the denylist to a temporary file
+        env:
+          HOUSEHOLD_VALUES_DENYLIST: ${{ secrets.HOUSEHOLD_VALUES_DENYLIST }}
+        run: |
+          if [ -z "$HOUSEHOLD_VALUES_DENYLIST" ]; then
+            echo "The HOUSEHOLD_VALUES_DENYLIST secret is not set, so the scan below would check no denylist. Set it: gh secret set HOUSEHOLD_VALUES_DENYLIST < <the operator's denylist file>" >&2
+            exit 1
+          fi
+          printf '%s\n' "$HOUSEHOLD_VALUES_DENYLIST" > "$RUNNER_TEMP/household-values-denylist.txt"
+
+      - name: Scan every commit's platform tree for household values
+        env:
+          HOUSEHOLD_VALUES_DENYLIST_FILE: ${{ runner.temp }}/household-values-denylist.txt
+        run: make scan-history
+
+      - name: Remove the denylist (no longer needed once the scan has run)
+        if: always()
+        run: rm -f "$RUNNER_TEMP/household-values-denylist.txt"

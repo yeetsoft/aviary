@@ -1,0 +1,190 @@
+# AERIE-963 - the hatch silo's own Postgres. Three instances, RPO=0, and the
+# backups every other Postgres in the house has.
+#
+# Every field here is a shape the tree already runs:
+# ../../data/cluster/cluster.yaml carries the reasoning behind the HA and
+# synchronous blocks at length, and ../../trading/database/ is how a silo's
+# four objects sit together in one layer. Only what differs is annotated
+# below.
+#
+# Why a Cluster of its own rather than a database inside aerie-pg: the same
+# failure-domain argument ../../trading/database/cluster.yaml makes, and it
+# lands harder here, because this tenant's code is not in this repository at
+# all. A database shared with the household is a coupling no amount of care in
+# somebody else's application removes.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: hatch-pg
+  namespace: hatch
+spec:
+  # Three, and a literal rather than ${POSTGRES_INSTANCES}. That knob is
+  # Aerie's own count - it moves in lockstep with LONGHORN_REPLICA_COUNT and
+  # is raised by a repository variable and a Provision 4 re-dispatch - so
+  # borrowing it here would couple two unrelated clusters' instance counts to
+  # one operator knob, and the next change to Aerie's data tier would silently
+  # resize a tenant's.
+  #
+  # Three rather than one, unlike trading-pg, because this instance is meant
+  # to survive losing a node: the API next door runs three replicas and its
+  # readiness probe touches this database. Three is also what makes
+  # dataDurability: required below affordable - at two instances one node
+  # rebooting takes the only synchronous candidate away and every write blocks
+  # until it comes back, which is the self-inflicted write outage
+  # ../../data/cluster/cluster.yaml records against its own two-instance
+  # window.
+  instances: 3
+
+  # The default (minimal) flavour, pinned to the patch version, for the reason
+  # ../../data/cluster/cluster.yaml gives at length: pg_restore only goes
+  # forwards across major versions, so an unpinned major is a one-way change
+  # that could arrive inside a routine bump. 18.4 is what the other three
+  # clusters run, which is not required but is one less version pair to reason
+  # about - and ./quartz-ddl-job.yaml's psql is this same tag.
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.4
+
+  storage:
+    # Not Longhorn - docs/plans/swarm/design.md#storage-split. Replicating
+    # Postgres's own replication on top of distributed block storage is
+    # wasteful and slow.
+    storageClass: local-path
+    # Smaller than aerie-pg's 20Gi: what lands here is one tracker's issues,
+    # comments, events and its Quartz scheduler state - rows, not blobs.
+    # local-path is expandable in the sense that matters: the PVC can be
+    # edited and the nodes have the space.
+    size: 10Gi
+
+  # A separate PVC from pgdata, same class, for the reason
+  # ../../data/cluster/cluster.yaml gives: WAL and data sharing one volume
+  # means a WAL burst can fill the data disk and stop the primary, and a
+  # network problem that backs archiving up locally is exactly when that
+  # happens.
+  walStorage:
+    storageClass: local-path
+    size: 5Gi
+
+  postgresql:
+    # The live synchronous-replication API, not the deprecated
+    # minSyncReplicas/maxSyncReplicas pair - the two are mutually exclusive
+    # and CNPG no longer accepts the old one for a new Cluster.
+    synchronous:
+      method: any
+      number: 1
+      # RPO=0: a write is not acknowledged until the synchronous standby holds
+      # it, so nothing acknowledged can be lost to a primary failure. Safe
+      # here only because instances: 3 is - either surviving standby satisfies
+      # number: 1, so one node rebooting no longer costs the quorum. The pair
+      # is what makes reboots survivable, not either line alone.
+      dataDurability: required
+    parameters:
+      # Written rather than left at Postgres's 128MB default. A tracker's
+      # board and dispatch reads walk its largest tables end to end, many
+      # times a minute, and those tables stopped fitting in 128MB: past that
+      # point every such read evicts the buffers the next one needs. 512MB
+      # holds the whole database with room to grow into, and it is a quarter
+      # of the memory limit below, which is the usual ratio and not a
+      # coincidence - shared buffers are charged to the container like any
+      # other page it touches, so the two lines move together.
+      shared_buffers: "512MB"
+      # The default, written out, because two sums are arithmetic against it:
+      # the memory limit below, and the pool caps on the connection strings
+      # in ../app/deployment.yaml. Raising it is a change to both of those,
+      # not to this line alone.
+      max_connections: "100"
+
+  # required, not the preferred default: preferred will happily co-locate two
+  # instances on one node under pressure, which silently converts an HA
+  # database into a single point of failure. Three instances need three nodes,
+  # and this cluster has three - a fourth instance here would sit Pending
+  # forever rather than double up.
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+
+  # The default, written out. The operator owns the PodDisruptionBudget for a
+  # CNPG Cluster and creates it from this flag; a hand-written PDB here would
+  # be a second object fighting the controller over the same pods. It is what
+  # keeps a drain from taking two of the three at once.
+  enablePDB: true
+
+  # Goal 2 of design.md: the scheduler cannot place what it cannot size.
+  #
+  # The memory lines are a measurement. This cluster started on trading-pg's
+  # 256Mi/512Mi as a placeholder, and under a tracker's load the primary was
+  # OOM-killed at it - and an OOM kill here takes the whole container rather
+  # than one backend, so each one is a failover, and with dataDurability:
+  # required above a primary that comes back before its standbys do holds
+  # every write until one attaches. The limit is a sum a reader can redo:
+  #
+  #   shared_buffers                                      512MB
+  #   max_connections (100) x ~10MB per busy backend    ~1000MB
+  #   instance manager, WAL senders, background workers  ~150MB
+  #
+  # The per-backend figure is what the kernel's own accounting showed across
+  # the backends alive at each kill. A long-lived pooled backend that has
+  # read wide rows sits nearer 30MB, which is why the sum is not run up to
+  # the limit - and why ../app/deployment.yaml caps its pools, so that the
+  # connection term is one the API cannot reach on its own.
+  #
+  # The request is half the limit, as everywhere in this repository, and is
+  # about the steady state: full shared buffers plus the two dozen backends
+  # an ordinary day holds open. CPU is unchanged and has not been measured
+  # the same way.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+  bootstrap:
+    initdb:
+      database: hatch
+      owner: hatch
+      # CNPG generates this password and publishes it as the hatch-pg-app
+      # Secret, which ../migrate and ../app read with a secretKeyRef, and
+      # which ./quartz-ddl-job.yaml reads for everything but PGDATABASE. It
+      # never reaches SSM and never reaches this repository - the distinction
+      # matters: scripts/secrets/parameters.json is for values an *operator*
+      # supplies, and a generated one is not.
+      #
+      # The second database the upstream image expects, `quartz`, is not here:
+      # initdb creates exactly one, and a Database CR
+      # (./quartz-database.yaml) is how the other arrives - reconciled rather
+      # than expressed only in a bootstrap block a running cluster ignores.
+
+  # The WAL archiver. This one block enables both continuous WAL archiving and
+  # ./scheduledbackup.yaml's base backups through the same plugin. Archiving
+  # starts on the primary as soon as the Cluster does, which is why
+  # ./objectstore.yaml is listed first.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        # Bare name, resolved in this namespace - ./objectstore.yaml.
+        barmanObjectName: hatch-pg-wal
+
+  # Let the operator switch over on an image or config change rather than
+  # waiting on a human `kubectl cnpg promote`. With dataDurability: required
+  # the promoted replica is by definition caught up, so this is a safe
+  # default; a supervised strategy here would mostly mean a rollout that
+  # silently never finishes.
+  primaryUpdateStrategy: unsupervised
+
+  # Left at its default (false). ./quartz-ddl-job.yaml and the migration Job
+  # in ../migrate both run as the hatch owner role; needing a superuser would
+  # be a sign one of them is doing something it should not.
+  enableSuperuserAccess: false
+
+  # False, matching all three other clusters and for the same reason: the
+  # Cluster-level toggle is deprecated upstream in favour of a hand-written
+  # PodMonitor, and this cluster's scrape is
+  # ../../observability/config/scrape/cloudnative-pg.yaml - whose
+  # namespaceSelector has included `hatch` since AERIE-967. So this cluster is
+  # scraped, whatever this flag reads like: backend counts, replication lag
+  # and the rest are in Grafana's CloudNativePG dashboard under the `hatch`
+  # namespace, and that is where the sums in the resources block above are
+  # checked against what the cluster is doing.
+  monitoring:
+    enablePodMonitor: false

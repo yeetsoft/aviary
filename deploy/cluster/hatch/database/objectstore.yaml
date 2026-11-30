@@ -1,0 +1,62 @@
+# AERIE-963 - hatch-pg's WAL and base-backup destination. A copy of
+# ../../trading/database/objectstore.yaml, which is itself a copy of the
+# photos one, for the reason that file gives: an ObjectStore is resolved by
+# bare name inside the referring Cluster's namespace, and this Cluster is in a
+# namespace of its own, so there is no object anywhere to share. Read
+# ../../data/cluster/objectstore.yaml for the reasoning behind every field -
+# especially the sidecar's resources, which were measured there rather than
+# guessed - and only what differs is annotated here.
+#
+# Listed first in ./kustomization.yaml so the Cluster's WAL archiver never
+# targets a destination that does not exist yet.
+#
+# Same bucket and same IAM user as the other three clusters. barman-cloud
+# namespaces everything it writes under the *server name* - the Cluster's
+# name, hatch-pg - so four clusters in one bucket land in disjoint prefixes
+# and cannot collide. A second bucket would be a second thing to create,
+# scope, pay for and lifecycle, and it would buy no isolation that matters:
+# one credential already reaches all of them, so the blast radius is identical
+# either way.
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: hatch-pg-wal
+  namespace: hatch
+spec:
+  configuration:
+    destinationPath: s3://${WAL_BUCKET}/
+    s3Credentials:
+      # The same three keys in the same Secret name, synced into *this*
+      # namespace by the fourth target block added to each of the three
+      # /aerie/postgres/wal-s3-* parameters in
+      # scripts/secrets/parameters.json (AERIE-971). An ExternalSecret is
+      # namespaced, so reaching a Secret across namespaces is not a thing that
+      # exists - the value is re-synced here rather than referenced.
+      accessKeyId:
+        name: cnpg-wal-s3
+        key: access-key-id
+      secretAccessKey:
+        name: cnpg-wal-s3
+        key: secret-access-key
+      region:
+        name: cnpg-wal-s3
+        key: region
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+  retentionPolicy: "30d"
+  # 512Mi and a 1-core limit, carried over from the other three tiers rather
+  # than re-derived: 128Mi OOMKilled barman-cloud-backup mid-base-backup on
+  # the data tier (exit 137), and 500m is a 50ms-per-100ms CFS quota that
+  # throttles a single-threaded compressor by construction. Both failure modes
+  # are about the sidecar's own ceiling rather than about how much data it is
+  # moving, which is why a small database inherits them unchanged.
+  instanceSidecarConfiguration:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi

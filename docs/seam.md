@@ -1,0 +1,211 @@
+# The seam
+
+This repository is the public half of a split: a public platform template,
+Aviary, and a private household installation that keeps its own files. Every
+path in the private installation belongs to exactly one of three halves, and
+the rule a stranger can apply to any new path is this: **a file goes public
+only if a stranger's installation would run it unchanged; everything the
+household alone uses is private; a thing both need goes public and takes a
+parameter.** The public half is *platform*, the private half is *house*, and
+a third, small category, *scaffolding*, covers the repository-level tooling
+(CI, readme, build file, editor settings) that each half writes its own copy
+of rather than sharing.
+
+The private installation, named only "Aerie", keeps its own copy of every
+platform file until a re-sourcing project re-points its cluster at a tagged
+Aviary release. A platform fix is authored here first and copied across from
+there, not the reverse.
+
+A path ending in `/` covers everything under it. Where a directory or a file
+needs to be read differently once it reaches Aviary, or carries entries that
+belong to the other half, the Note column says so.
+
+| Path | Half | Note |
+|---|---|---|
+| `.claude/` | scaffolding |  |
+| `.dockerignore` | scaffolding |  |
+| `.gitattributes` | scaffolding |  |
+| `.github/dependabot.yml` | scaffolding |  |
+| `.github/actions/` | scaffolding | Composite actions used by both halves' workflows. |
+| `.github/workflows/ci.yml` | house |  |
+| `.github/workflows/dr-rehearsal.yml` | platform |  |
+| `.github/workflows/drain-rehearsal.yml` | platform |  |
+| `.github/workflows/provision-0-new-node.yml` | platform |  |
+| `.github/workflows/provision-1-install-k3s.yml` | platform |  |
+| `.github/workflows/provision-2-seed-secrets.yml` | platform |  |
+| `.github/workflows/provision-3-bootstrap-flux.yml` | platform |  |
+| `.github/workflows/provision-4-cluster-config.yml` | platform |  |
+| `.github/workflows/provision-5-node-storage.yml` | platform |  |
+| `.github/workflows/provision-6-backup-aws.yml` | platform |  |
+| `.github/workflows/provision-7-bulk-disk.yml` | platform |  |
+| `.github/workflows/provision-8-move-os-disk.yml` | platform |  |
+| `.github/workflows/publish.yml` | house | Split by job. Platform, destination a new publish workflow: detect-backup-changes, build-and-push-backup-image, detect-kuma-provision-changes, build-and-push-kuma-provision-image. Every other job is house. |
+| `.github/workflows/remove-node.yml` | platform |  |
+| `.github/workflows/stagger-update-reboots.yml` | platform |  |
+| `.github/workflows/verify-app-tier.yml` | house |  |
+| `.github/workflows/verify-backup.yml` | platform |  |
+| `.github/workflows/verify-cameras.yml` | house |  |
+| `.github/workflows/verify-cluster-platform.yml` | platform |  |
+| `.github/workflows/verify-cutover.yml` | platform |  |
+| `.github/workflows/verify-data-tier.yml` | platform |  |
+| `.github/workflows/verify-hatch.yml` | platform |  |
+| `.github/workflows/verify-name-resolution.yml` | platform |  |
+| `.github/workflows/verify-node-vm.yml` | platform |  |
+| `.github/workflows/verify-observability.yml` | platform |  |
+| `.gitignore` | scaffolding |  |
+| `.hatch/` | house |  |
+| `.vscode/` | scaffolding |  |
+| `CLAUDE.md` | scaffolding |  |
+| `Makefile` | scaffolding |  |
+| `README.md` | scaffolding |  |
+| `aerie-logo.png` | house |  |
+| `apps/` | house |  |
+| `charts/` | house |  |
+| `compose.yaml` | house |  |
+| `containers/aerie-db/` | house |  |
+| `containers/backup/` | platform |  |
+| `containers/hatch-runner/` | house |  |
+| `containers/kuma-provision/` | platform |  |
+| `deploy/local/` | house |  |
+| `deploy/cluster/kustomization.yaml` | platform | Copied; drops the resources apps.yaml, photos.yaml and trading.yaml point at, which are house-only. hatch.yaml stays: the hatch layer and five platform parameters target the hatch namespace. |
+| `deploy/cluster/apps.yaml` | house |  |
+| `deploy/cluster/apps/automation/image-policies.yaml` | house |  |
+| `deploy/cluster/apps/automation/image-repositories.yaml` | house |  |
+| `deploy/cluster/apps/automation/image-update-automation.yaml` | platform | The site layer (deploy/cluster/site/) - its source is the site GitRepository, and the tracker tenant depends on it. |
+| `deploy/cluster/apps/helmrelease.yaml` | house |  |
+| `deploy/cluster/apps/kustomization.yaml` | house |  |
+| `deploy/cluster/data.yaml` | platform | Copied; drops the data-schema Kustomization (house) and adds a data-backup Kustomization for deploy/cluster/data/backup/, which rides data-schema as a kustomize base on this trunk. |
+| `deploy/cluster/data/cluster/` | platform |  |
+| `deploy/cluster/data/backup/` | platform | A Kustomization of its own in Aviary's data.yaml. Here it rides data/schema's kustomization.yaml as a base rather than having one; writing that Kustomization is the cut story's work. |
+| `deploy/cluster/data/schema/` | house |  |
+| `deploy/cluster/hatch.yaml` | platform |  |
+| `deploy/cluster/hatch/` | platform |  |
+| `deploy/cluster/infrastructure.yaml` | platform |  |
+| `deploy/cluster/infrastructure/controllers/` | platform |  |
+| `deploy/cluster/infrastructure/config/cluster-issuers.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/cluster-secret-store.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/coredns-availability.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/external-secrets/` | platform | Not copied. It is rendered by scripts/secrets/New-ExternalSecrets.ps1 from scripts/secrets/parameters.json; Aviary renders its own from its own parameters file. |
+| `deploy/cluster/infrastructure/config/kustomization.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/longhorn-recurringjob.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/longhorn-storageclasses.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/namespaces.yaml` | platform | Declares the house tenants' namespaces (immich, trading) beside the platform's own (aerie, observability, hatch). Copied with immich and trading dropped; hatch stays, since it is a platform namespace too. |
+| `deploy/cluster/infrastructure/config/traefik-helmchartconfig.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/traefik-tlsstore.yaml` | platform |  |
+| `deploy/cluster/infrastructure/config/wildcard-certificate.yaml` | platform |  |
+| `deploy/cluster/observability.yaml` | platform |  |
+| `deploy/cluster/observability/config/alerts/backup.yaml` | platform |  |
+| `deploy/cluster/observability/config/alerts/cluster.yaml` | platform |  |
+| `deploy/cluster/observability/config/alerts/flux.yaml` | platform |  |
+| `deploy/cluster/observability/config/alerts/kustomization.yaml` | platform | Copied; drops the commented-out trading.yaml resource and the paragraph above it, which describe a house-only file. |
+| `deploy/cluster/observability/config/alerts/trading.yaml` | house |  |
+| `deploy/cluster/observability/config/scrape/cloudnative-pg.yaml` | platform |  |
+| `deploy/cluster/observability/config/scrape/flux.yaml` | platform |  |
+| `deploy/cluster/observability/config/scrape/kustomization.yaml` | platform | Copied; drops the resource trading.yaml points at, which is house-only. |
+| `deploy/cluster/observability/config/scrape/longhorn.yaml` | platform |  |
+| `deploy/cluster/observability/config/scrape/traefik.yaml` | platform |  |
+| `deploy/cluster/observability/config/scrape/trading.yaml` | house |  |
+| `deploy/cluster/observability/config/scrape/windows-exporter.yaml` | platform |  |
+| `deploy/cluster/observability/config/dashboards/` | platform |  |
+| `deploy/cluster/observability/config/ingress-logs.yaml` | platform |  |
+| `deploy/cluster/observability/config/ingress-status.yaml` | platform |  |
+| `deploy/cluster/observability/config/kustomization.yaml` | platform |  |
+| `deploy/cluster/observability/config/notification/` | platform |  |
+| `deploy/cluster/observability/config/provisioning/apply-index-template.sh` | platform |  |
+| `deploy/cluster/observability/config/provisioning/apply-ism-policy.sh` | platform |  |
+| `deploy/cluster/observability/config/provisioning/create-fleet-search.sh` | platform |  |
+| `deploy/cluster/observability/config/provisioning/create-index-pattern.sh` | platform |  |
+| `deploy/cluster/observability/config/provisioning/kuma-provision.yaml` | platform | The Kuma notification that reaches Home Assistant - the house's value of the shared alert sink. The mechanism is public; the Home Assistant shape is parameterised by the re-sourcing epic, not here. |
+| `deploy/cluster/observability/config/provisioning/kustomization.yaml` | platform |  |
+| `deploy/cluster/observability/config/provisioning/opensearch-provision.yaml` | platform |  |
+| `deploy/cluster/observability/controllers/admin-secrets.yaml` | platform |  |
+| `deploy/cluster/observability/controllers/autokuma.yaml` | platform | Configures the Kuma notification that reaches Home Assistant - the shared alert sink's house value. See config/provisioning/kuma-provision.yaml. |
+| `deploy/cluster/observability/controllers/fluent-bit.yaml` | platform |  |
+| `deploy/cluster/observability/controllers/fluent-bit/` | platform |  |
+| `deploy/cluster/observability/controllers/kube-prometheus-stack.yaml` | platform | The Alertmanager receiver that reaches Home Assistant - the shared alert sink's house value. See config/provisioning/kuma-provision.yaml. |
+| `deploy/cluster/observability/controllers/kustomization.yaml` | platform |  |
+| `deploy/cluster/observability/controllers/opensearch.yaml` | platform |  |
+| `deploy/cluster/observability/controllers/priorityclass.yaml` | platform |  |
+| `deploy/cluster/observability/controllers/static-monitors-configmap.yaml` | platform | Reaches Home Assistant - the shared alert sink's house value. See config/provisioning/kuma-provision.yaml. |
+| `deploy/cluster/observability/controllers/uptime-kuma.yaml` | platform |  |
+| `deploy/cluster/photos.yaml` | house |  |
+| `deploy/cluster/photos/` | house |  |
+| `deploy/cluster/site.yaml` | platform |  |
+| `deploy/cluster/site/` | platform |  |
+| `deploy/cluster/tailscale.yaml` | platform |  |
+| `deploy/cluster/tailscale/` | platform |  |
+| `deploy/cluster/trading.yaml` | house |  |
+| `deploy/cluster/trading/` | house |  |
+| `docs/auth-architecture.md` | house |  |
+| `docs/camera-devices-architecture.md` | house |  |
+| `docs/cfd-validation.md` | house |  |
+| `docs/cfd/` | house |  |
+| `docs/check-seam-manifest.sh` | house |  |
+| `docs/climate-brain-architecture.md` | house |  |
+| `docs/dashboard-api-manifest.md` | house |  |
+| `docs/delivery-architecture.md` | house | Describes both halves and is split or rewritten, not exported as-is. Stays private until that work authors a platform-appropriate document fresh for Aviary. |
+| `docs/design-system-architecture.md` | house |  |
+| `docs/device-architecture.md` | house |  |
+| `docs/disaster-recovery.md` | platform |  |
+| `docs/ethos.md` | platform |  |
+| `docs/family-apps-architecture.md` | house |  |
+| `docs/file-share.md` | house |  |
+| `docs/game.md` | house |  |
+| `docs/gather.md` | house |  |
+| `docs/hatch-at-home.md` | house |  |
+| `docs/hatch-instance.md` | platform |  |
+| `docs/hatch-planning.md` | house |  |
+| `docs/hatch.md` | house |  |
+| `docs/kiosk-architecture.md` | house |  |
+| `docs/media-library.md` | house |  |
+| `docs/metrics-architecture.md` | platform |  |
+| `docs/monitoring-alerting-architecture.md` | platform |  |
+| `docs/purpose.md` | house |  |
+| `docs/quill.md` | house |  |
+| `docs/race-control.md` | house |  |
+| `docs/reverse-proxy-architecture.md` | house |  |
+| `docs/seam-manifest.json` | house |  |
+| `docs/seam.md` | platform |  |
+| `docs/secrets-architecture.md` | platform |  |
+| `docs/storage-helper.md` | house |  |
+| `docs/tailscale-vpn-architecture.md` | platform |  |
+| `scripts/check-household-values.sh` | platform |  |
+| `scripts/export-aviary.sh` | house | Makes the cut; exists for the one-time import and runs no installation. |
+| `scripts/fixtures/household-values/` | platform |  |
+| `scripts/flux/` | platform |  |
+| `scripts/hatch.sh` | house |  |
+| `scripts/hyperv/` | platform |  |
+| `scripts/k3s/Add-BulkDisk.ps1` | platform |  |
+| `scripts/k3s/Initialize-NodeStorage.ps1` | platform |  |
+| `scripts/k3s/Install-K3sNode.ps1` | platform |  |
+| `scripts/k3s/Invoke-DrRehearsal.ps1` | platform |  |
+| `scripts/k3s/Invoke-DrainRehearsal.ps1` | platform |  |
+| `scripts/k3s/README.md` | platform |  |
+| `scripts/k3s/Remove-K3sNode.ps1` | platform |  |
+| `scripts/k3s/Set-ClusterConfig.ps1` | platform |  |
+| `scripts/k3s/Test-AppTier.ps1` | house |  |
+| `scripts/k3s/Test-Backup.ps1` | platform |  |
+| `scripts/k3s/Test-Cameras.ps1` | house |  |
+| `scripts/k3s/Test-ClusterPlatform.ps1` | platform |  |
+| `scripts/k3s/Test-Cutover.ps1` | platform |  |
+| `scripts/k3s/Test-DataTier.ps1` | platform |  |
+| `scripts/k3s/Test-HatchInstance.ps1` | platform |  |
+| `scripts/k3s/Test-NameResolution.ps1` | platform |  |
+| `scripts/k3s/Test-Observability.ps1` | platform |  |
+| `scripts/k3s/cluster-config.json` | platform |  |
+| `scripts/k3s/cluster-config.house.json` | house | This installation's own cluster-config keys, split out of cluster-config.json along the seam (AE-80). scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
+| `scripts/k3s/lib/` | platform |  |
+| `scripts/lib/` | platform |  |
+| `scripts/runner/` | platform |  |
+| `scripts/secrets/New-ExternalSecrets.ps1` | platform |  |
+| `scripts/secrets/README.md` | platform |  |
+| `scripts/secrets/Set-AerieBackupAws.ps1` | platform |  |
+| `scripts/secrets/Set-AerieSecretsIam.ps1` | platform |  |
+| `scripts/secrets/Sync-AerieSecrets.ps1` | platform |  |
+| `scripts/secrets/iam/` | platform |  |
+| `scripts/secrets/new-shared-secret.sh` | platform |  |
+| `scripts/secrets/parameters.json` | platform |  |
+| `scripts/secrets/parameters.house.json` | house | This installation's own parameters, and the house targets of a parameter it shares with the platform, split out of parameters.json along the seam (AE-80). scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
+| `scripts/test-web.sh` | house |  |
+| `scripts/versions.json` | platform |  |
+| `src/` | house |  |

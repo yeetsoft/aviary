@@ -1,0 +1,155 @@
+# Open the quarterly disaster-recovery rehearsal issue (the cluster plan Phase 8b.15)
+#
+# The rehearsal itself is a person with a terminal and
+# docs/disaster-recovery.md. This workflow is the half that survives the
+# person: a calendar entry lives in one account and dies with it, while an
+# issue in this repository is visible to whoever holds the repository next.
+# That is the whole reason 8b.15 prefers this shape over a reminder.
+#
+# Quarterly, on the first of January, April, July and October. GitHub cron has
+# no "quarterly", so the month list is the schedule - and cron here is UTC
+# with no DST, which for a job that opens an issue is a distinction without a
+# difference. Scheduled workflows only run from the repository's default
+# branch, and GitHub disables the schedule after 60 days of repository
+# inactivity; both are ordinary and neither is worth working around for a job
+# that fires four times a year.
+#
+# Billing: ubuntu-latest, a few seconds, four times a year. Not self-hosted -
+# this needs nothing from the LAN, and pinning it to a runner label would make
+# the reminder depend on a host being up, which is exactly the coupling a
+# reminder about disaster recovery should not have.
+name: DR rehearsal
+
+on:
+  schedule:
+    - cron: '0 9 1 1,4,7,10 *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Open an issue even if an unfinished rehearsal issue is already open'
+        required: false
+        default: false
+        type: boolean
+
+# The default GITHUB_TOKEN, narrowed to the one thing this needs. `issues:
+# write` also covers reading them, which is what the duplicate check below
+# does.
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: dr-rehearsal
+  cancel-in-progress: false
+
+jobs:
+  open-issue:
+    name: Open the rehearsal issue
+    runs-on: ubuntu-latest
+
+    # Green runs take about 8 seconds. Five minutes is ceil(2x the slowest green
+    # run) with a floor of 5, per AE-70. No step has a limit of its own; the job
+    # ceiling covers all three.
+    timeout-minutes: 5
+
+    steps:
+      # The duplicate guard, and it is not paranoia: a rehearsal that slipped a
+      # quarter should be *one* open issue that is three months old, not four
+      # identical ones. An issue still open when the next quarter comes around
+      # is itself the signal - the workflow says so in its own log rather than
+      # opening another.
+      - name: Check for an unfinished rehearsal
+        id: existing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          open=$(gh issue list --label dr-rehearsal --state open \
+            --json number,title,createdAt --jq '.[] | "#\(.number) \(.createdAt) \(.title)"')
+          if [ -n "$open" ]; then
+            echo "Unfinished rehearsal issue(s) already open:" >&2
+            echo "$open" >&2
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A label the duplicate check above can find. `gh label create` is
+      # idempotent with --force, so this costs one API call and removes the
+      # "someone deleted the label" failure mode entirely.
+      - name: Ensure the label exists
+        if: steps.existing.outputs.found == 'false' || inputs.force
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh label create dr-rehearsal --force \
+            --color 5319E7 \
+            --description 'Quarterly disaster-recovery rehearsal (docs/disaster-recovery.md)'
+
+      # The body is a checklist rather than a link, because a rehearsal that
+      # produced no corrections was probably a re-read. Since 8b.15 the first
+      # item is one command rather than two procedures read by hand: data
+      # recovery is scripted, and a path exercised by running a command is
+      # exercised the same way every quarter regardless of who is holding the
+      # pager. What is left by hand is what the script deliberately does not
+      # cover.
+      - name: Open it
+        if: steps.existing.outputs.found == 'false' || inputs.force
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Computed rather than asked of `date`: %q is a GNU extension for
+          # the quarter, and a `date` that does not know it prints the literal
+          # characters instead of failing - so a fallback behind `||` would
+          # never fire and the title would read "2026-Q%q" forever.
+          month=$(date -u '+%-m')
+          quarter="$(date -u '+%Y')-Q$(( (month - 1) / 3 + 1 ))"
+          cat > body.md <<'BODY'
+          The quarterly disaster-recovery rehearsal. Scope it honestly:
+          restoring the whole cluster is not the exercise.
+
+          - [ ] **Data recovery — run the script.** Both databases out of both
+                repositories, into a throwaway Postgres, plus the parameter
+                export read back:
+
+                ```
+                pwsh scripts/k3s/Invoke-DrRehearsal.ps1 -IPAddress <a k3s server> -SshPrivateKeyPath ~/.ssh/aerie_node
+                ```
+
+                About six minutes, exit 0 or 1. Paste the table it prints into
+                this issue. A warning is not a pass — read what it says.
+          - [ ] **One Longhorn volume, from a backup.** Still by hand:
+                procedure 3 of
+                [`docs/disaster-recovery.md`](${{ github.server_url }}/${{ github.repository }}/blob/main/docs/disaster-recovery.md),
+                including the teardown at the end. Check the freeze setting
+                first; the argument for backing these volumes up at all depends
+                on it.
+          - [ ] **Read the document as if the cluster were gone.** The hand
+                procedures are what is left when there is no cluster to run the
+                script's Job on, so they are the half that rots unnoticed. If a
+                step needs something the document does not give you, that is
+                the finding.
+          - [ ] **Correct the document.** At least one correction, or write
+                down why there was nothing to correct.
+
+          Two standing items, until they are done once:
+
+          - [ ] `restore-job.yaml` has never been run against the `restic`
+                Secret it was rewired to in 8b.10. Prove it here, onto a scratch
+                Postgres, and only then delete `aerie-pg-restore-restic`.
+          - [ ] The full-DR sequence has never been rehearsed end to end. Its
+                parts have.
+
+          Close this issue when the rehearsal is done. If it is still open when
+          the next quarter comes around, this workflow will say so in its log
+          rather than opening a second one.
+          BODY
+          gh issue create \
+            --title "DR rehearsal — $quarter" \
+            --label dr-rehearsal \
+            --body-file body.md

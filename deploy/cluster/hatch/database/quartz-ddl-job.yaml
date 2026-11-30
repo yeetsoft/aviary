@@ -1,0 +1,84 @@
+# AERIE-963 - runs ./quartz-ddl.sql (loaded as a ConfigMap by
+# ./kustomization.yaml's configMapGenerator) against the quartz database
+# ./quartz-database.yaml declares. The same shape
+# ../../data/schema/quartz-ddl-job.yaml already runs, on the same DDL, for
+# Aerie's own Hatch module.
+#
+# No ordering against ./quartz-database.yaml inside this Kustomization and no
+# Flux layer of its own: both would be structure for one Job, and backoffLimit
+# below already absorbs the ordinary race - the operator creates `quartz` in
+# well under the time it takes this pod's image to pull, but if it ever loses
+# that race, psql fails to connect and the Job retries rather than exhausting
+# its budget on the first attempt.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hatch-quartz-ddl
+  namespace: hatch
+spec:
+  # ON_ERROR_STOP=1 below is deliberate: with the IF NOT EXISTS guards in
+  # place there is no error this Job should survive, so a handful of retries is
+  # for the connection race above, not for the DDL itself.
+  backoffLimit: 6
+  # Completed Jobs otherwise accumulate forever. A Job is immutable once
+  # created, so this one reruns only when its spec changes; a stale one still
+  # should not linger.
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: quartz-ddl
+          # Same tag as ./cluster.yaml's imageName, so this Job's psql is the
+          # exact version of the server it is talking to.
+          image: ghcr.io/cloudnative-pg/postgresql:18.4
+          command:
+            - psql
+            - -v
+            - ON_ERROR_STOP=1
+            - -f
+            - /ddl/quartz-ddl.sql
+          # The same conservative floor every one-shot Job in this tree uses;
+          # no measurement exists for a single psql invocation, and the memory
+          # limit is 2x the request as every limit in this repository is.
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          env:
+            - name: PGHOST
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-pg-app
+                  key: host
+            - name: PGPORT
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-pg-app
+                  key: port
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-pg-app
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-pg-app
+                  key: password
+            # A literal, and not the Secret's own `dbname` key - that one is
+            # `hatch`, the database initdb bootstrapped. The tables belong in
+            # the quartz database ./quartz-database.yaml declares, which the
+            # `hatch` role owns and can therefore connect to and create in.
+            - name: PGDATABASE
+              value: quartz
+          volumeMounts:
+            - name: quartz-ddl
+              mountPath: /ddl
+              readOnly: true
+      volumes:
+        - name: quartz-ddl
+          configMap:
+            name: quartz-ddl

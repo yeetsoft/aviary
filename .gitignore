@@ -1,0 +1,7 @@
+# This installation's own denylist for scripts/check-household-values.sh -
+# exact values that belong to one operator, never committed.
+# HOUSEHOLD_VALUES_DENYLIST_FILE overrides this default path.
+/scripts/.household-values-denylist
+
+# A key or credential dropped here for local use, never committed.
+.env
