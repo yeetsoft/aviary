@@ -64,8 +64,16 @@
 
 .PARAMETER HouseMapPath
     Overrides the default house sibling, parameters.house.json beside -MapPath.
-    Used if present; a stranger's checkout with none renders the platform
-    parameters unchanged.
+    Must exist when given. Without it or -HouseDirectory, the sibling is used if
+    present; a stranger's checkout with none renders the platform parameters
+    unchanged.
+
+.PARAMETER HouseDirectory
+    A directory holding parameters.house.json, for an installation whose value
+    files live in a repository of their own. A directory that does not exist is
+    an error, so a typo cannot silently drop house parameters; a directory
+    without the file means no house half. Not with -HouseMapPath. Ignored with
+    -PlatformOnly.
 
 .PARAMETER PlatformOnly
     Renders the platform parameters alone, ignoring any house sibling - what a
@@ -73,6 +81,18 @@
     Never pass this together with -Check against the real tree: a house
     installation's committed manifests include the house targets, and
     -PlatformOnly would report every one of them as stale.
+
+.PARAMETER HouseOnly
+    Renders the house half alone: the files the merged rendering has that
+    -PlatformOnly lacks, byte for byte, plus a kustomization.yaml of its own
+    listing only them. This is what an installation's repository commits, next
+    to the platform's own rendering, so each half is checked in the place it
+    lives. Needs a house parameter map (-HouseDirectory, -HouseMapPath or the
+    sibling), and an explicit -OutputPath - the default points into the
+    platform's tree - and an explicit -RepositoryRoot when a house block names
+    a 'path'. Refuses a Secret that carries both a platform target and a house
+    one: the two halves would each render one object of that name. Not with
+    -PlatformOnly. With -Check, compares against its own directory only.
 
 .PARAMETER OutputPath
     The default directory the manifests and their kustomization.yaml are
@@ -119,7 +139,11 @@ param(
 
     [string]$HouseMapPath,
 
+    [string]$HouseDirectory,
+
     [switch]$PlatformOnly,
+
+    [switch]$HouseOnly,
 
     # Forward slashes deliberately: this is the one script in scripts/ that
     # runs on the Linux CI runner as well as on the Windows box, and a
@@ -476,6 +500,16 @@ $startedUtc = (Get-Date).ToUniversalTime()
 Write-Stage 'Read and validate the map'
 # ---------------------------------------------------------------- #
 
+if ($HouseOnly -and $PlatformOnly) {
+    throw '-HouseOnly and -PlatformOnly are exclusive: each is one half of the merged rendering.'
+}
+if ($HouseMapPath -and $HouseDirectory) {
+    throw 'Give -HouseMapPath or -HouseDirectory, not both.'
+}
+if ($HouseOnly -and -not $PSBoundParameters.ContainsKey('OutputPath')) {
+    throw '-HouseOnly needs an explicit -OutputPath: the default is the platform''s directory, and the house half belongs in the installation''s own.'
+}
+
 $map = if ($PlatformOnly) {
     if (-not (Test-Path $MapPath -PathType Leaf)) {
         throw "Parameter map not found at '$MapPath'."
@@ -488,7 +522,7 @@ $map = if ($PlatformOnly) {
     }
 }
 else {
-    Get-AerieParameterMap -Path $MapPath -HousePath $HouseMapPath
+    Get-AerieParameterMap -Path $MapPath -HousePath $HouseMapPath -HouseDirectory $HouseDirectory -HouseOnly:$HouseOnly
 }
 
 $prefix = if ($ParameterPrefix) { $ParameterPrefix } else { Get-Field $map 'prefix' }
@@ -502,6 +536,7 @@ $outputFull = [IO.Path]::GetFullPath($OutputPath)
 $failures = New-Object Collections.Generic.List[string]
 $entries = New-Object Collections.Generic.List[psobject]
 $deferred = New-Object Collections.Generic.List[psobject]
+$rootGiven = $PSBoundParameters.ContainsKey('RepositoryRoot')
 
 foreach ($parameter in (Get-Field $map 'parameters')) {
     $key = [string](Get-Field $parameter 'key')
@@ -557,6 +592,10 @@ foreach ($parameter in (Get-Field $map 'parameters')) {
 
         $dir = $null
         $displayDir = $null
+        if ($blockPath -and $HouseOnly -and -not $rootGiven) {
+            $failures.Add("$key's kubernetes block names a 'path', which is relative to -RepositoryRoot, and under -HouseOnly the default root is the platform's tree. Pass -RepositoryRoot, the installation's own checkout.")
+            $rootGiven = $true
+        }
         if ($blockPath) {
             Assert-ExternalSecretsPath -Value $blockPath -Context "$key's kubernetes block" -Failures $failures
             $dir = [IO.Path]::GetFullPath((Join-Path $RepositoryRoot $blockPath))
@@ -589,6 +628,26 @@ foreach ($parameter in (Get-Field $map 'parameters')) {
                 Dir              = $dir
                 DisplayDir       = $displayDir
             })
+    }
+}
+
+# The house half renders on its own, so a Secret that is also a platform
+# target would be rendered twice, once by each half, as one object name with
+# two sets of keys. The merged rendering folds them into one file; the halves
+# cannot, so a house target has to name a Secret of its own.
+if ($HouseOnly) {
+    $platformMap = Read-AerieMapJson -Path $MapPath -Noun 'Parameter map'
+    $platformSecrets = @{}
+    foreach ($parameter in @(Get-Field $platformMap 'parameters')) {
+        foreach ($t in @(Get-AerieKubernetesTargets $parameter)) {
+            $platformSecrets["$([string](Get-Field $t 'namespace'))/$([string](Get-Field $t 'secretName'))"] = $true
+        }
+    }
+    foreach ($group in ($entries | Group-Object { "$($_.Namespace)/$($_.SecretName)" })) {
+        if ($platformSecrets.ContainsKey($group.Name)) {
+            $names = ($group.Group | ForEach-Object { $_.Key }) -join ', '
+            $failures.Add("$($group.Name) holds both a platform target and a house one ($names). -HouseOnly and -PlatformOnly would each render an object of that name. Give the house target a Secret of its own.")
+        }
     }
 }
 
@@ -630,7 +689,7 @@ if ($failures.Count -gt 0) {
     throw "$MapPath has $($failures.Count) problem(s):`n$detail"
 }
 
-Write-Host "Map:       $MapPath"
+Write-Host "Map:       $MapPath$(if ($HouseOnly) { ' (house half only)' } elseif ($PlatformOnly) { ' (platform half only)' })"
 Write-Host "Prefix:    $prefix"
 Write-Host "Store:     $StoreName (refresh $RefreshInterval)"
 $directoryCount = @($entries | ForEach-Object { $_.Dir } | Select-Object -Unique).Count

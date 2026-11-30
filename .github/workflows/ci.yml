@@ -30,6 +30,12 @@ jobs:
       - name: Portability - addresses and substitution tokens
         run: make portability
 
+      # The value files may live in another checkout, and the scripts read them
+      # from there. The tests run the libraries and New-ExternalSecrets.ps1
+      # against invented fixtures, with no cluster.
+      - name: Script tests - house values, the values document, Flux sources
+        run: make script-tests
+
   # AE-81's scan: refuses a platform path that carries a value belonging to
   # one installation - an address, a domain, this repository's own image
   # under a literal namespace, a secret-shaped string, or a word on the

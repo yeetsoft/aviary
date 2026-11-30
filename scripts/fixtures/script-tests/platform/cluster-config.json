@@ -1,0 +1,20 @@
+{
+  "comment": [
+    "Fixture for scripts/tests/. A platform cluster-config map with invented names: the tests",
+    "must not depend on the real map, which changes whenever the platform gains a key."
+  ],
+  "namespace": "flux-system",
+  "configMapName": "fixture-cluster-config",
+  "keys": [
+    {
+      "key": "WIDGET_DOMAIN",
+      "env": "WIDGET_DOMAIN",
+      "githubSource": "WIDGET_DOMAIN",
+      "githubKind": "variable",
+      "required": true,
+      "pattern": "^[a-z]+$",
+      "normalize": "lower",
+      "example": "alpha"
+    }
+  ]
+}

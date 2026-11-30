@@ -1,0 +1,20 @@
+{
+  "keys": [
+    {
+      "key": "GADGET_COLOR",
+      "env": "GADGET_COLOR",
+      "githubSource": "GADGET_COLOUR_SETTING",
+      "githubKind": "variable",
+      "required": true,
+      "pattern": "^[a-z]+$",
+      "example": "teal"
+    },
+    {
+      "key": "SPROCKET_COUNT",
+      "env": "SPROCKET_COUNT",
+      "required": false,
+      "pattern": "^[0-9]+$",
+      "example": "4"
+    }
+  ]
+}

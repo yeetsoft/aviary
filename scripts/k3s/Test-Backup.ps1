@@ -61,6 +61,13 @@
 
 .EXAMPLE
     .\Test-Backup.ps1 -IPAddress 192.0.2.21 -SshPrivateKeyPath ~\.ssh\id_ed25519
+
+.PARAMETER HouseDirectory
+    A directory holding cluster-config.house.json and/or parameters.house.json -
+    this installation's own half of the value maps, when it keeps them in a
+    repository of its own. A directory that does not exist is an error, so a
+    typo cannot silently drop house keys; a directory without a file means that
+    map has no house half. Unset, the sibling of each map is read, as before.
 #>
 [CmdletBinding()]
 param(
@@ -70,6 +77,8 @@ param(
 
     [string]$MapPath = (Join-Path $PSScriptRoot 'cluster-config.json'),
     [string]$ParametersPath = (Join-Path $PSScriptRoot '..\secrets\parameters.json'),
+
+    [string]$HouseDirectory,
     [string]$DeployPath = (Join-Path $PSScriptRoot '..\..\deploy'),
     [string]$AlertsManifestPath = (Join-Path $PSScriptRoot '..\..\deploy\cluster\observability\config\alerts\backup.yaml'),
 
@@ -304,7 +313,7 @@ try {
         throw "Preflight failed with $($failures.Count) problem(s):`n$detail"
     }
 
-    $parameters = Get-AerieParameterMap -Path $ParametersPath
+    $parameters = Get-AerieParameterMap -Path $ParametersPath -HouseDirectory $HouseDirectory
 
     # The alert names this gate expects Prometheus to have loaded, read off the
     # committed manifest rather than listed here - a rule added to that file

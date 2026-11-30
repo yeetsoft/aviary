@@ -172,6 +172,7 @@ belong to the other half, the Note column says so.
 | `scripts/check-household-values.sh` | platform |  |
 | `scripts/export-aviary.sh` | house | Makes the cut; exists for the one-time import and runs no installation. |
 | `scripts/fixtures/household-values/` | platform |  |
+| `scripts/fixtures/script-tests/` | platform | Invented names only; the fixtures scripts/tests/ run the libraries and New-ExternalSecrets.ps1 against. |
 | `scripts/flux/` | platform |  |
 | `scripts/hatch.sh` | house |  |
 | `scripts/hyperv/` | platform |  |
@@ -207,5 +208,6 @@ belong to the other half, the Note column says so.
 | `scripts/secrets/parameters.json` | platform |  |
 | `scripts/secrets/parameters.house.json` | house | This installation's own parameters, and the house targets of a parameter it shares with the platform, split out of parameters.json along the seam (AE-80). scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
 | `scripts/test-web.sh` | house |  |
+| `scripts/tests/` | platform | Plain pwsh tests run by `make script-tests`. |
 | `scripts/versions.json` | platform |  |
 | `src/` | house |  |

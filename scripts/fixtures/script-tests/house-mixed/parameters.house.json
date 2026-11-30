@@ -1,0 +1,13 @@
+{
+  "parameters": [
+    {
+      "key": "house/epsilon-key",
+      "env": "EPSILON_KEY",
+      "githubSource": "EPSILON_KEY",
+      "githubKind": "secret",
+      "required": true,
+      "description": "A house credential that names a Secret the platform already renders.",
+      "kubernetes": { "namespace": "platform-ns", "secretName": "alpha", "secretKey": "epsilon", "consumedBy": "the house" }
+    }
+  ]
+}

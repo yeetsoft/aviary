@@ -23,15 +23,49 @@ script with the same parameters, so the two can't drift.
 | File | What |
 |---|---|
 | [`parameters.json`](parameters.json) | The platform map: every secret a platform installation needs, its path under the prefix, which environment variable supplies it, and — from Phase 3 — which Kubernetes Secret it lands in. **No values, ever.** Committed because it's identical for every installation. |
-| [`parameters.house.json`](parameters.house.json) | This installation's own secrets, and the house targets of a secret it shares with the platform, same shape. `Sync-AerieSecrets.ps1` and `New-ExternalSecrets.ps1` both read it through `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's checkout, with no house file, reads the platform map unchanged. |
+| [`parameters.house.json`](parameters.house.json) | This installation's own secrets, and the house targets of a secret it shares with the platform, same shape. `Sync-AerieSecrets.ps1` and `New-ExternalSecrets.ps1` both read it through `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's checkout, with no house file, reads the platform map unchanged. An installation that keeps it in a repository of its own points the scripts at it with `-HouseDirectory` — see [below](#pointing-the-scripts-at-your-value-files). |
 | [`Sync-AerieSecrets.ps1`](Sync-AerieSecrets.ps1) | Reads the merged map, writes the values, verifies them as the ESO identity, applies the bootstrap Secret. |
-| [`New-ExternalSecrets.ps1`](New-ExternalSecrets.ps1) | Reads the same merged map and renders the `ExternalSecret` manifests that pull the values back out. `-PlatformOnly` renders the platform half alone. |
+| [`New-ExternalSecrets.ps1`](New-ExternalSecrets.ps1) | Reads the same merged map and renders the `ExternalSecret` manifests that pull the values back out. `-PlatformOnly` renders the platform half alone; `-HouseOnly` renders the house half alone. |
 
 Adding a secret is: add an entry to `parameters.json` (or, for a value this
 installation alone needs, `parameters.house.json`), map the repository secret
-or variable onto its `env` name in the workflow, re-run — then give it a
+or variable under its `githubSource` and `githubKind` (the workflow names no key; it hands over everything the repository has), re-run — then give it a
 `kubernetes` block and regenerate. Every reader goes through the one loader,
 so the path is written once.
+
+## Pointing the scripts at your value files
+
+An installation's own `parameters.house.json` need not sit beside the platform's
+`parameters.json`. It can live in the installation's repository, and every
+script that reads the map takes `-HouseDirectory`, a directory holding it:
+
+```powershell
+.\Sync-AerieSecrets.ps1 -IPAddress <node> -SshPrivateKeyPath <key> -HouseDirectory ..\my-values
+```
+
+A directory that does not exist is an error — a typo must not drop house
+parameters — and one without the file means no house half. With no
+`-HouseDirectory`, the sibling `parameters.house.json` is used if present, as
+before. The full account, including the cluster-config half, is in
+[`scripts/k3s/README.md`](../k3s/README.md#pointing-the-scripts-at-value-files-in-another-checkout).
+
+**The values document.** `provision-2-seed-secrets.yml` does not name a
+parameter. It hands every repository variable and secret the caller has to
+`Sync-AerieSecrets.ps1` as one JSON document, `-ValuesJson`:
+
+```json
+{"variables": {"NAME": "value"}, "secrets": {"NAME": "value"}}
+```
+
+A parameter is found by its `githubSource` (else its `env`), in the table its
+`githubKind` names, ignoring case; blank counts as unset, and a value found in
+the other table is named in the failure. The three names the script reads
+outside the map are `SSM_AWS_ACCESS_KEY_ID` and `AWS_REGION` (variables) and
+`SSM_AWS_SECRET_ACCESS_KEY` (a secret). `NODE_SSH_PRIVATE_KEY` is still one
+explicit `secrets.` line in the workflow. A caller of the workflow passes
+`secrets: inherit` so its secrets reach the document. Run by hand, pass no
+`-ValuesJson` and set each value as the environment variable its entry's `env`
+names, as before.
 
 ## Getting a secret into the cluster
 
@@ -46,6 +80,23 @@ the map disagree.
 pwsh ./scripts/secrets/New-ExternalSecrets.ps1           # write
 pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -Check    # what CI runs
 ```
+
+**Each half on its own.** `-PlatformOnly` renders the platform's parameters and
+ignores any house file. `-HouseOnly` renders the house half: exactly the files
+the merged rendering has and `-PlatformOnly` lacks, byte for byte, plus a
+`kustomization.yaml` of its own that lists only them. `-Check` works for either,
+against its own directory:
+
+```powershell
+pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -HouseOnly -HouseDirectory ../my-values `
+    -OutputPath ../my-repo/<its external-secrets directory> -RepositoryRoot ../my-repo
+```
+
+`-HouseOnly` needs an explicit `-OutputPath` — the default points into the
+platform's tree — and an explicit `-RepositoryRoot` when a house block has a
+`path`. It refuses a Secret that holds both a platform and a house target: the
+two halves would each render one object of that name, so a house target needs a
+Secret of its own. `-HouseOnly` and `-PlatformOnly` are exclusive.
 
 A parameter reaches the cluster by carrying a `kubernetes` block:
 
@@ -319,7 +370,7 @@ parameter changes.
 
 ## Secrets never touch a command line
 
-Values arrive as environment variables, go to AWS through
+Values arrive in one JSON document (or, run by hand, as environment variables) held in memory, go to AWS through
 `--cli-input-json file://` (a temp file, deleted in a `finally`), and reach the
 cluster over SSH **standard input** rather than in the remote command. sshd runs
 the remote command through a login shell, so anything in it is visible to every
