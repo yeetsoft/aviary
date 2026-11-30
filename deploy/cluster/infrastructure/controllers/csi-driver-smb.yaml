@@ -28,9 +28,8 @@
 #
 # The credential the node plugin mounts - `smb-share`, in `aerie` rather than
 # here - is scripts/secrets/parameters.json's `smb/username`/`smb/password`,
-# deferred until Provision 2 forwards SMB_USERNAME/SMB_PASSWORD (5a.4) and
-# seeds them; see that file and phase-5-app-tier.md 5b.3 for the same
-# four-part ordering 5b.1 used.
+# which Provision 2 seeds from SMB_USERNAME/SMB_PASSWORD (5a.4) and
+# ../config/external-secrets/aerie-smb-share.yaml syncs.
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository

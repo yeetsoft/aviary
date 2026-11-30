@@ -13,10 +13,10 @@
 # paths, the target namespace, the Secret name and the key inside it are all
 # fields of parameters.json - change one there.
 #
-# Rendered into this layer, not infra-config, because the credential arrives
-# after the manifest merges: an unseeded parameter stalls this layer and not
-# the cluster. This layer's own kustomization.yaml must list this directory
-# by hand - nothing checks that.
+# Rendered into this layer, not infra-config, because the credential may
+# arrive after the manifest merges, or never: an unseeded parameter can
+# stall this layer at most, never the cluster. This layer's own
+# kustomization.yaml must list this directory by hand - nothing checks that.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:

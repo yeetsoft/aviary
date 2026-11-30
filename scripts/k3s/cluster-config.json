@@ -180,7 +180,31 @@
       "hint": "Registry host plus namespace only - no image name, no tag, no trailing slash. ghcr.io/<owner>, not ghcr.io/<owner>/aerie-api:latest.",
       "example": "ghcr.io/example-owner",
       "consumedBy": "5b.10 HelmRelease values; 5b.12 ImageRepository",
-      "description": "Registry and namespace the api and kiosk-files images are pulled from. Keeps the owner out of git per docs/ethos.md."
+      "description": "Registry and namespace the installation's own images are pulled from - what this installation builds and publishes itself. The platform's images are PLATFORM_IMAGE_REGISTRY's, not this one's. Keeps the owner out of git per docs/ethos.md."
+    },
+    {
+      "key": "PLATFORM_IMAGE_REGISTRY",
+      "env": "PLATFORM_IMAGE_REGISTRY",
+      "githubSource": "PLATFORM_IMAGE_REGISTRY",
+      "githubKind": "variable",
+      "required": true,
+      "pattern": "^[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._-]+(/[a-zA-Z0-9._-]+)*$",
+      "hint": "Registry host plus namespace only - no image name, no tag, no trailing slash. ghcr.io/<owner>, not ghcr.io/<owner>/aerie-backup:latest.",
+      "example": "ghcr.io/example-publisher",
+      "consumedBy": "the backup and verify CronJobs, the kuma-provision CronJob and AutoKuma's initContainer",
+      "description": "Registry and namespace the platform's own images are pulled from: where the platform's publish workflow (.github/workflows/publish.yml) pushes them, which is the owner of the repository it runs in. An installation that runs the platform as published names the publisher here, and so receives its image fixes; one that builds the images from its own fork names itself. Not IMAGE_REGISTRY, which holds the installation's own images. The pull secret is registry/pull-username and registry/pull-token, so that credential has to be able to read this namespace."
+    },
+    {
+      "key": "ALERT_WEBHOOK_URL",
+      "env": "ALERT_WEBHOOK_URL",
+      "githubSource": "ALERT_WEBHOOK_URL",
+      "githubKind": "variable",
+      "required": true,
+      "pattern": "^https?://[^\\s\"'\\\\]+$",
+      "hint": "A whole http:// or https:// URL, path included - no spaces, quotes or backslashes.",
+      "example": "https://alerts.example.com/hooks/cluster",
+      "consumedBy": "the Alertmanager webhook receiver and the kuma-provision CronJob's Uptime Kuma notification",
+      "description": "The one webhook every alert is POSTed to. This value is printed in run logs, so do not put a secret in it: a credential belongs in the alerts/webhook-token parameter, which Uptime Kuma sends as a bearer header and Alertmanager does not send at all. The receiver gets two JSON shapes: Alertmanager's webhook payload (status, alerts, commonLabels) and Uptime Kuma's (heartbeat, monitor, msg). See docs/monitoring-alerting-architecture.md."
     },
     {
       "key": "TZ",
@@ -255,6 +279,30 @@
       "description": "Off-site restic repository, created in Phase 0 and supplied to compose.backup.yml as a cd.yml variable until 7b.9 deleted both. The region lives inside the endpoint hostname on purpose: restic will not take it separately, so there is no RESTIC_AWS_REGION beside this key - one value that cannot disagree with itself beats two that can. Not WAL_BUCKET and not LONGHORN_BACKUP_BUCKET; three repositories, three buckets, three blast radii."
     },
     {
+      "key": "SHARE_HOST",
+      "env": "SHARE_HOST",
+      "githubSource": "SHARE_HOST",
+      "githubKind": "variable",
+      "required": true,
+      "pattern": "^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$",
+      "hint": "The host name or address alone - no smb:// scheme, no leading slashes or backslashes, no share name after it.",
+      "example": "nas.example.com",
+      "consumedBy": "8b.4 local-repo-volume.yaml PersistentVolume volumeAttributes.source",
+      "description": "SMB server holding the share the local half of the restic repository pair lives on. Every node mounts it, so it has to resolve and answer from the node network. Per-installation, so it stays out of git per docs/ethos.md."
+    },
+    {
+      "key": "SHARE_NAME",
+      "env": "SHARE_NAME",
+      "githubSource": "SHARE_NAME",
+      "githubKind": "variable",
+      "required": true,
+      "pattern": "^[^/\\\\\"\\x00]+$",
+      "hint": "The share name alone - no slashes or backslashes, and no path under it. A directory under the share is RESTIC_LOCAL_SUBPATH.",
+      "example": "backups",
+      "consumedBy": "8b.4 local-repo-volume.yaml PersistentVolume volumeAttributes.source",
+      "description": "Name of the SMB share on SHARE_HOST. Mounted with the credentials in the smb/username and smb/password parameters (scripts/secrets/parameters.json)."
+    },
+    {
       "key": "RESTIC_LOCAL_SUBPATH",
       "env": "RESTIC_LOCAL_SUBPATH",
       "githubSource": "RESTIC_LOCAL_SUBPATH",
@@ -264,7 +312,7 @@
       "hint": "A relative path under the share, no leading slash and no '..' segment - the same shape MEDIA_LIBRARY_SUBPATH takes. Forward slashes if it is nested: it is joined into an SMB source of the form //host/share/subpath.",
       "example": "restic-repo",
       "consumedBy": "8b.4 local-repo-volume.yaml PersistentVolume volumeAttributes.source",
-      "description": "Directory on the house share holding the local half of the restic repository pair - the copy 8a.2 moved off the old server, which keeps the name it had there rather than being shortened. Required where MEDIA_LIBRARY_SUBPATH is optional, and for the mirror image of that key's reasoning: an unset media subpath serves nothing, while an unset backup subpath would make the entire house share the restic repository."
+      "description": "Directory on the share (SHARE_HOST, SHARE_NAME) holding the local half of the restic repository pair. Required: an unset backup subpath would make the entire share the restic repository."
     },
     {
       "key": "LONGHORN_BACKUP_BUCKET",

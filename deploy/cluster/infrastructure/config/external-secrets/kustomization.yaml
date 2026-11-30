@@ -23,6 +23,7 @@ resources:
   - aerie-cnpg-wal-s3.yaml
   - aerie-ghcr-pull.yaml
   - aerie-restic.yaml
+  - aerie-smb-share.yaml
   - cert-manager-hatch-route53-credentials.yaml
   - cert-manager-route53-credentials.yaml
   - flux-system-aerie-site-git.yaml

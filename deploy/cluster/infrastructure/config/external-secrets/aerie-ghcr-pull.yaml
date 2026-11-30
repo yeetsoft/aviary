@@ -56,7 +56,7 @@ spec:
     - secretKey: username
       remoteRef:
         key: /aerie/registry/pull-username
-    # Classic PAT, read:packages scope, for pulling the private aerie-* images from whichever registry IMAGE_REGISTRY names. Fine-grained tokens do not grant GHCR pull.
+    # Classic PAT, read:packages scope, for pulling the private aerie-* images from whichever registries PLATFORM_IMAGE_REGISTRY (the platform's own) and IMAGE_REGISTRY (the installation's) name. Fine-grained tokens do not grant GHCR pull.
     # Consumed by: 5b.1 kubelet imagePullSecrets
     - secretKey: token
       remoteRef:

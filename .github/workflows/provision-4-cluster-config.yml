@@ -145,6 +145,9 @@ jobs:
           # and an Ingress with host home..
           SITE_REPO_URL: ${{ vars.SITE_REPO_URL }}
           IMAGE_REGISTRY: ${{ vars.IMAGE_REGISTRY }}
+          # Where the platform's own images are pulled from - the backup and
+          # kuma-provision images the platform's publish workflow pushes.
+          PLATFORM_IMAGE_REGISTRY: ${{ vars.PLATFORM_IMAGE_REGISTRY }}
           SHARE_HOST: ${{ vars.SHARE_HOST }}
           SHARE_NAME: ${{ vars.SHARE_NAME }}
           MEDIA_LIBRARY_SUBPATH: ${{ vars.MEDIA_LIBRARY_SUBPATH }}
@@ -157,18 +160,15 @@ jobs:
           # substituted into a manifest that gets re-parsed - see
           # charts/aerie/values.yaml for the outage that established that.
           AUTH_MODE: ${{ vars.AUTH_MODE }}
-          # Required from Phase 6 on - 6b.13's kuma-provision CronJob reads
-          # both on every reconcile, not just on a fresh install.
-          HA_HOST: ${{ vars.HA_HOST }}
-          HA_PORT: ${{ vars.HA_PORT }}
-
           # Phase 6b.2/6b.3. The three Windows hosts' LAN addresses (reserved
-          # in 6a.2) and the Home Assistant webhook id (created in 6a.3) - set
-          # both and dispatch this workflow before the 6b.6 ScrapeConfig and
-          # 6b.8 Alertmanager commits reach the cluster, for the same reason
-          # SITE_REPO_URL above has to land first.
+          # in 6a.2) and the webhook every alert is posted to - set both and
+          # dispatch this workflow before the 6b.6 ScrapeConfig and 6b.8
+          # Alertmanager commits reach the cluster, for the same reason
+          # SITE_REPO_URL above has to land first. The URL is printed in the
+          # run log: a credential goes in the ALERT_WEBHOOK_TOKEN secret
+          # Provision 2 seeds, not in it.
           WINDOWS_EXPORTER_TARGETS: ${{ vars.WINDOWS_EXPORTER_TARGETS }}
-          HA_ALERT_WEBHOOK_ID: ${{ vars.HA_ALERT_WEBHOOK_ID }}
+          ALERT_WEBHOOK_URL: ${{ vars.ALERT_WEBHOOK_URL }}
 
           # Phase 6b.5. Every k3s server's LAN address, bare (no port) - fed
           # to kube-prometheus-stack's kubeEtcd.endpoints, which the chart

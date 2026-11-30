@@ -2,8 +2,8 @@
 # as a statically-provisioned SMB volume. 8a.2 moved that repository off the
 # old Windows host onto the house share before 7c.3 reformatted the disk it
 # used to live on, so this PV does not create a repository: it mounts one that
-# is already there, at ${RESTIC_LOCAL_SUBPATH} under the same share
-# ../../../../charts/aerie/templates/share-volumes.yaml serves media from.
+# is already there, at ${RESTIC_LOCAL_SUBPATH} on the share ${SHARE_HOST} and
+# ${SHARE_NAME} name.
 #
 # Two repositories rather than one is the whole design (see 8b.5's CronJob,
 # which writes both): S3 is the off-site copy and this is the copy that
@@ -72,7 +72,7 @@ spec:
       # ${RESTIC_LOCAL_SUBPATH} is required where ${MEDIA_LIBRARY_SUBPATH} is
       # optional (scripts/k3s/cluster-config.json): an unset media subpath
       # serves nothing, while an unset backup subpath would make the entire
-      # house share the restic repository.
+      # share the restic repository.
       #
       # That last sentence used to end "...which reconciles perfectly", on the
       # premise that Flux expands an unknown token to the empty string and
@@ -101,8 +101,9 @@ spec:
       #   kubectl -n aerie get pv aerie-restic-local \
       #     -o jsonpath='{.spec.csi.volumeAttributes.source}'
       source: "//${SHARE_HOST}/${SHARE_NAME}/${RESTIC_LOCAL_SUBPATH}"
-    # The same `smb-share` Secret ESO already syncs into this namespace for
-    # the media PVs - ../../infrastructure/config/external-secrets/aerie-smb-share.yaml.
+    # The `smb-share` Secret ESO syncs into this namespace from the
+    # smb/username and smb/password parameters -
+    # ../../infrastructure/config/external-secrets/aerie-smb-share.yaml.
     nodeStageSecretRef:
       name: smb-share
       namespace: aerie

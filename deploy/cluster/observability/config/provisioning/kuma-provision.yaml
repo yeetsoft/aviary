@@ -17,7 +17,7 @@
 # meant to converge on every run, and a Job's immutable pod template means
 # Flux re-applying an unchanged Job never runs again. The extra reason here:
 # AutoKuma creates monitors continuously, so a one-shot run at install time
-# would attach the Home Assistant notification to whatever existed in that
+# would attach the webhook notification to whatever existed in that
 # instant and nothing created after - hourly convergence means a monitor
 # added next month gets alerting without anyone remembering this step
 # exists.
@@ -28,28 +28,26 @@
 # (with ./../../controllers/autokuma.yaml) that starts failing silently if
 # the Secret goes stale.
 #
-# HA_URL is postBuild-substituted from aerie-cluster-config's HA_HOST and
-# HA_PORT, the same mechanism ../../controllers/static-monitors-configmap.yaml
-# already uses for the same two keys - scripts/k3s/cluster-config.json's
-# HA_HOST/HA_PORT.description now says this CronJob is why they are
-# `required: true`. HA_TOKEN reads 6b.2's second `ha/token` kubernetes block,
-# secretName home-assistant in this namespace.
+# ALERT_WEBHOOK_URL is postBuild-substituted from aerie-cluster-config, and is
+# the same URL Alertmanager posts to (../../controllers/
+# kube-prometheus-stack.yaml). ALERT_WEBHOOK_TOKEN reads the alert-webhook
+# Secret the observability-alert-token layer syncs (../../../observability.yaml)
+# and is `optional: true`: an installation whose webhook asks for no credential
+# never seeds it, the Secret never exists, and the notification then carries no
+# Authorization header. A token seeded later arrives on an hourly run after
+# External Secrets has synced it.
 #
-# One env var holding a URL, not the two separate HA_HOST/HA_PORT this used to
-# pass, and the reason is a rendering hazard rather than a preference. An env
-# `value` must be a string, but kustomize re-emits `value: "${HA_PORT}"`
-# without its quotes - the scalar `${HA_PORT}` does not need them - and Flux's
-# postBuild substitution is textual and runs afterwards, so what finally
-# reaches the API server is `value:` followed by the port as a bare integer.
-# The whole observability-config Kustomization then fails its dry-run with
-# `expected string, got` an integer and applies *nothing*, which is a long way
-# from a port number: no opensearch-provision CronJob, so no ISM policy, no
-# index template, and no aerie-logs index pattern to open Discover with.
-# Composing the URL here sidesteps it, because a `scheme://host:port` URL is
-# not a number in any YAML sense and survives the same round trip as a plain
-# scalar - the shape cluster-config.json's HA_ALERT_WEBHOOK_ID description
-# already writes by hand for Alertmanager. Anything else substituted into an env `value` in this tree
-# needs the same care; HA_HOST was only ever safe by accident.
+# A rendering hazard to know before adding an env var here. An env `value` must
+# be a string, but kustomize re-emits `value: "${POSTGRES_INSTANCES}"` without
+# its quotes - the scalar `${POSTGRES_INSTANCES}` does not need them - and
+# Flux's postBuild substitution is textual and runs afterwards, so a key whose
+# value is a bare number reaches the API server as an integer. The whole
+# observability-config Kustomization then fails its dry-run with `expected
+# string, got` an integer and applies *nothing*: no opensearch-provision
+# CronJob, so no ISM policy, no index template, and no aerie-logs index pattern
+# to open Discover with. A URL is not a number in any YAML sense and survives
+# the round trip as a plain scalar. Anything else substituted into an env
+# `value` in this tree needs the same care.
 #
 # ghcr-pull in imagePullSecrets: a first-party image in a private
 # repository, and 6b.2's third namespace on registry/pull-username and
@@ -78,12 +76,13 @@ spec:
             - name: ghcr-pull
           containers:
             - name: kuma-provision
-              # ${IMAGE_REGISTRY} resolves from aerie-cluster-config through
+              # ${PLATFORM_IMAGE_REGISTRY}, where the platform's publish
+              # workflow pushes, resolves from aerie-cluster-config through
               # this layer's postBuild.substituteFrom (../../../observability.yaml).
               # The pull secret above says the repository is private; the
-              # registry host it lives on is still an operator value, and
+              # registry it lives on is still an operator value, and
               # docs/ethos.md keeps those out of the tree.
-              image: ${IMAGE_REGISTRY}/aerie-kuma-provision:latest
+              image: ${PLATFORM_IMAGE_REGISTRY}/aerie-kuma-provision:latest
               env:
                 - name: KUMA_URL
                   value: http://uptime-kuma:3001
@@ -94,13 +93,14 @@ spec:
                     secretKeyRef:
                       name: kuma-admin
                       key: password
-                - name: HA_URL
-                  value: "http://${HA_HOST}:${HA_PORT}"
-                - name: HA_TOKEN
+                - name: ALERT_WEBHOOK_URL
+                  value: "${ALERT_WEBHOOK_URL}"
+                - name: ALERT_WEBHOOK_TOKEN
                   valueFrom:
                     secretKeyRef:
-                      name: home-assistant
+                      name: alert-webhook
                       key: token
+                      optional: true
               # Per the sizing table's "provisioning CronJobs" row - transient,
               # no CPU limit per the same table's "whole stack peaked at 5% of
               # one core" finding every other HelmRelease/manifest in this
