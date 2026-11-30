@@ -47,6 +47,57 @@ server's `:6443`, plus its `:22` for an agent). These reuse the same runners
 prerequisite: whichever one you pick, it already has the OpenSSH client
 Phase 1 needed for its own post-boot verification.
 
+## Calling these from your installation
+
+An installation runs every provisioning, verify and rehearsal workflow from
+its own repository, on its own runners, with its own variables and secrets.
+The steps still run from Aviary, at the tag the caller names. Each workflow
+declares `workflow_call` beside `workflow_dispatch`, with the same inputs. A
+caller of Provision 4, in your repository:
+
+```yaml
+name: Provision 4
+on:
+  workflow_dispatch:
+    inputs:
+      host: { description: 'Runner label', required: true, type: string }
+      ip_address: { description: 'A k3s server address', required: true, type: string }
+jobs:
+  run:
+    uses: <owner>/<repo>/.github/workflows/provision-4-cluster-config.yml@v<x.y.z>
+    with: { host: '${{ inputs.host }}', ip_address: '${{ inputs.ip_address }}' }
+    secrets: inherit
+```
+
+`<owner>/<repo>` is where Aviary lives and `v<x.y.z>` is a release tag of it.
+
+- **The tag is literal.** A `uses:` reference takes no expression, so the tag
+  is written into the caller. Keep it equal to your Flux pin, with a check of
+  your own so the two cannot drift.
+- **Your runners, your values.** The called job runs on the runner its `host`
+  input names, with the *caller's* repository variables, and with its secrets
+  under `secrets: inherit`. Aviary's own variables and secrets are never read.
+- **Aviary is checked out for you.** Each job checks out Aviary at the called
+  commit (`job.workflow_repository` at `job.workflow_sha`) at the workspace
+  root, which is where its local actions and scripts resolve from. Aviary has
+  to be public for your job's token to read it, and the two `job` properties
+  exist on github.com only, not on GitHub Enterprise Server.
+- **Choices are free text.** `workflow_call` does not allow `type: choice`, so
+  the seven choice inputs (Provision 0's `distro` and
+  `automatic_start_action`, Provision 1's `role`, Provision 2's and 6's
+  `stage`, Provision 8's `mode`, Verify node VM's `automatic_start_action`)
+  are strings when called. The allowed values are in each description.
+- **DR rehearsal needs its own schedule.** `schedule` is not a callable
+  trigger. Call *DR rehearsal* from a workflow in your repository that has the
+  `schedule:` you want; it takes one input, `force`, and uses the caller's
+  `GITHUB_TOKEN` to open the issue in your repository.
+- **Provision 3 follows the caller.** It points Flux at the repository it runs
+  in, which for a called workflow is yours.
+
+`make workflows-callable` (part of `make check`) refuses a workflow that
+drops `workflow_call`, drifts from its dispatch inputs, or checks out Aviary
+any other way.
+
 ## Provision 1 — install k3s
 
 [The cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) Phase 2's first item: installs k3s on one node that

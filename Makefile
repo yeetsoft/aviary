@@ -79,6 +79,42 @@ scan:
 scan-history:
 	bash scripts/check-household-values.sh --history -- . ':(exclude)scripts/fixtures/household-values'
 
-check: external-secrets-check kustomize-build portability scan-fixture scan
+# Every platform workflow is dispatchable and callable from an installation
+# at a tag, and checks Aviary out at the commit it was called at - see the top
+# of scripts/check-workflows-callable.sh. Needs yq (preinstalled on GitHub's
+# hosted runners); jq comes from scripts/lib/require-jq.sh.
+workflows-callable:
+	bash scripts/check-workflows-callable.sh
 
-.PHONY: external-secrets-check kustomize-build portability scan-fixture scan scan-history check
+# scripts/fixtures/workflows-callable/ seeds one workflow per rule the check
+# enforces. This proves the check refuses each of them, by the message that
+# names it, before the real tree above is trusted.
+workflows-callable-fixture:
+	set -euo pipefail; \
+	out=$$(mktemp); \
+	trap 'rm -f "$$out"' EXIT; \
+	if bash scripts/check-workflows-callable.sh -- scripts/fixtures/workflows-callable 2> "$$out"; then \
+		echo "check-workflows-callable.sh passed on scripts/fixtures/workflows-callable/, which seeds every defect it refuses - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	for expected in \
+		"no-call.yml: does not declare workflow_call" \
+		"bad-inputs.yml: input host is under workflow_dispatch but not workflow_call" \
+		"bad-inputs.yml: input extra is under workflow_call but not workflow_dispatch" \
+		"bad-inputs.yml: input count: default is" \
+		"bad-inputs.yml: input mode: type is" \
+		"bad-checkout.yml: job run, step \"Check out scripts\": a checkout of Aviary must take repository:" \
+		"bad-checkout.yml: job run, step \"Check out scripts\": a checkout of Aviary must take ref:" \
+		"bad-checkout.yml: job run, step \"Check out the caller\": a checkout into .installation must take repository:" \
+		"bad-checkout.yml: secret EXAMPLE_TOKEN is read but not declared"; do \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "The fixture was refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	echo "Fixture refused for every seeded defect, as expected."
+
+check: external-secrets-check kustomize-build portability scan-fixture scan workflows-callable-fixture workflows-callable
+
+.PHONY: external-secrets-check kustomize-build portability scan-fixture scan scan-history workflows-callable-fixture workflows-callable check
