@@ -129,7 +129,7 @@ Assert-True ($provision4 -notmatch '\bvars\.') 'provision-4 has no per-key vars.
 Assert-Match $provision4 'AERIE_VALUES_JSON: \$\{\{ format\(.\{\{"variables":\{0\}\}\}., toJSON\(vars\)\) \}\}' 'provision-4 hands the caller''s variables over as one document'
 Assert-Match $provision4 '\$params\.ValuesJson = \$env:AERIE_VALUES_JSON' 'provision-4 passes the document as -ValuesJson'
 $provision4Env = [regex]::Matches($provision4, '(?m)^          [A-Z][A-Z0-9_]*:') | ForEach-Object { $_.Value.Trim() }
-Assert-Equal 'IP_ADDRESS:,PREFLIGHT_ONLY:,AERIE_VALUES_JSON:,NODE_SSH_PRIVATE_KEY:' ($provision4Env -join ',') 'provision-4''s step env holds the document and its own inputs, no per-key line'
+Assert-Equal 'IP_ADDRESS:,PREFLIGHT_ONLY:,VALUES_FROM_CALLER:,AERIE_VALUES_JSON:,NODE_SSH_PRIVATE_KEY:' ($provision4Env -join ',') 'provision-4''s step env holds the document, its own inputs and the value-file switch, no per-key line'
 
 $provision2 = Get-WorkflowCode 'provision-2-seed-secrets.yml'
 Assert-True ($provision2 -notmatch '\bvars\.') 'provision-2 has no per-key vars. reference'

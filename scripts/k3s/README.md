@@ -65,7 +65,10 @@ on:
 jobs:
   run:
     uses: <owner>/<repo>/.github/workflows/provision-4-cluster-config.yml@v<x.y.z>
-    with: { host: '${{ inputs.host }}', ip_address: '${{ inputs.ip_address }}' }
+    with:
+      host: '${{ inputs.host }}'
+      ip_address: '${{ inputs.ip_address }}'
+      values_from_caller: true
     secrets: inherit
 ```
 
@@ -77,6 +80,16 @@ jobs:
 - **Your runners, your values.** The called job runs on the runner its `host`
   input names, with the *caller's* repository variables, and with its secrets
   under `secrets: inherit`. Aviary's own variables and secrets are never read.
+- **Your value files are read from your repository.** With
+  `values_from_caller: true` the job also checks out your repository (at
+  `github.sha`, the commit that called it) into `.installation`, and hands the
+  scripts `-HouseDirectory .installation/scripts/k3s`. Keep
+  `cluster-config.house.json` and `parameters.house.json` together in
+  `scripts/k3s/` of your repository: one directory serves both maps (see
+  [Pointing the scripts at value files in another checkout](#pointing-the-scripts-at-value-files-in-another-checkout)).
+  The input is on Provision 2, Provision 4, Verify cluster platform, Verify
+  data tier and Verify backup, and defaults to false, which passes nothing and
+  leaves the scripts reading the files beside Aviary's maps.
 - **Aviary is checked out for you.** Each job checks out Aviary at the called
   commit (`job.workflow_repository` at `job.workflow_sha`) at the workspace
   root, which is where its local actions and scripts resolve from. Aviary has
