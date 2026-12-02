@@ -109,6 +109,56 @@ on:
         required: false
         default: false
         type: boolean
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
+    inputs:
+      host:
+        description: 'The Hyper-V host the VM lives on. Convert-VHD runs here, so this must be that host and not merely a runner with a route to the node'
+        required: true
+        type: string
+      vm_name:
+        description: 'The node VM to move (e.g. aerie-node-N). Checked against the node''s own hostname, and against the guest''s root disk size, before anything is converted'
+        required: true
+        type: string
+      ip_address:
+        description: 'That node''s LAN address'
+        required: true
+        type: string
+      mode:
+        description: 'move: the migration. rollback: repoint the VM back at the recorded source disk. remove-source: delete that source disk, after the 7-day soak (one of: move, rollback, remove-source)'
+        required: true
+        default: 'move'
+        type: string
+      destination_path:
+        description: 'move only, no default on purpose. The PARENT of the per-VM folder on this host''s fastest volume with room, e.g. C:\aerie\VMs for a disk at C:\aerie\VMs\<vm_name>\os-disk.vhdx. Run preflight_only first: it prints the disk''s current path and the exact value to paste here for a convert-in-place. There is no separate in-place mode - naming the location it is already in IS the in-place run'
+        required: false
+        type: string
+      size_gb:
+        description: 'move only: virtual size of the new fixed disk, in GiB. 100 matches what Provision 0 builds; a host whose fast volume cannot hold 100 + 40 GiB takes 64 instead'
+        required: false
+        default: '100'
+        type: string
+      merge_checkpoints:
+        description: 'Merge any Hyper-V checkpoints - AFTER the drain, with the VM off, never against a serving node. Needed on any VM that has been up a while: an automatic checkpoint means the guest writes to a dynamic .avhdx over its disk, and a fixed disk under one is a dynamic differencing disk again. preflight_only reports a chain without needing this'
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: 'force (move only): proceed against a node that is NotReady. remove-source: waive the 7-day soak. Never widens the quorum, free-space or never-delete-on-move refusals'
+        required: false
+        default: false
+        type: boolean
+      preflight_only:
+        description: 'preflight_only (move only): inspect the host and the node, print what would change and the current etcd fsync p99, then stop without draining anything'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      NODE_SSH_PRIVATE_KEY:
+        required: false
 
 # Keyed on the workflow, not on the VM. Two runs against *different* nodes are
 # exactly as dangerous as two against the same one: each takes an etcd member
@@ -142,6 +192,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       # Before anything else PowerShell-shaped. `shell: powershell` is

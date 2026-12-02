@@ -58,6 +58,42 @@ on:
         required: false
         default: false
         type: boolean
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
+    inputs:
+      host:
+        description: 'Runner to dispatch from (any host works - it needs SSH to a server node)'
+        required: true
+        type: string
+      ip_address:
+        description: "A k3s SERVER's LAN address. NOT the node being drained - the probes have to keep working while that one is emptied."
+        required: true
+        type: string
+      node_name:
+        description: 'The node to cordon and drain'
+        required: true
+        type: string
+      drain_timeout_seconds:
+        description: "kubectl drain --timeout, and the number Phase 4.1's deadline starts at"
+        required: true
+        default: '90'
+        type: string
+      settle_seconds:
+        description: 'Keep probing this long after the drain - rescheduling is what disturbs ingress, and it follows the eviction'
+        required: true
+        default: '30'
+        type: string
+      proceed_with_singletons:
+        description: 'Drain even though Traefik or CoreDNS is still a single point of failure. Measures the gap that produces, deliberately.'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      NODE_SSH_PRIVATE_KEY:
+        required: false
 
 # One drain at a time, cluster-wide. Two concurrent rehearsals would cordon two
 # of three nodes, which is not a rehearsal of anything this plan describes.
@@ -91,6 +127,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       # Before anything else PowerShell-shaped. `shell: powershell` is

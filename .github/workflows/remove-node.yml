@@ -1,6 +1,6 @@
 # The inverse of Provision 1: Install k3s, not a numbered step in that
 # pipeline - it takes a node out for good rather than putting one in.
-# Dispatch-only, one node per run.
+# Dispatched or called, one node per run.
 #
 # This workflow is deliberately thin: it checks out the repo and hands every
 # decision to scripts/k3s/Remove-K3sNode.ps1, which also supports being run
@@ -50,6 +50,42 @@ on:
         required: true
         default: false
         type: boolean
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
+    inputs:
+      host:
+        description: 'Runner to dispatch from (any host works - it only needs to reach the server over SSH)'
+        required: true
+        type: string
+      node_name:
+        description: 'The node to remove'
+        required: true
+        type: string
+      server_address:
+        description: "A k3s SERVER's LAN address - never the node being removed."
+        required: true
+        type: string
+      username:
+        description: 'SSH username on the server'
+        required: true
+        default: 'aerie'
+        type: string
+      preflight_only:
+        description: 'Print the removal plan and stop without touching the cluster'
+        required: true
+        default: true
+        type: boolean
+      even_if_ready:
+        description: 'Override the Ready guard: removing a node that still answers skips the chance to drain it cleanly'
+        required: true
+        default: false
+        type: boolean
+    secrets:
+      NODE_SSH_PRIVATE_KEY:
+        required: false
 
 # Keyed on the node, not the runner host: two different nodes can be removed
 # concurrently from the same or different runners with no conflict, but
@@ -80,6 +116,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       # Before anything else PowerShell-shaped. `shell: powershell` is

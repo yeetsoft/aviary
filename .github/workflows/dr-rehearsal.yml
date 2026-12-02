@@ -14,6 +14,9 @@
 # inactivity; both are ordinary and neither is worth working around for a job
 # that fires four times a year.
 #
+# The schedule below is this repository's own and is not callable: an
+# installation that calls this workflow adds its own cron to its caller.
+#
 # Billing: ubuntu-latest, a few seconds, four times a year. Not self-hosted -
 # this needs nothing from the LAN, and pinning it to a runner label would make
 # the reminder depend on a host being up, which is exactly the coupling a
@@ -24,6 +27,17 @@ on:
   schedule:
     - cron: '0 9 1 1,4,7,10 *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Open an issue even if an unfinished rehearsal issue is already open'
+        required: false
+        default: false
+        type: boolean
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
     inputs:
       force:
         description: 'Open an issue even if an unfinished rehearsal issue is already open'
@@ -125,7 +139,7 @@ jobs:
                 this issue. A warning is not a pass — read what it says.
           - [ ] **One Longhorn volume, from a backup.** Still by hand:
                 procedure 3 of
-                [`docs/disaster-recovery.md`](${{ github.server_url }}/${{ github.repository }}/blob/main/docs/disaster-recovery.md),
+                [`docs/disaster-recovery.md`](${{ github.server_url }}/${{ job.workflow_repository }}/blob/${{ job.workflow_sha }}/docs/disaster-recovery.md),
                 including the teardown at the end. Check the freeze setting
                 first; the argument for backing these volumes up at all depends
                 on it.

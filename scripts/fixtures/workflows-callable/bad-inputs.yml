@@ -1,0 +1,40 @@
+name: Inputs that drifted
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'A host'
+        required: true
+        type: string
+      count:
+        description: 'How many'
+        required: true
+        default: '3'
+        type: string
+      mode:
+        description: 'Which mode'
+        required: true
+        default: fast
+        type: choice
+        options: [fast, slow]
+  workflow_call:
+    inputs:
+      count:
+        description: 'How many'
+        required: true
+        default: '4'
+        type: string
+      mode:
+        description: 'Which mode (one of: fast, slow)'
+        required: true
+        default: fast
+        type: choice
+      extra:
+        description: 'Only here'
+        required: false
+        type: string
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
