@@ -30,6 +30,12 @@ jobs:
       - name: Portability - addresses and substitution tokens
         run: make portability
 
+      # The value files may live in another checkout, and the scripts read them
+      # from there. The tests run the libraries and New-ExternalSecrets.ps1
+      # against invented fixtures, with no cluster.
+      - name: Script tests - house values, the values document, Flux sources
+        run: make script-tests
+
       # Every platform workflow must stay callable from an installation at a
       # tag. yq is preinstalled on the hosted runner; jq is fetched by
       # scripts/lib/require-jq.sh if it is not.

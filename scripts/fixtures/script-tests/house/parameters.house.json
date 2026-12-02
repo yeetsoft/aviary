@@ -1,0 +1,26 @@
+{
+  "parameters": [
+    {
+      "key": "core/shared-key",
+      "kubernetes": { "namespace": "house-ns", "secretName": "shared-copy", "secretKey": "key", "consumedBy": "the house's reader" }
+    },
+    {
+      "key": "house/gamma-key",
+      "env": "GAMMA_KEY",
+      "githubSource": "GAMMA_KEY_SOURCE",
+      "githubKind": "secret",
+      "required": true,
+      "description": "The gamma credential, which only the house has.",
+      "kubernetes": { "namespace": "house-ns", "secretName": "gamma", "secretKey": "key", "consumedBy": "the gamma workload" }
+    },
+    {
+      "key": "house/delta-id",
+      "env": "DELTA_ID",
+      "githubSource": "DELTA_ID",
+      "githubKind": "variable",
+      "required": true,
+      "description": "The delta identifier, rendered into the layer that reads it.",
+      "kubernetes": { "namespace": "house-ns", "secretName": "delta", "secretKey": "id", "consumedBy": "the delta layer", "path": "deploy/house-layer/external-secrets" }
+    }
+  ]
+}

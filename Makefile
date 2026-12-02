@@ -81,6 +81,26 @@ scan:
 scan-history:
 	bash scripts/check-household-values.sh --history -- . ':(exclude)scripts/fixtures/household-values'
 
+# The plain pwsh tests under scripts/tests/: each is a script that throws on
+# failure (no Pester), so pwsh -File is the whole runner. They dot-source the
+# libraries under scripts/lib/ and run New-ExternalSecrets.ps1 against the
+# invented fixtures in scripts/fixtures/script-tests/ - never a cluster, and
+# never the scripts that dot-source with backslashes (those cannot run on the
+# Linux CI runner; their preflight is checked by hand, see scripts/k3s/README.md).
+script-tests:
+	set -euo pipefail; \
+	found=0; \
+	for test in scripts/tests/*.test.ps1; do \
+		found=$$((found + 1)); \
+		echo "==> $$test"; \
+		pwsh -NoProfile -NonInteractive -File "$$test"; \
+	done; \
+	if [ "$$found" -eq 0 ]; then \
+		echo "No scripts/tests/*.test.ps1 found." >&2; \
+		exit 1; \
+	fi; \
+	echo "$$found script test file(s) passed."
+
 # Every platform workflow is dispatchable and callable from an installation
 # at a tag, and checks Aviary out at the commit it was called at - see the top
 # of scripts/check-workflows-callable.sh. Needs yq (preinstalled on GitHub's
@@ -117,6 +137,6 @@ workflows-callable-fixture:
 	done; \
 	echo "Fixture refused for every seeded defect, as expected."
 
-check: external-secrets-check kustomize-build portability scan-fixture scan workflows-callable-fixture workflows-callable
+check: external-secrets-check kustomize-build portability script-tests scan-fixture scan workflows-callable-fixture workflows-callable
 
-.PHONY: external-secrets-check kustomize-build portability scan-fixture scan scan-history workflows-callable-fixture workflows-callable check
+.PHONY: external-secrets-check kustomize-build portability script-tests scan-fixture scan scan-history workflows-callable-fixture workflows-callable check

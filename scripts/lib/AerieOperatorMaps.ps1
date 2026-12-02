@@ -34,6 +34,15 @@
     entry naming no platform key is a whole parameter, and must carry every
     field a platform entry would. A key repeated within either file on its
     own is a failure, the same as above.
+
+    Where the house half lives. By default it is the sibling above. An
+    installation whose value files live in its own repository passes
+    -HouseDirectory to each loader (and, through them, to every script that
+    reads a map): a directory holding cluster-config.house.json and/or
+    parameters.house.json. A directory that does not exist throws - a typo must
+    not silently drop house keys - while a file missing from it means that map
+    has no house half. An explicit -HousePath that names a missing file throws
+    for the same reason. With neither, the sibling is read as before.
 #>
 
 function Get-AerieMapField {
@@ -63,6 +72,42 @@ function Get-AerieHouseMapPath {
     $extension = [IO.Path]::GetExtension($leaf)
     $stem = $leaf.Substring(0, $leaf.Length - $extension.Length)
     return Join-Path $directory "$stem.house$extension"
+}
+
+function Resolve-AerieHouseFile {
+    <#
+    .SYNOPSIS
+        Where a map's house half is, or $null when it has none.
+
+        -HousePath wins and must exist. -HouseDirectory must exist, and the
+        house file is <name>.house<ext> inside it, absent meaning no house half.
+        With neither, the sibling of -Path, absent meaning no house half.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$HousePath,
+        [string]$HouseDirectory
+    )
+    if ($HousePath -and $HouseDirectory) {
+        throw "Give -HousePath or -HouseDirectory, not both."
+    }
+    if ($HousePath) {
+        if (-not (Test-Path $HousePath -PathType Leaf)) {
+            throw "House map not found at '$HousePath'."
+        }
+        return $HousePath
+    }
+    $sibling = Get-AerieHouseMapPath -Path $Path
+    if ($HouseDirectory) {
+        if (-not (Test-Path $HouseDirectory -PathType Container)) {
+            throw "House directory '$HouseDirectory' does not exist."
+        }
+        $candidate = Join-Path $HouseDirectory (Split-Path -Path $sibling -Leaf)
+        if (Test-Path $candidate -PathType Leaf) { return $candidate }
+        return $null
+    }
+    if (Test-Path $sibling -PathType Leaf) { return $sibling }
+    return $null
 }
 
 function Read-AerieMapJson {
@@ -106,11 +151,17 @@ function Get-AerieClusterConfigMap {
         The platform map - cluster-config.json.
 
     .PARAMETER HousePath
-        Overrides the default sibling, <name>.house.json beside -Path.
+        Overrides the default sibling, <name>.house.json beside -Path. Must
+        exist.
+
+    .PARAMETER HouseDirectory
+        A directory holding cluster-config.house.json. Must exist; the file in
+        it may be absent. Not with -HousePath.
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
-        [string]$HousePath
+        [string]$HousePath,
+        [string]$HouseDirectory
     )
 
     if (-not (Test-Path $Path -PathType Leaf)) {
@@ -118,8 +169,8 @@ function Get-AerieClusterConfigMap {
     }
     $platform = Read-AerieMapJson -Path $Path -Noun 'Cluster config map'
 
-    $housePath = if ($HousePath) { $HousePath } else { Get-AerieHouseMapPath -Path $Path }
-    if (-not (Test-Path $housePath -PathType Leaf)) {
+    $housePath = Resolve-AerieHouseFile -Path $Path -HousePath $HousePath -HouseDirectory $HouseDirectory
+    if (-not $housePath) {
         return $platform
     }
     $house = Read-AerieMapJson -Path $housePath -Noun 'House cluster config map'
@@ -174,11 +225,24 @@ function Get-AerieParameterMap {
         The platform map - parameters.json.
 
     .PARAMETER HousePath
-        Overrides the default sibling, <name>.house.json beside -Path.
+        Overrides the default sibling, <name>.house.json beside -Path. Must
+        exist.
+
+    .PARAMETER HouseDirectory
+        A directory holding parameters.house.json. Must exist; the file in it
+        may be absent. Not with -HousePath.
+
+    .PARAMETER HouseOnly
+        Returns only the house half, in the order the merged map has it: the
+        platform's order for a shared parameter, then the house's own appended.
+        A shared parameter carries the platform's fields and only the house
+        targets. Throws when there is no house file.
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
-        [string]$HousePath
+        [string]$HousePath,
+        [string]$HouseDirectory,
+        [switch]$HouseOnly
     )
 
     if (-not (Test-Path $Path -PathType Leaf)) {
@@ -186,8 +250,11 @@ function Get-AerieParameterMap {
     }
     $platform = Read-AerieMapJson -Path $Path -Noun 'Parameter map'
 
-    $housePath = if ($HousePath) { $HousePath } else { Get-AerieHouseMapPath -Path $Path }
-    if (-not (Test-Path $housePath -PathType Leaf)) {
+    $housePath = Resolve-AerieHouseFile -Path $Path -HousePath $HousePath -HouseDirectory $HouseDirectory
+    if (-not $housePath) {
+        if ($HouseOnly) {
+            throw "-HouseOnly needs a house parameter map, and none was found for '$Path'. Point -HouseDirectory (or -HousePath) at one."
+        }
         return $platform
     }
     $house = Read-AerieMapJson -Path $housePath -Noun 'House parameter map'
@@ -205,6 +272,7 @@ function Get-AerieParameterMap {
     }
 
     $houseNames = @{}
+    $houseShared = @{}
     $appended = New-Object Collections.Generic.List[object]
     foreach ($parameter in $houseParameters) {
         $key = [string](Get-AerieMapField $parameter 'key')
@@ -227,6 +295,7 @@ function Get-AerieParameterMap {
                 throw "House parameter map '$housePath' entry '$key' is also in '$Path' but names no 'kubernetes' target to append."
             }
             $platformTargets = @(Get-AerieKubernetesTargets $byKey[$key])
+            $houseShared[$key] = Copy-AerieMapWithProperty -Object $byKey[$key] -Name 'kubernetes' -Value @($houseTargets)
             $byKey[$key] = Copy-AerieMapWithProperty -Object $byKey[$key] -Name 'kubernetes' -Value @($platformTargets + $houseTargets)
         }
         else {
@@ -238,7 +307,16 @@ function Get-AerieParameterMap {
     # array subexpression operator throws 'Argument types do not match' - a
     # PowerShell quirk @() otherwise never shows wrapping a plain array.
     $merged = New-Object Collections.Generic.List[object]
-    foreach ($key in $byKey.Keys) { $merged.Add($byKey[$key]) }
+    if ($HouseOnly) {
+        # The merged order, restricted to the house half: platform order for
+        # the shared parameters, then the house's own as appended.
+        foreach ($key in $byKey.Keys) {
+            if ($houseShared.ContainsKey($key)) { $merged.Add($houseShared[$key]) }
+        }
+    }
+    else {
+        foreach ($key in $byKey.Keys) { $merged.Add($byKey[$key]) }
+    }
     foreach ($parameter in $appended) { $merged.Add($parameter) }
 
     return Copy-AerieMapWithProperty -Object $platform -Name 'parameters' -Value $merged.ToArray()

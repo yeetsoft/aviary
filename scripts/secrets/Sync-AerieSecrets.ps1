@@ -14,7 +14,10 @@
 
     Secret values are never passed as script parameters. They arrive as
     environment variables named by parameters.json, so they stay out of the
-    command line, out of PowerShell's history, and out of this file.
+    command line, out of PowerShell's history, and out of this file. The one
+    exception is -ValuesJson: the GitHub Actions workflow hands every variable
+    and secret the caller has over as one JSON document, in-process, so it need
+    not name each key (see scripts/lib/AerieValueDocument.ps1).
 
     Stages:
       1. Preflight - the map parses, the AWS CLI is present, every required
@@ -43,6 +46,19 @@
     sharing one AWS account give each its own prefix; the ESO IAM policy and
     the Phase 3 ClusterSecretStore have to agree with whatever is chosen.
 
+.PARAMETER HouseDirectory
+    A directory holding parameters.house.json - this installation's own
+    parameters, when its value files live in a repository of their own. A
+    directory that does not exist is an error, so a typo cannot silently drop
+    house parameters; a directory without the file means there is no house
+    half. Unset, the sibling of -MapPath is read, as before.
+
+.PARAMETER ValuesJson
+    The values as one JSON document, {"variables": {...}, "secrets": {...}}.
+    Each parameter is looked up by its githubSource, in the table its
+    githubKind names. Given one, the environment is not read. Without it,
+    each value is the environment variable parameters.json names, as before.
+
 .PARAMETER SkipBootstrap
     Seed the parameter store only. What to use before any node exists.
 
@@ -65,6 +81,10 @@ param(
 
     [string]$MapPath = (Join-Path $PSScriptRoot 'parameters.json'),
 
+    [string]$HouseDirectory,
+
+    [string]$ValuesJson,
+
     [ValidatePattern('^/[a-z0-9][a-z0-9\-_/]*[a-z0-9]$')]
     [string]$ParameterPrefix,
 
@@ -86,6 +106,7 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\runner\lib\AerieRunnerDependencies.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
+. (Join-Path $PSScriptRoot '..\lib\AerieValueDocument.ps1')
 
 $script:StageNumber = 0
 # Replaced in preflight with the resolved absolute path, so every later call
@@ -112,23 +133,6 @@ function Get-Field {
     $property = $Object.PSObject.Properties[$Name]
     if ($null -eq $property) { return $null }
     return $property.Value
-}
-
-function Get-EnvValue {
-    <#
-    .SYNOPSIS
-        Reads an environment variable, treating whitespace-only as unset.
-
-    .DESCRIPTION
-        An unset GitHub Actions secret arrives as an empty string rather than
-        an absent variable, so "is it set" has to mean "does it have content"
-        or every unconfigured optional secret would be seeded as ''.
-    #>
-    param([Parameter(Mandatory)][string]$Name)
-    $value = (Get-Item "env:$Name" -ErrorAction SilentlyContinue)
-    if ($null -eq $value) { return $null }
-    if ([string]::IsNullOrWhiteSpace($value.Value)) { return $null }
-    return $value.Value
 }
 
 function Invoke-Aws {
@@ -254,7 +258,8 @@ try {
         throw '-SkipSeed and -SkipBootstrap together leave nothing to do.'
     }
 
-    $map = Get-AerieParameterMap -Path $MapPath
+    $map = Get-AerieParameterMap -Path $MapPath -HouseDirectory $HouseDirectory
+    $document = if ($ValuesJson) { ConvertFrom-AerieValuesJson -Json $ValuesJson } else { $null }
 
     $prefix = if ($ParameterPrefix) { $ParameterPrefix } else { Get-Field $map 'prefix' }
     if (-not $prefix) {
@@ -262,9 +267,14 @@ try {
     }
     $prefix = $prefix.TrimEnd('/')
 
-    $region = if ($AwsRegion) { $AwsRegion } else { Get-EnvValue 'AWS_REGION' }
+    # Three names this script reads that the map does not carry. Which tab each
+    # lives on is fixed here, and a value found on the other one is named in
+    # the failure.
+    $regionFound = Get-AerieSourcedValue -Values $document -Name 'AWS_REGION' -Kind 'variable'
+    $region = if ($AwsRegion) { $AwsRegion } else { $regionFound.Value }
     if (-not $region) {
-        $failures.Add("No AWS region: pass -AwsRegion or set AWS_REGION. The parameter tree lives in exactly one region and both this script and the Phase 3 ClusterSecretStore have to name the same one.")
+        $regionHint = if ($document) { ' ' + (Get-AerieTabHint -Name 'AWS_REGION' -Kind 'variable' -FoundIn $regionFound.FoundIn) } else { '' }
+        $failures.Add("No AWS region: pass -AwsRegion or set AWS_REGION. The parameter tree lives in exactly one region and both this script and the Phase 3 ClusterSecretStore have to name the same one.$regionHint")
     }
 
     # Resolved through the runner-dependency library rather than Get-Command
@@ -288,10 +298,17 @@ try {
     # Seed needs it - so the split is one-directional, not disjoint. Both are
     # needed even for a -SkipSeed run, since Verify exercises the ESO half and
     # Bootstrap plants it.
-    $writerKeyId = Get-EnvValue 'SSM_AWS_ACCESS_KEY_ID'
-    $writerSecret = Get-EnvValue 'SSM_AWS_SECRET_ACCESS_KEY'
+    $writerKeyFound = Get-AerieSourcedValue -Values $document -Name 'SSM_AWS_ACCESS_KEY_ID' -Kind 'variable'
+    $writerSecretFound = Get-AerieSourcedValue -Values $document -Name 'SSM_AWS_SECRET_ACCESS_KEY' -Kind 'secret'
+    $writerKeyId = $writerKeyFound.Value
+    $writerSecret = $writerSecretFound.Value
     if (-not $SkipSeed -and (-not $writerKeyId -or -not $writerSecret)) {
-        $failures.Add("SSM_AWS_ACCESS_KEY_ID (repository variable) / SSM_AWS_SECRET_ACCESS_KEY (repository secret) aren't both set. These are the seed writer's credentials (ssm:PutParameter + ssm:GetParameter on $prefix/*), separate from the read-only ESO user - see docs/secrets-architecture.md.")
+        $writerHint = ''
+        if ($document) {
+            if (-not $writerKeyId) { $writerHint += ' ' + (Get-AerieTabHint -Name 'SSM_AWS_ACCESS_KEY_ID' -Kind 'variable' -FoundIn $writerKeyFound.FoundIn) }
+            if (-not $writerSecret) { $writerHint += ' ' + (Get-AerieTabHint -Name 'SSM_AWS_SECRET_ACCESS_KEY' -Kind 'secret' -FoundIn $writerSecretFound.FoundIn) }
+        }
+        $failures.Add("SSM_AWS_ACCESS_KEY_ID (repository variable) / SSM_AWS_SECRET_ACCESS_KEY (repository secret) aren't both set. These are the seed writer's credentials (ssm:PutParameter + ssm:GetParameter on $prefix/*), separate from the read-only ESO user - see docs/secrets-architecture.md.$writerHint")
     }
 
     $bootstrap = Get-Field $map 'bootstrap'
@@ -300,11 +317,10 @@ try {
     $bootstrapValues = [ordered]@{}
     foreach ($keyName in $bootstrapKeys.PSObject.Properties.Name) {
         $envName = Get-Field $bootstrapKeys.$keyName 'env'
-        $value = Get-EnvValue $envName
+        $found = Get-AerieEntryValue -Values $document -Entry $bootstrapKeys.$keyName -DefaultKind 'secret'
+        $value = $found.Value
         if (-not $value) {
-            $kind = [string](Get-Field $bootstrapKeys.$keyName 'githubKind')
-            if (-not $kind) { $kind = 'secret' }
-            $failures.Add("$envName isn't set. It supplies the '$keyName' key of the ESO bootstrap Secret - the aerie-eso IAM user's credential. It's the '$(Get-Field $bootstrapKeys.$keyName 'githubSource')' repository $kind.")
+            $failures.Add("$envName isn't set. It supplies the '$keyName' key of the ESO bootstrap Secret - the aerie-eso IAM user's credential. $(Get-AerieTabHint -Name $found.Name -Kind $found.Kind -FoundIn $found.FoundIn)")
         }
         $bootstrapValues[$keyName] = $value
     }
@@ -316,12 +332,11 @@ try {
         $key = Get-Field $parameter 'key'
         $envName = Get-Field $parameter 'env'
         $required = [bool](Get-Field $parameter 'required')
-        $value = Get-EnvValue $envName
+        $found = Get-AerieEntryValue -Values $document -Entry $parameter -DefaultKind 'secret'
+        $value = $found.Value
 
         if (-not $value -and $required) {
-            $kind = [string](Get-Field $parameter 'githubKind')
-            if (-not $kind) { $kind = 'secret' }
-            $failures.Add("$envName isn't set, and $prefix/$key is required. Add it as the '$(Get-Field $parameter 'githubSource')' repository $kind - Settings > Secrets and variables > Actions, $(if ($kind -eq 'variable') { 'Variables' } else { 'Secrets' }) tab - or mark the parameter optional in parameters.json if this installation genuinely doesn't have one.")
+            $failures.Add("$envName isn't set, and $prefix/$key is required. $(Get-AerieTabHint -Name $found.Name -Kind $found.Kind -FoundIn $found.FoundIn) Or mark the parameter optional in parameters.json if this installation genuinely doesn't have one.")
         }
 
         $planned.Add([pscustomobject]@{

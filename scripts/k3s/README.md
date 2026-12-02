@@ -421,8 +421,9 @@ Seven repository **variables** — Settings → Secrets and variables → Action
 *Variables*. Not secrets: an operator value isn't credential material, so it
 stays unmasked and legible in run logs, and the job summary becomes a
 readable record of what the cluster was configured with. (Reading a variable
-through `secrets.` doesn't error — it resolves to an empty string — which is
-why the script names the expected tab when a value comes back empty.)
+through the secrets table doesn't error — it resolves to nothing — which is
+why the script names the expected tab when a value comes back empty, and the
+other tab when it finds the value there.)
 
 | Variable | From | New in Phase 3? |
 |---|---|---|
@@ -438,8 +439,9 @@ What each one is, what shape a valid value has, and which step first
 substitutes it all live in [`cluster-config.json`](cluster-config.json) —
 the same pointer-half-in-git split as
 [`scripts/secrets/parameters.json`](../secrets/parameters.json). Add a key
-there and the workflow only needs the matching `vars.` line; the script
-learns the rest from the file.
+there and nothing else: the workflow names no key. It hands the caller's
+repository variables to the script as one JSON document, and the script looks
+each key up by the `githubSource` the map gives it.
 
 `cluster-config.json` carries only the platform's keys. Among them are the
 webhook every alert goes to (`ALERT_WEBHOOK_URL`), the registry the platform's
@@ -450,6 +452,61 @@ and the auth and admin flags — sit in the sibling `cluster-config.house.json`,
 same shape. `Set-ClusterConfig.ps1` and every other reader go through
 `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's
 checkout, with no house file, reads the platform keys unchanged.
+
+### Pointing the scripts at value files in another checkout
+
+An installation whose value files live in a repository of their own does not
+copy them beside the platform's. Every script that reads a map takes
+`-HouseDirectory`: a directory holding `cluster-config.house.json` and/or
+`parameters.house.json`. One name serves all of them, because three of them
+read both maps.
+
+```powershell
+.\Set-ClusterConfig.ps1 -IPAddress <node> -SshPrivateKeyPath <key> -HouseDirectory ..\my-values
+```
+
+`Set-ClusterConfig.ps1`, `Sync-AerieSecrets.ps1`, `Test-ClusterPlatform.ps1`,
+`Test-DataTier.ps1`, `Test-Backup.ps1`, `Invoke-DrRehearsal.ps1` and
+`New-ExternalSecrets.ps1` all take it. A directory that does not exist is an
+error, so a typo cannot quietly drop house keys; a directory without one of the
+two files means that map has no house half; an explicit `-HousePath` that names
+a missing file is an error too. With no `-HouseDirectory` the house file is the
+sibling of the platform map, as it always was, and a checkout with neither reads
+the platform map unchanged. (`New-ExternalSecrets.ps1` also keeps
+`-HouseMapPath`, a single file; give it that or `-HouseDirectory`, not both.)
+
+**The values document.** Provision 2 and 4 do not list keys in the workflow, so
+a workflow called from an installation works for keys it has never heard of.
+Each hands the caller's repository variables (Provision 2 also the secrets) to
+the script as one JSON document, `-ValuesJson`:
+
+```json
+{"variables": {"NAME": "value"}, "secrets": {"NAME": "value"}}
+```
+
+built in the workflow as
+``format('{{"variables":{0},"secrets":{1}}}', toJSON(vars), toJSON(secrets))``
+(Provision 4: variables only — nothing in it is a secret). A caller that wants
+its secrets to reach Provision 2 passes `secrets: inherit`. The call is
+in-process, so no value reaches a process list. A key is found by its
+`githubSource` (else its `env`), in the table its `githubKind` names, ignoring
+case; blank counts as unset; a key found in the other table is named in the
+failure, which is what tells "not set" from "set on the wrong tab". Given a
+document the environment is not read at all.
+
+Running a script by hand is unchanged: pass no `-ValuesJson`, set each value as
+the environment variable its map entry names, as the example above does.
+`Set-ClusterConfig.ps1 -PreflightOnly -ValuesJson <document> -HouseDirectory
+<directory>` is the way to check a house key resolves from a document without
+touching the cluster.
+
+**Check 3b.3 reads each layer's own source.** `Test-ClusterPlatform.ps1`
+compares every layer to the GitRepository its own `spec.sourceRef` names — the
+Kustomization's namespace if the reference gives none — not to one called
+`flux-system`. Two sources at different revisions, every layer at its own,
+passes; a layer behind its source fails and names both. A source that is not a
+GitRepository, is not in the cluster, or has fetched nothing is a failure that
+names the layer.
 
 ### What a run actually does (Provision 4)
 

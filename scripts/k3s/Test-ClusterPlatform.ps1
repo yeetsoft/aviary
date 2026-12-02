@@ -73,6 +73,13 @@
 
 .EXAMPLE
     .\Test-ClusterPlatform.ps1 -IPAddress 192.0.2.21 -SshPrivateKeyPath ~\.ssh\id_ed25519
+
+.PARAMETER HouseDirectory
+    A directory holding cluster-config.house.json and/or parameters.house.json -
+    this installation's own half of the value maps, when it keeps them in a
+    repository of its own. A directory that does not exist is an error, so a
+    typo cannot silently drop house keys; a directory without a file means that
+    map has no house half. Unset, the sibling of each map is read, as before.
 #>
 [CmdletBinding()]
 param(
@@ -82,6 +89,8 @@ param(
 
     [string]$MapPath = (Join-Path $PSScriptRoot 'cluster-config.json'),
     [string]$ParametersPath = (Join-Path $PSScriptRoot '..\secrets\parameters.json'),
+
+    [string]$HouseDirectory,
     [string]$DeployPath = (Join-Path $PSScriptRoot '..\..\deploy'),
 
     [string]$Username = 'aerie',
@@ -100,6 +109,7 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
+. (Join-Path $PSScriptRoot '..\lib\AerieFluxSources.ps1')
 
 # The mount 3b.2 creates and 3b.11 configures Longhorn to use. Named once:
 # these two steps agreeing is the whole point of the pair, so a literal in two
@@ -313,22 +323,6 @@ function Format-Size {
     param([Parameter(Mandatory)][int64]$Bytes)
     if ($Bytes -le 0) { return '0' }
     return '{0:N1} GiB' -f ($Bytes / 1GB)
-}
-
-function Format-Revision {
-    <#
-    .SYNOPSIS
-        Shortens a Flux source revision to something a table column can hold.
-    #>
-    param([AllowNull()][string]$Revision)
-    if ([string]::IsNullOrWhiteSpace($Revision)) { return '(none)' }
-    # `main@sha1:6b59a9...` - the branch is the half that identifies it to a
-    # human, and seven hex digits is what git itself considers enough.
-    if ($Revision -match '^(?<branch>[^@]+)@sha\d+:(?<sha>[0-9a-f]{7})') {
-        return "$($Matches['branch'])@$($Matches['sha'])"
-    }
-    if ($Revision.Length -gt 24) { return $Revision.Substring(0, 23) + '…' }
-    return $Revision
 }
 
 function Get-LonghornSettingValues {
@@ -660,8 +654,8 @@ try {
         throw "Preflight failed with $($failures.Count) problem(s):`n$detail"
     }
 
-    $map = Get-AerieClusterConfigMap -Path $MapPath
-    $parameters = Get-AerieParameterMap -Path $ParametersPath
+    $map = Get-AerieClusterConfigMap -Path $MapPath -HouseDirectory $HouseDirectory
+    $parameters = Get-AerieParameterMap -Path $ParametersPath -HouseDirectory $HouseDirectory
 
     Write-Host "Cluster:  $IPAddress"
     Write-Host "Repo:     $((Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path)"
@@ -699,11 +693,12 @@ try {
         'sudo k3s kubectl get nodes -o json 2>/dev/null || echo {}'
         'printf ''\n--- clusterconfig\n'''
         'sudo k3s kubectl -n flux-system get configmap aerie-cluster-config -o json 2>/dev/null || echo {}'
-        # The source every Kustomization below is measured against. Ready is
-        # reported against whatever revision a layer last applied, which is not
-        # necessarily the one that is committed.
-        'printf ''\n--- gitrepository\n'''
-        'sudo k3s kubectl -n flux-system get gitrepositories.source.toolkit.fluxcd.io flux-system -o json 2>/dev/null || echo {}'
+        # The sources the Kustomizations below are measured against - every
+        # GitRepository, in every namespace, because each layer names its own
+        # in spec.sourceRef. Ready is reported against whatever revision a layer
+        # last applied, which is not necessarily the one that is committed.
+        'printf ''\n--- gitrepositories\n'''
+        'sudo k3s kubectl get gitrepositories.source.toolkit.fluxcd.io -A -o json 2>/dev/null || echo {}'
         'printf ''\n--- kustomizations\n'''
         'sudo k3s kubectl -n flux-system get kustomizations.kustomize.toolkit.fluxcd.io -o json 2>/dev/null || echo {}'
         'printf ''\n--- helmreleases\n'''
@@ -754,7 +749,7 @@ try {
 
     $nodeList = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'nodes'
     $clusterConfig = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'clusterconfig'
-    $gitRepository = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'gitrepository'
+    $gitRepositories = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'gitrepositories'))
     $kustomizations = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'kustomizations'))
     $helmReleases = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'helmreleases'))
     $crdNames = @((Get-ProbeSection -Output $probe.StdOut -Name 'crds') -split "`n" | ForEach-Object { $_.Trim() -replace '^customresourcedefinition\.apiextensions\.k8s\.io/', '' } | Where-Object { $_ })
@@ -848,28 +843,23 @@ try {
     # exit criterion is that the cluster matches the tree, and three Ready
     # Kustomizations all pinned to last week's commit satisfy every other
     # assertion in this file.
-    $sourceRevision = [string](Get-Path $gitRepository 'status.artifact.revision')
-    if ([string]::IsNullOrWhiteSpace($sourceRevision)) {
-        Add-Check -Step '3b.3' -Name 'Layers are at the committed revision' -Status 'Fail' `
-            -Detail 'the flux-system GitRepository has no artifact, so Flux has never fetched the repository and the layers above are reconciling against nothing'
-    }
-    else {
-        $behind = New-Object Collections.Generic.List[string]
-        foreach ($name in @('flux-system', 'infra-controllers', 'infra-config')) {
-            $kustomization = $kustomizations | Where-Object { (Get-Path $_ 'metadata.name') -eq $name } | Select-Object -First 1
-            # A missing one already failed above; reporting it twice buries the
-            # finding that matters under the one that follows from it.
-            if ($null -eq $kustomization) { continue }
-            $applied = [string](Get-Path $kustomization 'status.lastAppliedRevision')
-            if ($applied -ne $sourceRevision) { $behind.Add("$name at $(Format-Revision $applied)") }
-        }
-
-        if ($behind.Count -eq 0) {
-            Add-Check -Step '3b.3' -Name 'Layers are at the committed revision' -Status 'Pass' -Detail (Format-Revision $sourceRevision)
+    #
+    # Each layer is compared to the source its own spec.sourceRef names, not to
+    # one GitRepository called flux-system: an installation that reads the
+    # platform layers from the platform's repository and its own from another
+    # has two sources at two revisions, both correct.
+    $layerNames = @('flux-system', 'infra-controllers', 'infra-config')
+    $sourceReport = @(Get-AerieLayerSourceReport -Kustomizations $kustomizations -GitRepositories $gitRepositories -Layers $layerNames)
+    # A layer with no Kustomization already failed above; with none at all there
+    # is nothing left to compare.
+    if ($sourceReport.Count -gt 0) {
+        $verdict = Format-AerieLayerSourceVerdict -Report $sourceReport
+        if ($verdict.Passed) {
+            Add-Check -Step '3b.3' -Name 'Layers are at the committed revision' -Status 'Pass' -Detail $verdict.Detail
         }
         else {
-            Add-Check -Step '3b.3' -Name 'Layers are at the committed revision' -Status 'Fail' `
-                -Detail "the repository is at $(Format-Revision $sourceRevision); $($behind -join ', '). kustomize-controller reconciles on a source change rather than waiting for its interval, so this is a roll-out still in flight - re-run once it lands - unless the layer is also not Ready above, which is the case where the commit is being refused"
+            $inFlight = if ($verdict.Behind) { ' kustomize-controller reconciles on a source change rather than waiting for its interval, so a layer behind its source is a roll-out still in flight - re-run once it lands - unless the layer is also not Ready above, which is the case where the commit is being refused' } else { '' }
+            Add-Check -Step '3b.3' -Name 'Layers are at the committed revision' -Status 'Fail' -Detail "$($verdict.Detail).$inFlight"
         }
     }
 

@@ -1,0 +1,52 @@
+{
+  "comment": [
+    "Fixture for scripts/tests/. A platform parameter map with invented names."
+  ],
+  "prefix": "/fixture",
+  "bootstrap": {
+    "namespace": "platform-ns",
+    "secretName": "fixture-bootstrap",
+    "keys": {
+      "access-key-id": { "env": "BOOT_KEY_ID", "githubSource": "BOOT_KEY_ID", "githubKind": "variable" },
+      "secret-access-key": { "env": "BOOT_KEY_SECRET", "githubSource": "BOOT_KEY_SECRET", "githubKind": "secret" }
+    }
+  },
+  "parameters": [
+    {
+      "key": "core/alpha-key",
+      "env": "ALPHA_KEY",
+      "githubSource": "ALPHA_KEY",
+      "githubKind": "secret",
+      "required": true,
+      "description": "The alpha credential.",
+      "kubernetes": { "namespace": "platform-ns", "secretName": "alpha", "secretKey": "key", "consumedBy": "the alpha workload" }
+    },
+    {
+      "key": "core/beta-key",
+      "env": "BETA_KEY",
+      "githubSource": "BETA_KEY",
+      "githubKind": "secret",
+      "required": true,
+      "description": "The beta credential.",
+      "kubernetes": { "namespace": "platform-ns", "secretName": "beta", "secretKey": "key", "consumedBy": "the beta workload" }
+    },
+    {
+      "key": "core/shared-key",
+      "env": "SHARED_KEY",
+      "githubSource": "SHARED_KEY",
+      "githubKind": "secret",
+      "required": true,
+      "description": "A credential the platform and the house both consume.",
+      "kubernetes": { "namespace": "platform-ns", "secretName": "shared", "secretKey": "key", "consumedBy": "the platform's reader" }
+    },
+    {
+      "key": "core/deferred-key",
+      "env": "DEFERRED_KEY",
+      "githubSource": "DEFERRED_KEY",
+      "githubKind": "secret",
+      "required": true,
+      "description": "Seeded now, consumed in a later phase.",
+      "kubernetesDeferred": "a later phase adds its manifest"
+    }
+  ]
+}

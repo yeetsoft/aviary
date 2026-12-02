@@ -96,6 +96,13 @@
 .EXAMPLE
     # The quarterly run, against the copy that is not in AWS.
     .\Invoke-DrRehearsal.ps1 -IPAddress 192.0.2.21 -Repository Local -SshPrivateKeyPath ~/.ssh/aerie_node
+
+.PARAMETER HouseDirectory
+    A directory holding cluster-config.house.json and/or parameters.house.json -
+    this installation's own half of the value maps, when it keeps them in a
+    repository of its own. A directory that does not exist is an error, so a
+    typo cannot silently drop house keys; a directory without a file means that
+    map has no house half. Unset, the sibling of each map is read, as before.
 #>
 [CmdletBinding()]
 param(
@@ -107,6 +114,8 @@ param(
     [string]$Repository = 'Both',
 
     [string]$ParametersPath = (Join-Path $PSScriptRoot '..\secrets\parameters.json'),
+
+    [string]$HouseDirectory,
 
     [string]$Username = 'aerie',
 
@@ -323,7 +332,7 @@ try {
     # rather than just a cluster. Only `required: true` entries: the optional
     # ones are optional precisely because an installation may never have
     # seeded them, so their absence from an export is not a finding.
-    $parametersDocument = Get-AerieParameterMap -Path $ParametersPath
+    $parametersDocument = Get-AerieParameterMap -Path $ParametersPath -HouseDirectory $HouseDirectory
     $parameterPrefix = ([string](Get-Field $parametersDocument 'prefix')).TrimEnd('/')
     $requiredParameterNames = @(
         Get-Field $parametersDocument 'parameters' |

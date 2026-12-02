@@ -60,6 +60,21 @@
     - the useful thing to dispatch before changing a value on a cluster that
     is already serving.
 
+.PARAMETER HouseDirectory
+    A directory holding cluster-config.house.json - this installation's own
+    keys, when its value files live in a repository of their own. A directory
+    that does not exist is an error, so a typo cannot silently drop house keys;
+    a directory without the file means there is no house half. Unset, the
+    sibling of -MapPath is read, as before.
+
+.PARAMETER ValuesJson
+    The values as one JSON document, {"variables": {...}, "secrets": {...}} -
+    what provision-4-cluster-config.yml hands over from the caller's repository
+    variables, so it need not name each key. Each key is looked up by its
+    githubSource. Given one, the environment is not read. Without it, each
+    value is the environment variable the map names, as before. See
+    scripts/lib/AerieValueDocument.ps1.
+
 .EXAMPLE
     $env:DOMAIN = 'example.com'; $env:ACME_EMAIL = 'admin@example.com'
     # ... and the other five, per cluster-config.json
@@ -72,6 +87,10 @@ param(
     [string]$IPAddress,
 
     [string]$MapPath = (Join-Path $PSScriptRoot 'cluster-config.json'),
+
+    [string]$HouseDirectory,
+
+    [string]$ValuesJson,
 
     [string]$Username = 'aerie',
 
@@ -86,6 +105,7 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
+. (Join-Path $PSScriptRoot '..\lib\AerieValueDocument.ps1')
 
 $script:StageNumber = 0
 function Write-Stage {
@@ -108,26 +128,6 @@ function Get-Field {
     $property = $Object.PSObject.Properties[$Name]
     if ($null -eq $property) { return $null }
     return $property.Value
-}
-
-function Get-EnvValue {
-    <#
-    .SYNOPSIS
-        Reads an environment variable, treating whitespace-only as unset.
-
-    .DESCRIPTION
-        An unset GitHub Actions variable arrives as an empty string rather
-        than an absent variable, so "is it set" has to mean "does it have
-        content" - otherwise an unconfigured value is applied as ''. That
-        would be worse here than an outright failure: a Kustomization
-        substitutes the empty string happily, and the first symptom is a
-        certificate for the domain `.` or a Service asking for the address ''.
-    #>
-    param([Parameter(Mandatory)][string]$Name)
-    $value = (Get-Item "env:$Name" -ErrorAction SilentlyContinue)
-    if ($null -eq $value) { return $null }
-    if ([string]::IsNullOrWhiteSpace($value.Value)) { return $null }
-    return $value.Value.Trim()
 }
 
 function ConvertTo-UInt32Address {
@@ -173,7 +173,7 @@ try {
 
     $failures = New-Object Collections.Generic.List[string]
 
-    $map = Get-AerieClusterConfigMap -Path $MapPath
+    $map = Get-AerieClusterConfigMap -Path $MapPath -HouseDirectory $HouseDirectory
 
     $namespace = Get-Field $map 'namespace'
     $configMapName = Get-Field $map 'configMapName'
@@ -223,54 +223,12 @@ try {
         $failures.Add("$IPAddress isn't answering on port 22. Confirm the node is up and -IPAddress is right.")
     }
 
-    # Every value is collected and checked before anything is applied, so a
-    # run either writes the whole ConfigMap or writes none of it. A partial
-    # substitution source is worse than an absent one: a Kustomization missing
-    # a variable fails loudly, while one that substitutes half its values
-    # reconciles a manifest nobody wrote.
-    $values = [ordered]@{}
-    foreach ($entry in $keys) {
-        $key = Get-Field $entry 'key'
-        $envName = Get-Field $entry 'env'
-        $required = Get-Field $entry 'required'
-        $pattern = Get-Field $entry 'pattern'
-        $hint = Get-Field $entry 'hint'
-        $example = Get-Field $entry 'example'
-        $source = Get-Field $entry 'githubSource'
-        $normalize = Get-Field $entry 'normalize'
-
-        if (-not $key -or -not $envName) {
-            throw "Cluster config map '$MapPath' has an entry missing 'key' or 'env'."
-        }
-
-        $value = Get-EnvValue $envName
-        if ($value -and $normalize -eq 'lower') { $value = $value.ToLowerInvariant() }
-        if (-not $value) {
-            if ($required) {
-                $failures.Add("$key is not set. provision-4-cluster-config.yml maps it from the '$source' repository variable - Settings > Secrets and variables > Actions, on the Variables tab. If it looks set already, check it isn't on the Secrets tab: this reads it as a variable, and the wrong tab resolves to an empty string rather than an error. Example value: $example")
-            }
-            continue
-        }
-
-        # -cnotmatch, not -notmatch: PowerShell's comparison operators are
-        # case-*insensitive* by default, so `^[A-Z0-9]+$` accepts lowercase
-        # and `^[a-z]` accepts uppercase - the pattern reads as if it
-        # constrains case and silently does not. That is not academic here:
-        # a Route53 hosted zone id is an opaque, case-sensitive string, so a
-        # lowercased one is simply a zone that does not exist, and AWS reports
-        # it as NoSuchHostedZone from inside cert-manager. Where case genuinely
-        # carries no meaning - a domain name, by RFC - the entry declares
-        # `normalize` above and is folded rather than rejected.
-        if ($pattern -and $value -cnotmatch $pattern) {
-            # The value is echoed back deliberately - it is an operator value,
-            # not a secret, and "what you actually typed" is most of
-            # diagnosing a transcription error.
-            $failures.Add("$key = '$value' doesn't look valid.$(if ($hint) { " $hint" }) Expected something of the shape '$example'.")
-            continue
-        }
-
-        $values[$key] = $value
-    }
+    # Every value is collected and checked before anything is applied; see
+    # Resolve-AerieClusterConfigValues.
+    $document = if ($ValuesJson) { ConvertFrom-AerieValuesJson -Json $ValuesJson } else { $null }
+    $resolved = Resolve-AerieClusterConfigValues -Map $map -Values $document
+    $values = $resolved.Values
+    foreach ($problem in $resolved.Failures) { $failures.Add($problem) }
 
     if ($failures.Count -gt 0) {
         $detail = ($failures | ForEach-Object { "  - $_" }) -join "`n"

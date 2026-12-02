@@ -84,8 +84,12 @@ every installation. An installation's own parameters — and the house targets
 of a parameter the platform also uses — sit in a sibling,
 `parameters.house.json`, same shape, used if present. Both scripts read the
 merged map through `scripts/lib/AerieOperatorMaps.ps1`; a stranger's checkout,
-with no house file, reads the platform list unchanged. See
-[`docs/seam.md`](seam.md).
+with no house file, reads the platform list unchanged. An installation that
+keeps the file in a repository of its own passes `-HouseDirectory` to each
+script (`New-ExternalSecrets.ps1 -HouseOnly` renders just its half), and the
+provisioning workflows hand the values over as one JSON document rather than
+naming each one — see [`scripts/secrets/README.md`](../scripts/secrets/README.md#pointing-the-scripts-at-your-value-files)
+and [`docs/seam.md`](seam.md).
 
 | Parameter | Consumer | Phase |
 |---|---|---|
