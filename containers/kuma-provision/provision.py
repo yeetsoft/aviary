@@ -1,7 +1,7 @@
 """
-One-shot Uptime Kuma provisioning: first-run account setup, the Home
-Assistant notification provider, and attaching that notification to every
-existing monitor (including ones AutoKuma creates from static-monitors/).
+One-shot Uptime Kuma provisioning: first-run account setup, the alert
+webhook notification, and attaching that notification to every existing
+monitor (including ones AutoKuma creates from static-monitors/).
 
 Safe to run on every deploy: `setup` is a no-op once an account exists,
 the notification is created once and re-synced afterward, and the
@@ -23,10 +23,11 @@ observability-controllers with wait: true - and AutoKuma is *in* controllers.
 So the full pass can never run until AutoKuma is healthy, and AutoKuma can
 never become healthy until the full pass has run. --setup-only breaks that by
 moving the one step AutoKuma actually needs into AutoKuma's own pod, where it
-runs before the container that depends on it and needs none of the Home
-Assistant configuration the rest of this script does.
+runs before the container that depends on it and needs none of the alert
+webhook configuration the rest of this script does.
 """
 
+import json
 import os
 import sys
 import time
@@ -37,25 +38,7 @@ KUMA_URL = os.environ["KUMA_URL"]
 KUMA_USERNAME = os.environ["KUMA_USERNAME"]
 KUMA_PASSWORD = os.environ["KUMA_PASSWORD"]
 
-NOTIFICATION_NAME = "Home Assistant"
-
-
-# Read when the notification pass actually needs them rather than at import,
-# so --setup-only does not require Home Assistant configuration it never uses.
-# The initContainer that runs it has no HA_TOKEN, and should not need one.
-def ha_settings() -> dict:
-    # One HA_URL rather than the HA_HOST/HA_PORT pair this used to split and
-    # immediately rejoin below. The caller composes it, and has to: an env
-    # `value` must be a string, but kustomize drops the quotes around
-    # `"${HA_PORT}"` and Flux substitutes textually afterwards, so a bare port
-    # number arrives at the API server as an integer and takes the entire
-    # observability-config Kustomization down with it. See the header of
-    # deploy/cluster/observability/config/provisioning/kuma-provision.yaml.
-    return dict(
-        url=os.environ["HA_URL"],
-        token=os.environ["HA_TOKEN"],
-        notify_service=os.environ.get("HA_NOTIFY_SERVICE", ""),
-    )
+NOTIFICATION_NAME = "Alert webhook"
 
 
 # Tunable because the two callers wait on different things: the CronJob runs
@@ -122,8 +105,24 @@ def ensure_account(api: UptimeKumaApi) -> None:
         print(f"another provisioner won the setup race: {e}")
 
 
+# Read when the notification pass actually needs them rather than at import,
+# so --setup-only does not require webhook configuration it never uses. The
+# initContainer that runs it has no ALERT_WEBHOOK_URL, and should not need one.
+def webhook_fields() -> dict:
+    # The token is optional, and an unset or empty one means no header. Always
+    # passed, as "" in that case: edit_notification merges these fields over
+    # the stored ones, so leaving the key out would keep sending a token that
+    # has since been removed.
+    token = os.environ.get("ALERT_WEBHOOK_TOKEN", "").strip()
+    headers = json.dumps({"Authorization": f"Bearer {token}"}) if token else ""
+    return dict(
+        webhookURL=os.environ["ALERT_WEBHOOK_URL"],
+        webhookContentType="json",
+        webhookAdditionalHeaders=headers,
+    )
+
+
 def ensure_notification(api: UptimeKumaApi) -> int:
-    ha = ha_settings()
     existing = next(
         (n for n in api.get_notifications() if n["name"] == NOTIFICATION_NAME), None
     )
@@ -131,10 +130,8 @@ def ensure_notification(api: UptimeKumaApi) -> int:
         name=NOTIFICATION_NAME,
         isDefault=True,
         applyExisting=True,
-        type=NotificationType.HOMEASSISTANT,
-        notificationService=ha["notify_service"],
-        homeAssistantUrl=ha["url"],
-        longLivedAccessToken=ha["token"],
+        type=NotificationType.WEBHOOK,
+        **webhook_fields(),
     )
     if existing is None:
         result = api.add_notification(**fields)

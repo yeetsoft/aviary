@@ -29,8 +29,10 @@ kustomize-build:
 # applies postBuild substitution in strict mode, so an undeclared token
 # fails the whole Kustomization rather than expanding to the empty string.
 #
-# The six tokens listed by hand below are debts - see docs/ethos.md's Known
-# debts.
+# HATCH_IMAGE_TAG is listed by hand below because it is not an operator value
+# and so does not belong in cluster-config.json: it comes from the
+# aerie-image-tags ConfigMap the site repository carries, which image
+# automation rewrites.
 portability:
 	set -euo pipefail; \
 	hits=$$(grep -rnE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' deploy \
@@ -45,7 +47,7 @@ portability:
 	set -euo pipefail; \
 	export LC_ALL=C; \
 	declared=$$(cat <(jq -r '.keys[].key' scripts/k3s/cluster-config.json) \
-		<(printf '%s\n' HATCH_IMAGE_TAG HA_ALERT_WEBHOOK_ID HA_HOST HA_PORT SHARE_HOST SHARE_NAME) | sort -u); \
+		<(printf '%s\n' HATCH_IMAGE_TAG) | sort -u); \
 	used=$$(find deploy -name kustomization.yaml -exec dirname {} \; | sort \
 		| while IFS= read -r dir; do kubectl kustomize "$$dir"; done \
 		| grep -oP '(?<!\$$)\$${[A-Za-z_][A-Za-z0-9_]*}' \

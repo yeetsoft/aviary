@@ -51,7 +51,9 @@
     every other layer depends on, so one unseeded parameter there holds the
     whole cluster NotReady. With 'path' the ExternalSecret renders into the
     directory of the layer that reads it, with its own kustomization.yaml, and
-    an unseeded parameter stalls that layer alone. The directory must sit under
+    an unseeded parameter stalls that layer alone - or nothing at all, where the
+    layer holds only an optional credential and does not wait (the
+    observability-alert-token layer). The directory must sit under
     deploy/ and be named external-secrets (see Assert-ExternalSecretsPath), and
     that layer's own kustomization.yaml must list it by hand - nothing checks
     that. Every block landing in one Secret must name the same directory.
@@ -321,10 +323,10 @@ function New-ManifestHeader {
     if ($Layer) {
         $lines += @(
             '#'
-            '# Rendered into this layer, not infra-config, because the credential arrives'
-            '# after the manifest merges: an unseeded parameter stalls this layer and not'
-            "# the cluster. This layer's own kustomization.yaml must list this directory"
-            '# by hand - nothing checks that.'
+            '# Rendered into this layer, not infra-config, because the credential may'
+            '# arrive after the manifest merges, or never: an unseeded parameter can'
+            "# stall this layer at most, never the cluster. This layer's own"
+            '# kustomization.yaml must list this directory by hand - nothing checks that.'
         )
     }
     return $lines

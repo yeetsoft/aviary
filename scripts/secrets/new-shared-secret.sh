@@ -4,7 +4,7 @@
 # generates rather than receives.
 #
 # Most values in scripts/secrets/parameters.json come from somewhere else: a
-# Home Assistant token comes from Home Assistant, an AWS key pair comes from
+# GitHub token comes from GitHub, an AWS key pair comes from
 # IAM. A few have no issuer at all - both sides just have to hold the same
 # string - and VM_LOG_SHIPPER_TOKEN is the one you hit first, because
 # Provision 2 marks it required and refuses to seed the parameter tree without

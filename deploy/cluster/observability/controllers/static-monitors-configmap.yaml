@@ -1,12 +1,17 @@
-# The cluster plan Phase 6b.12 - the four monitors
-# containers/autokuma/static-monitors/*.toml rewrite into, plus two the old
-# host never had reason to run. One ConfigMap, not a configMapGenerator: its
-# name is referenced literally by ./autokuma.yaml's volume, the same reason
-# ./kustomization.yaml's fluent-bit-lua generator sets disableNameSuffixHash
-# rather than this file inheriting a hash suffix it would then have to track.
+# The cluster plan Phase 6b.12 - the platform's own Uptime Kuma monitors, the
+# ones every installation has something to point at. One ConfigMap, not a
+# configMapGenerator: its name is referenced literally by ./autokuma.yaml's
+# volume, the same reason ./kustomization.yaml's fluent-bit-lua generator sets
+# disableNameSuffixHash rather than this file inheriting a hash suffix it would
+# then have to track.
+#
+# An installation's own monitors do not go here. They ride in a second,
+# optional ConfigMap, kuma-installation-monitors, which ./autokuma.yaml
+# projects into the same directory - see that file's header. Its keys must not
+# reuse the ones below.
 #
 # **In controllers/, not config/, and that is load-bearing.** ./autokuma.yaml
-# mounts this as a non-optional volume, so the kubelet will not start *any*
+# mounts this as a non-optional source, so the kubelet will not start *any*
 # container in that pod - not even an initContainer - until it exists. Shipped
 # from config/ it could not: that layer dependsOn observability-controllers
 # with wait: true, controllers waits on AutoKuma's health, and AutoKuma's pod
@@ -20,72 +25,12 @@
 # AutoKuma takes the filename (without extension) as each monitor's stable id
 # - one key per monitor below, `<name>.toml`.
 #
-# Every rewrite against containers/autokuma/static-monitors/:
-#
-#   api.toml   - http://api:8080/health becomes http://api.aerie.svc:8080/
-#                health/ready. The plan text names this Service
-#                "aerie-api"; the chart (charts/aerie/templates/
-#                api-service.yaml) actually names it "api", the same
-#                literal-name convention files/share below already use -
-#                followed here over the prose, and worth a correction on
-#                sight rather than a silent edit, the same allowance 6b.4
-#                and 6b.7 already used live.
-#   caddy.toml - deleted. Finding 7: Caddy does not exist in the cluster:
-#                Traefik fronts everything now, and there is nothing this
-#                monitor would still be checking.
-#   db.toml    - port monitor on db:5432 becomes aerie-pg-rw.aerie.svc:5432,
-#                CNPG's read-write Service for the aerie-pg Cluster
+#   db.toml    - port monitor on aerie-pg-rw.aerie.svc:5432, CNPG's read-write
+#                Service for the aerie-pg Cluster
 #                (deploy/cluster/data/cluster/cluster.yaml). Follows a
 #                failover, unlike a pod IP.
-#   ha.toml    - the compose stack's hardcoded host and port become
-#                http://${HA_HOST}:${HA_PORT} - a hardcoded Home Assistant
-#                address in a redeployable repo is exactly what docs/ethos.md
-#                rules out, and 6b.3 made both keys required for exactly this
-#                consumer. Substituted the same way every other ${...} token in
-#                this tree is, via this Kustomization's
-#                postBuild.substituteFrom - ../../observability.yaml sets it
-#                on observability-controllers as well as -config, so the move
-#                out of that layer costs this nothing.
-#                The old values are deliberately not quoted here either: 3b.13
-#                greps deploy/ for this installation's values and does not care
-#                whether it finds one in a manifest or in a comment about one.
 #
-# New, since Phase 5 gave them something to check:
-#
-#   files.toml - nginx serving the kiosk APK (charts/aerie/templates/
-#                files-deployment.yaml). Probed on /version.json, the same
-#                path that Deployment's own readinessProbe already trusts,
-#                rather than / - nginx serves that main page but /version.json
-#                is the one nginx also returns to *UpdateManager* if that page
-#                fails to load.
-#   share.toml - dufs (charts/aerie/templates/share-deployment.yaml), probed
-#                on /__dufs__/health, dufs's own purpose-built unauthenticated
-#                endpoint. Not the root path: charts/aerie/values.yaml's
-#                share.auth comment reads as though only *writes* need the
-#                login, but dufs's own auth model (sigoden/dufs's `-a
-#                user:pass@/:rw`, no separate `@/` anonymous rule) requires
-#                the account for the path entirely once no anonymous rule
-#                names it - a plain GET / would 401 as often as it 200s, and
-#                a health monitor that sometimes reports down for the reason
-#                it exists to catch is worse than one narrowly scoped to an
-#                endpoint the auth model was never meant to gate.
-#
-# New again, from the photos plan (docs/plans/immich.md) Phase 3.5:
-#
-#   photos.toml - Immich (deploy/cluster/photos/app/helmrelease.yaml), probed
-#                on /api/server/ping, which is the same endpoint the chart's
-#                own liveness, readiness and startup probes all use - so this
-#                monitor and Kubernetes agree about what "up" means instead of
-#                each having an opinion. `immich-server` is the Service name
-#                the chart derives from the release name; that file's header
-#                explains why the release is called `immich` and why renaming
-#                it would break more than this line.
-#                Deliberately the in-cluster Service rather than
-#                https://photos.${DOMAIN}: this checks Immich, and a monitor
-#                that also traverses Traefik and the wildcard certificate
-#                reports red for three different reasons with one colour.
-#
-# New again, from AERIE-967 - the standalone Hatch silo
+# From AERIE-967 - the standalone Hatch silo
 # (../../hatch/, ../../../../docs/hatch-instance.md):
 #
 #   hatch.toml - the instance's api Deployment (../../hatch/app/
@@ -97,16 +42,15 @@
 #                from a pod that cannot reach its database, which is the
 #                outage this monitor exists to catch.
 #                Deliberately the in-cluster Service rather than the silo's
-#                own public host, the same call photos.toml makes and
-#                for the same reason - a monitor that also traverses Traefik
-#                and that host's own certificate reports red for three
-#                different reasons with one colour. It is also what keeps
-#                this file from naming a host at all.
+#                own public host: a monitor that also traverses Traefik and
+#                that host's own certificate reports red for three different
+#                reasons with one colour. It is also what keeps this file from
+#                naming a host at all.
 #                `hatch-api` is the Service name in ../../hatch/app/
 #                service.yaml; `hatch` is the namespace.
-#                This is the only thing in the house that says the board has
-#                stopped answering: the instance follows upstream's main
-#                automatically, so a bad build arrives here without anybody
+#                This is the only monitor that says the board has stopped
+#                answering: the instance follows upstream's main
+#                automatically, so a bad build arrives without anybody
 #                committing anything.
 #
 # The push monitor kube-prometheus-stack.yaml's Watchdog route now targets -
@@ -136,46 +80,11 @@ metadata:
   name: kuma-static-monitors
   namespace: observability
 data:
-  api.toml: |
-    type = "http"
-    name = "API"
-    url = "http://api.aerie.svc:8080/health/ready"
-    interval = 60
-    retry_interval = 60
-    max_retries = 1
   db.toml: |
     type = "port"
     name = "Database"
     hostname = "aerie-pg-rw.aerie.svc"
     port = 5432
-    interval = 60
-    retry_interval = 60
-    max_retries = 1
-  ha.toml: |
-    type = "http"
-    name = "Home Assistant"
-    url = "http://${HA_HOST}:${HA_PORT}"
-    interval = 60
-    retry_interval = 60
-    max_retries = 1
-  files.toml: |
-    type = "http"
-    name = "Files"
-    url = "http://files.aerie.svc:80/version.json"
-    interval = 60
-    retry_interval = 60
-    max_retries = 1
-  share.toml: |
-    type = "http"
-    name = "Share"
-    url = "http://share.aerie.svc:5000/__dufs__/health"
-    interval = 60
-    retry_interval = 60
-    max_retries = 1
-  photos.toml: |
-    type = "http"
-    name = "Photos"
-    url = "http://immich-server.immich.svc:2283/api/server/ping"
     interval = 60
     retry_interval = 60
     max_retries = 1

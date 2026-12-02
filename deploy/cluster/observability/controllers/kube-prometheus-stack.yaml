@@ -13,12 +13,10 @@
 # Several things read from ../../infrastructure/config/aerie-cluster-config,
 # all already required by the time this file lands: WINDOWS_EXPORTER_TARGETS
 # is 6b.6's, not this file's; kubeEtcd.endpoints below (K3S_SERVER_ADDRESSES)
-# is this release's own substitution; HA_HOST, HA_PORT and
-# HA_ALERT_WEBHOOK_ID (6b.8, below) are the Alertmanager receiver's. See
-# scripts/k3s/cluster-config.json's K3S_SERVER_ADDRESSES entry for why that
-# value is a bare IP list with no port, unlike WINDOWS_EXPORTER_TARGETS'
-# host:port pairs; HA_HOST and HA_PORT are separate scalar keys, combined into
-# one URL only in the webhook_configs.url below.
+# is this release's own substitution; ALERT_WEBHOOK_URL (6b.8, below) is the
+# Alertmanager receiver's. See scripts/k3s/cluster-config.json's
+# K3S_SERVER_ADDRESSES entry for why that value is a bare IP list with no port,
+# unlike WINDOWS_EXPORTER_TARGETS' host:port pairs.
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
@@ -217,13 +215,12 @@ spec:
     #
     # **Proven 2026-08-24, through the route rather than around it.** A
     # hand-built alert (`AerieAlertPipelineTest`, severity critical) was POSTed
-    # to /api/v2/alerts, took the default route below, and reached Home
-    # Assistant: the automation behind ${HA_ALERT_WEBHOOK_ID} recorded a
-    # trigger 34s later - `group_wait: 30s`, visible - and a second one when
-    # the alert aged past its endsAt, which is what makes `send_resolved:
-    # true` a fact rather than a setting. 8a.5 had already proved the
-    # automation notifies a phone; this is the half between Prometheus and
-    # that webhook, which 8a.5 deliberately did not cover.
+    # to /api/v2/alerts, took the default route below, and reached the webhook:
+    # its receiver recorded a request 34s later - `group_wait: 30s`, visible -
+    # and a second one when the alert aged past its endsAt, which is what makes
+    # `send_resolved: true` a fact rather than a setting. That covers the half
+    # between Prometheus and the webhook; what the receiver does with a request
+    # is its own to prove.
     #
     # The resolved notification arrived **five minutes** after the firing one,
     # to the second, rather than when the alert expired: a resolution is
@@ -231,19 +228,17 @@ spec:
     # floor on how long "it cleared" takes to arrive. Worth knowing before
     # someone reads a 4-minute-old RESOLVED as a stuck alert.
     #
-    # **severity is not decoration on the receiving end.** The automation
-    # renders `CRITICAL: <alertname>` with an iOS `time-sensitive`
-    # interruption level when commonLabels.severity is critical, `<SEVERITY>:
-    # <alertname>` at normal priority otherwise, and `RESOLVED: <alertname>`
-    # when status is resolved - so the split between ../config/alerts/'s
-    # criticals and warnings survives the trip. That automation lives in Home
-    # Assistant, not in this repository, which is why it is described here:
-    # nothing in the tree would otherwise tell a reader that the label has a
-    # consumer.
+    # **severity is not decoration on the receiving end.** Every request carries
+    # commonLabels.severity, commonLabels.alertname and a status, which is what
+    # lets a receiver tell ../config/alerts/'s criticals from its warnings, and
+    # a firing alert from a resolved one. The receiver is not in this
+    # repository, which is why this is said here: nothing in the tree would
+    # otherwise tell a reader that the label has a consumer. The payload is
+    # described in ../../../../docs/monitoring-alerting-architecture.md.
     #
     # **Silence by `alertname`, never by receiver.** This is the discipline
     # Phase 7 handed to 8b.12, and the reason to write it down is that the
-    # wrong button is the easier one: silencing `receiver="home-assistant"`
+    # wrong button is the easier one: silencing `receiver="alert-webhook"`
     # for a maintenance window is one matcher and it eats *every* alert,
     # including the backup-age rule that the window is precisely when you
     # would want to keep. A Longhorn upgrade silences
@@ -263,7 +258,7 @@ spec:
     alertmanager:
       config:
         route:
-          receiver: home-assistant
+          receiver: alert-webhook
           group_by: ["alertname", "severity"]
           group_wait: 30s
           group_interval: 5m
@@ -280,7 +275,7 @@ spec:
             # ./static-monitors-configmap.yaml's (6b.12) Kuma push
             # monitor: as long as this fires, Kuma stays green; if Prometheus,
             # this rule evaluation or Alertmanager itself dies, the pushes
-            # stop and Kuma's own Home Assistant notification takes over -
+            # stop and Kuma's own webhook notification takes over -
             # the newer path proving itself over this older one, which is
             # most of the argument the re-scope preamble owed for keeping
             # both.
@@ -327,17 +322,15 @@ spec:
             # side of the third inhibit rule below. Its own rule annotation
             # says so: "This alert should be routed to a null receiver and
             # configured to inhibit alerts with severity=info". Its label is
-            # `severity: none`, which is why it arrives on a phone as
-            # "NONE: InfoInhibitor" - the receiving automation's
-            # `<SEVERITY>: <alertname>` branch, described above, doing
-            # exactly what it was told.
+            # `severity: none`, so a receiver that titles a notification
+            # "<SEVERITY>: <alertname>" shows "NONE: InfoInhibitor".
             #
             # Upstream never needs this route because upstream's default
             # receiver is `null`: the chart ships route.receiver: 'null' and
             # a single no-op receiver, so nothing notifies and this leak is
-            # invisible. This installation's default receiver is a phone, so
-            # every chart alert not routed elsewhere pages - which is the
-            # intent for real alerts and wrong for this one.
+            # invisible. The default receiver here is a webhook that notifies
+            # somebody, so every chart alert not routed elsewhere reaches them
+            # - which is the intent for real alerts and wrong for this one.
             #
             # The chart's *other* backstop, a fourth inhibit rule with no
             # source matchers at all (`target_matchers: [alertname =
@@ -385,17 +378,15 @@ spec:
               # body regardless (status/msg/ping come from the query string).
               - url: "http://uptime-kuma:3001/api/push/vWtpuKK1o4q60Nrm5s04glSM7umvtI4A?status=up&msg=OK"
                 send_resolved: false
-          - name: home-assistant
+          - name: alert-webhook
             webhook_configs:
-              # 6a.3's Home Assistant automation. HA_HOST/HA_PORT are 6b.3's,
-              # made required for exactly this consumer; HA_ALERT_WEBHOOK_ID
-              # is the same step's third key. Not authenticated with 6b.2's
-              # home-assistant/token Secret: a Home Assistant webhook
-              # automation's id is itself the capability grant, and 6a.3 did
-              # not also set the automation up to demand a bearer token - that
-              # Secret stays 6b.13's alone unless the automation changes to
-              # require one.
-              - url: "http://${HA_HOST}:${HA_PORT}/api/webhook/${HA_ALERT_WEBHOOK_ID}"
+              # ALERT_WEBHOOK_URL, the same URL
+              # ../config/provisioning/kuma-provision.yaml gives Uptime Kuma.
+              # No credential is sent from here: the optional bearer token
+              # (parameters.json's alerts/webhook-token) is Uptime Kuma's
+              # alone, so a receiver that gets both paths must accept a request
+              # without it.
+              - url: "${ALERT_WEBHOOK_URL}"
                 send_resolved: true
       alertmanagerSpec:
         # 1Gi on longhorn-r3 (critical, 3 replicas) rather than r2's bulk

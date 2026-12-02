@@ -2,18 +2,18 @@
 # this layer has to hold a Secret before the layer that would otherwise own
 # the namespace exists yet.
 #
-# 3b.6 syncs ha/token and logging/vm-log-shipper-token now, ahead of anything
-# that reads them, as the first honest proof that the ClusterSecretStore works:
-# Ready=True on the store proves the region parses and the bootstrap Secret is
-# readable, and nothing more (../cluster-secret-store.yaml explains why). An
-# ExternalSecret that reaches SecretSynced is the first thing that has actually
-# called AWS. Both of those parameters belong to the app, so the app's namespace
-# is where they land - which means it exists from here rather than from Phase 5.
+# The first ExternalSecrets 3b.6 synced landed in the app's namespace, ahead of
+# anything that read them, as the first honest proof that the ClusterSecretStore
+# works: Ready=True on the store proves the region parses and the bootstrap
+# Secret is readable, and nothing more (../cluster-secret-store.yaml explains
+# why). An ExternalSecret that reaches SecretSynced is the first thing that has
+# actually called AWS. So that namespace exists from here rather than from
+# Phase 5.
 #
-# 6b.2/6b.4 hit the identical shape one phase later: ha/token and
-# registry/pull-username|token each gained an observability-namespace block,
-# and that namespace has to exist in the same Kustomization apply pass or not
-# at all. The cluster plan's first attempt at 6b.4 put the Namespace in
+# 6b.2/6b.4 hit the identical shape one phase later: parameters such as
+# registry/pull-username|token gained an observability-namespace block, and
+# that namespace has to exist in the same Kustomization apply pass or not at
+# all. The cluster plan's first attempt at 6b.4 put the Namespace in
 # observability-controllers instead, on the theory that landing both in the
 # same git commit as 6b.2's ExternalSecrets was enough - it is not.
 # observability-controllers itself carries `dependsOn: infra-config`, so that
@@ -21,7 +21,7 @@
 # ExternalSecret in it targets a namespace nothing has created yet, and
 # observability-controllers is never even attempted until infra-config
 # reports Ready. Discovered live, 2026-08-19, as
-# `ExternalSecret/observability/home-assistant not found: namespaces
+# `ExternalSecret/observability/<name> not found: namespaces
 # "observability" not found` sitting under infra-config indefinitely. The fix
 # is this file, not a dependsOn edge - infra-config is upstream of
 # observability-controllers in the layer graph, so a namespace this layer's

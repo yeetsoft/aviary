@@ -687,7 +687,7 @@ try {
     # ---------------------------------------------------------------- #
 
     # --- 6b.2: every ExternalSecret in observability reports SecretSynced -
-    foreach ($name in @('ghcr-pull', 'home-assistant')) {
+    foreach ($name in @('ghcr-pull')) {
         $external = $externalSecrets | Where-Object { (Get-Path $_ 'metadata.name') -eq $name } | Select-Object -First 1
         if ($null -eq $external) {
             Add-Check -Step '6b.15' -Name "ExternalSecret $name (6b.2)" -Status 'Fail' -Detail 'not found in namespace observability'

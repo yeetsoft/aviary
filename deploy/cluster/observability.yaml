@@ -26,13 +26,18 @@
 # observed in order to run. An edge here would serialize two independent
 # layers and turn a Phase 5 failure into a Phase 6 failure as well.
 #
-# Both carry postBuild.substituteFrom the aerie-cluster-config ConfigMap, for
-# the same reason and with the same two hazards ./infrastructure.yaml documents
-# in full: substitution is not scoped to tokens this phase chose, and an
-# undefined token expands to an empty string rather than failing. Neither
-# Kustomization names aerie-image-tags - nothing in this phase is a
-# first-party image under image automation, and 6b.13's provisioner is pinned
-# by hand in its own CronJob manifest, for the reason that step gives.
+# observability-alert-token: the one ExternalSecret for the alert webhook's
+# optional bearer token. Its own comment below says why it is not part of
+# either layer above.
+#
+# Controllers and config carry postBuild.substituteFrom the
+# aerie-cluster-config ConfigMap, for the same reason and with the same two
+# hazards ./infrastructure.yaml documents in full: substitution is not scoped
+# to tokens this phase chose, and an undefined token expands to an empty string
+# rather than failing. Neither Kustomization names aerie-image-tags - nothing
+# in this phase is a first-party image under image automation, and 6b.13's
+# provisioner is pinned by hand in its own CronJob manifest, for the reason
+# that step gives.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
@@ -89,3 +94,39 @@ spec:
     substituteFrom:
       - kind: ConfigMap
         name: aerie-cluster-config
+---
+# The alert webhook's bearer token (parameters.json's alerts/webhook-token),
+# alone in a layer of its own.
+#
+# The token is optional: a webhook that asks for no credential needs none. An
+# installation that never seeds it has an ExternalSecret sitting in
+# SecretSyncError for good, and that must not leave a layer NotReady. So this
+# layer does not wait - unlike ./tailscale.yaml's `wait: true`, where a layer
+# stuck on an unseeded credential is the intended report. In infra-config or
+# observability-config, both of which wait, the same object would hold the
+# layer NotReady, and in infra-config everything downstream of it.
+#
+# Nothing depends on this layer. The one reader,
+# ./observability/config/provisioning/kuma-provision.yaml, names the Secret
+# `optional: true` and picks a new token up on an hourly run.
+#
+# infra-config is the whole of its dependsOn: it registers the store and
+# creates the observability namespace. No postBuild - nothing under this path
+# carries a ${...} token.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: observability-alert-token
+  namespace: flux-system
+spec:
+  interval: 10m
+  retryInterval: 1m
+  timeout: 5m
+  dependsOn:
+    - name: infra-config
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./deploy/cluster/observability/alert-token
+  prune: true
+  wait: false

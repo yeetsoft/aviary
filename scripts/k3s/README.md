@@ -441,13 +441,15 @@ the same pointer-half-in-git split as
 there and the workflow only needs the matching `vars.` line; the script
 learns the rest from the file.
 
-`cluster-config.json` carries only the platform's keys. This installation's
-own keys — `IMMICH_POSTGRES_INSTANCES`, the share, the media subpath, the
-auth and admin flags, and the Home Assistant alert sink — sit in the sibling
-`cluster-config.house.json`, same shape. `Set-ClusterConfig.ps1` and every
-other reader go through `scripts/lib/AerieOperatorMaps.ps1`, which merges the
-two; a stranger's checkout, with no house file, reads the platform keys
-unchanged.
+`cluster-config.json` carries only the platform's keys. Among them are the
+webhook every alert goes to (`ALERT_WEBHOOK_URL`), the registry the platform's
+own images are pulled from (`PLATFORM_IMAGE_REGISTRY`) and the SMB share the
+backup mounts (`SHARE_HOST`, `SHARE_NAME`); every installation sets all four.
+This installation's own keys — `IMMICH_POSTGRES_INSTANCES`, the media subpath
+and the auth and admin flags — sit in the sibling `cluster-config.house.json`,
+same shape. `Set-ClusterConfig.ps1` and every other reader go through
+`scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's
+checkout, with no house file, reads the platform keys unchanged.
 
 ### What a run actually does (Provision 4)
 
