@@ -932,8 +932,8 @@ try {
         # this gate is Phase 3's.
         if ([int](Get-Field $parameter 'phase') -ne 3) { continue }
         # 'kubernetes' is one block or an array of them - one value landing in
-        # more than one namespace, which ha/token does: 'aerie' for Phase 5's
-        # API and 'observability' for 6b.13's kuma-provision CronJob.
+        # more than one namespace, which registry/pull-token does: the kubelet
+        # in 'aerie', image-reflector-controller in 'flux-system'.
         # New-ExternalSecrets.ps1 normalizes the same way and emits a manifest
         # per entry, so reading .namespace straight off an array here asked the
         # cluster for '/' - a Secret nothing could ever sync, reported as a
@@ -980,14 +980,37 @@ try {
     # Anything syncing that this phase did not ask for, held to the same bar -
     # an ExternalSecret in SecretSyncError takes infra-config's Ready condition
     # down with it whether or not this gate expected the object.
-    $unsynced = @($externalSecrets | Where-Object {
-            $condition = Get-ReadyCondition $_
-            (Get-Field $condition 'status') -ne 'True'
-        } | ForEach-Object { "$(Get-Path $_ 'metadata.namespace')/$(Get-Path $_ 'metadata.name')" })
-    if ($unsynced.Count -gt 0) {
-        Add-Check -Step '3b.6' -Name 'No ExternalSecret is failing to sync' -Status 'Fail' -Detail ($unsynced -join ', ')
+    #
+    # The exception is a Secret whose every parameter is 'required: false' (the
+    # alert webhook's token, the Tailscale operator's OAuth client). An
+    # installation may never seed one, and it renders into a layer of its own so
+    # that not seeding it reaches nothing else - so it is a Warn, not a Fail.
+    $optionalOnly = @{}
+    foreach ($parameter in @(Get-Field $parameters 'parameters' | Where-Object { $_ })) {
+        $isOptional = -not [bool](Get-Field $parameter 'required')
+        foreach ($target in @(Get-Field $parameter 'kubernetes' | Where-Object { $_ })) {
+            $key = "$(Get-Field $target 'namespace')/$(Get-Field $target 'secretName')"
+            $optionalOnly[$key] = $isOptional -and (-not $optionalOnly.ContainsKey($key) -or $optionalOnly[$key])
+        }
     }
-    else {
+
+    $failing = New-Object Collections.Generic.List[string]
+    $unseeded = New-Object Collections.Generic.List[string]
+    foreach ($external in $externalSecrets) {
+        if ((Get-Field (Get-ReadyCondition $external) 'status') -eq 'True') { continue }
+        $namespace = Get-Path $external 'metadata.namespace'
+        $label = "$namespace/$(Get-Path $external 'metadata.name')"
+        if ($optionalOnly["$namespace/$(Get-Path $external 'spec.target.name')"]) { $unseeded.Add($label) }
+        else { $failing.Add($label) }
+    }
+    if ($failing.Count -gt 0) {
+        Add-Check -Step '3b.6' -Name 'No ExternalSecret is failing to sync' -Status 'Fail' -Detail ($failing -join ', ')
+    }
+    if ($unseeded.Count -gt 0) {
+        Add-Check -Step '3b.6' -Name 'No ExternalSecret is failing to sync' -Status 'Warn' `
+            -Detail "Not syncing, with every parameter behind it optional in parameters.json: $($unseeded -join ', '). Expected where this installation never seeds the value; where it should have one, seed it with Provision 2"
+    }
+    if ($failing.Count -eq 0 -and $unseeded.Count -eq 0) {
         Add-Check -Step '3b.6' -Name 'No ExternalSecret is failing to sync' -Status 'Pass' -Detail "$($externalSecrets.Count) in the cluster"
     }
 

@@ -1,5 +1,5 @@
 # Step 0 of the provisioning pipeline: build a Hyper-V node VM
-# (the cluster plan Phase 1). Dispatch-only, one host per run.
+# (the cluster plan Phase 1). Dispatched or called, one host per run.
 #
 # This is the primary way to run Initialize-AerieNode.ps1 - the workflow is
 # deliberately thin, checking out the repo on the target Hyper-V host and
@@ -130,6 +130,115 @@ on:
         required: false
         default: false
         type: boolean
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
+    inputs:
+      host:
+        description: 'Hyper-V host to build on (must match a runner label)'
+        required: true
+        type: string
+      vm_name:
+        description: 'VM name, also the guest hostname (e.g. aerie-node-1)'
+        required: true
+        type: string
+      mac_address:
+        description: 'MAC for the DHCP reservation, 00-15-5D-<host>-<vm>-<nic>'
+        required: true
+        type: string
+      expected_ip:
+        description: 'The LAN address pfSense reserves for that MAC. Register the reservation BEFORE running.'
+        required: true
+        type: string
+      memory_gb:
+        description: 'RAM in GB (the cluster plan: 16 / 24 / 24 across the three hosts)'
+        required: true
+        default: '16'
+        type: string
+      os_disk_gb:
+        description: 'Fixed OS disk in GB. 100 is the plan default; 32 was the old template size and is what filled.'
+        required: true
+        default: '100'
+        type: string
+      data_disk_gb:
+        description: 'Fixed Longhorn data disk in GB.'
+        required: true
+        default: '200'
+        type: string
+      cpu_count:
+        description: 'vCPU count'
+        required: true
+        default: '4'
+        type: string
+      distro:
+        description: 'Guest distro (one of: Debian, Ubuntu)'
+        required: true
+        default: Debian
+        type: string
+      switch_name:
+        description: 'Existing external virtual switch on the host'
+        required: true
+        default: ExternalSwitch
+        type: string
+      vm_storage_path:
+        description: 'Where the VM and its disks live. The default for both paths below.'
+        required: true
+        default: 'D:\aerie\VMs'
+        type: string
+      os_disk_path:
+        description: "OS disk + VM config, on the host's FASTEST volume. Blank = vm_storage_path."
+        required: false
+        default: ''
+        type: string
+      data_disk_path:
+        description: "Longhorn data disk, on the host's LARGEST volume. Blank = vm_storage_path."
+        required: false
+        default: ''
+        type: string
+      template_path:
+        description: 'Where the golden VHDX lives (built here if absent)'
+        required: true
+        default: 'D:\aerie\vm-templates'
+        type: string
+      automatic_start_action:
+        description: 'What Hyper-V does with this VM when the host boots. Nothing = something else decides instead. (one of: Start, Nothing, StartIfRunning)'
+        required: true
+        default: Start
+        type: string
+      extra_packages:
+        description: 'Extra apt packages, comma-separated (optional)'
+        required: false
+        default: ''
+        type: string
+      preflight_only:
+        description: 'Check the host is ready and stop without building anything'
+        required: false
+        default: false
+        type: boolean
+      recreate_vm:
+        description: 'DESTRUCTIVE: if a VM with this name/MAC already exists (e.g. stuck with a stale SSH key from a rotated secret), stop it, remove it, delete its disks, and rebuild fresh instead of resuming it'
+        required: false
+        default: false
+        type: boolean
+      skip_wait:
+        description: 'Skip post-boot verification (does NOT prove the DHCP reservation works)'
+        required: false
+        default: false
+        type: boolean
+      skip_checksum_verification:
+        description: 'Skip verifying the downloaded golden image against the vendor checksum (temporary unblock only - re-disable once the vendor issue clears)'
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      TAILSCALE_AUTH_KEY:
+        required: false
+      NODE_SSH_PRIVATE_KEY:
+        required: false
+      VM_LOG_SHIPPER_TOKEN:
+        required: false
 
 # Two builds at once on one host would race for the same golden image file and
 # the same storage volume. Queue instead of cancelling: a cancelled run leaves
@@ -160,6 +269,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           # Nothing here talks to git afterwards, and this is a long-lived
           # self-hosted workspace - don't leave a credential in it.
           persist-credentials: false

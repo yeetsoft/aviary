@@ -58,15 +58,15 @@ spec:
             - name: ghcr-pull
           containers:
             - name: backup
-              # ${IMAGE_REGISTRY}, not a host baked in here: a registry in this
-              # tree is one installation's fact (docs/ethos.md), and it
-              # resolves from aerie-cluster-config through data-schema's
-              # postBuild.substituteFrom (../../data.yaml) - the same
-              # substitution ../schema/restore-job.yaml uses for the same
-              # image. One image, both directions, which is what keeps pg_dump
-              # here version-matched to the pg_restore over there and to
+              # ${PLATFORM_IMAGE_REGISTRY}, not a host baked in here: where the
+              # platform's publish workflow pushes is a value each
+              # installation names (docs/ethos.md), and it resolves from
+              # aerie-cluster-config through this layer's
+              # postBuild.substituteFrom (../../data.yaml). One image, both
+              # directions of a backup, which is what keeps pg_dump here
+              # version-matched to the pg_restore that reads it and to
               # ../cluster/cluster.yaml's postgresql:18.4.
-              image: ${IMAGE_REGISTRY}/aerie-backup:latest
+              image: ${PLATFORM_IMAGE_REGISTRY}/aerie-backup:latest
               command: ["sh", "/app/scripts/cluster-backup.sh"]
               env:
                 # From the Secret CNPG generates, never a hostname written

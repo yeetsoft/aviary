@@ -47,7 +47,7 @@ spec:
       # for GET /api/aerie-revision; this one has nothing of the kind.
       automountServiceAccountToken: false
       # **No imagePullSecrets**, the one workload pair in this tree without
-      # them: the ghcr.io/yeetsoft/* packages are public (decided on
+      # them: upstream's Hatch packages are public (decided on
       # AERIE-960). A refused pull is upstream's package visibility rather
       # than a missing Secret here - ./image-automation.yaml's footer has it.
       #
@@ -78,7 +78,7 @@ spec:
           # Upstream's Dockerfile.api ends its runtime stage as root and sets
           # no USER; runAsUser above overrides that, and /App is world-readable,
           # so the process reads its own publish output.
-          image: "ghcr.io/yeetsoft/hatch-api:${HATCH_IMAGE_TAG}"
+          image: "ghcr.io/yeetsoft/hatch-api:${HATCH_IMAGE_TAG}" # portable: Hatch's own registry, the same for every installation
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

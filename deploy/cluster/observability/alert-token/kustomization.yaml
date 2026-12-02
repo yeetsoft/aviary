@@ -1,0 +1,9 @@
+# The webhook's bearer token, and nothing else - the observability-alert-token
+# layer ../../observability.yaml declares, whose own comment says why one
+# optional ExternalSecret gets a layer to itself. external-secrets/ is
+# generated from scripts/secrets/parameters.json (alerts/webhook-token's
+# 'path'); this file lists it by hand.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - external-secrets/

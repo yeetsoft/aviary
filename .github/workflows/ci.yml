@@ -36,6 +36,15 @@ jobs:
       - name: Script tests - house values, the values document, Flux sources
         run: make script-tests
 
+      # Every platform workflow must stay callable from an installation at a
+      # tag. yq is preinstalled on the hosted runner; jq is fetched by
+      # scripts/lib/require-jq.sh if it is not.
+      - name: The workflows check refuses the seeded fixture
+        run: make workflows-callable-fixture
+
+      - name: Platform workflows are dispatchable and callable
+        run: make workflows-callable
+
   # AE-81's scan: refuses a platform path that carries a value belonging to
   # one installation - an address, a domain, this repository's own image
   # under a literal namespace, a secret-shaped string, or a word on the

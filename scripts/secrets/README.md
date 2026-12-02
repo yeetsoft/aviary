@@ -168,22 +168,25 @@ expands to an empty string rather than an error).
 | `ESO_AWS_ACCESS_KEY_ID` | repository **variable** | The **`aerie-eso`** user's id. |
 | `ESO_AWS_SECRET_ACCESS_KEY` | repository **secret** | Its secret half. `aerie-eso` holds `ssm:GetParameter*` + `ssm:GetParametersByPath` on `/aerie` **and** `/aerie/*`, and `kms:Decrypt` through SSM. Both ARNs — see [the policies](#the-iam-policies-are-committed-not-retyped). This pair becomes the in-cluster bootstrap Secret. |
 | `NODE_SSH_PRIVATE_KEY` | repository secret | Already set for Provision 0/1 — the key cloud-init baked into the node. |
+| `SMB_USERNAME` | repository **variable** | The account the backup mounts the share `SHARE_HOST` and `SHARE_NAME` name as. Required in [`parameters.json`](parameters.json). |
+| `SMB_PASSWORD` | repository **secret** | Its password. Required with it. |
+| `ALERT_WEBHOOK_TOKEN` | repository **secret** | Optional. The bearer token Uptime Kuma sends to the alert webhook at `ALERT_WEBHOOK_URL`. Leave it unset where the webhook asks for no credential. |
 | `VM_LOG_SHIPPER_TOKEN` | repository secret | Required, and the one value here with **no issuer to fetch it from** — see below. |
 | `LONGHORN_AWS_ACCESS_KEY_ID` | repository **variable** | The **`aerie-longhorn`** user's id (Phase 8a.1). New in Phase 8 and the one pair here that predates no other workflow, so it is genuinely one-time setup rather than a value `cd.yml` already held. |
 | `LONGHORN_AWS_SECRET_ACCESS_KEY` | repository **secret** | Its secret half, minted by hand — `Set-AerieBackupAws.ps1` creates the user and its policy but will not print a key. Both halves are `required: true` in [`parameters.json`](parameters.json) from Phase 8 on, so a Provision 2 run without them fails preflight rather than seeding a partial tree. |
 | `HATCH_ROUTE53_AWS_ACCESS_KEY_ID` | repository **variable** | The Route53 user for the hatch host's hosted zone. That zone may sit in a **different AWS account** from the parameter tree and from `AWS_ACCESS_KEY_ID`'s zone — an IAM policy grants access to resources in its own account, so this is a user of its own in that account rather than a wider policy on the existing one. Where the two zones share an account, this is the same key twice and is correct. |
 | `HATCH_ROUTE53_AWS_SECRET_ACCESS_KEY` | repository **secret** | Its secret half, minted by hand. Both halves are `required: true` in [`parameters.json`](parameters.json), so a Provision 2 run without them fails preflight rather than leaving the generated `ExternalSecret` in `SecretSyncError` — which would hold `infra-config` NotReady and everything that `dependsOn` it with it. |
 
-Everything else the workflow passes (`AWS_ACCESS_KEY_ID`, `HA_TOKEN`,
-`RESTIC_*`, …) already exists for `cd.yml`. Optional entries with no matching
+Everything else the workflow passes (`AWS_ACCESS_KEY_ID`, `RESTIC_*`, …)
+already exists for `cd.yml`. Optional entries with no matching
 value are skipped with a note, not an error — but `required: true` entries in
 [`parameters.json`](parameters.json) fail preflight, before anything is
 written.
 
 ### Secrets with no issuer
 
-Almost everything in the tree comes from somewhere: `HA_TOKEN` from Home
-Assistant, the AWS pairs from IAM, `NODE_SSH_PRIVATE_KEY` from `ssh-keygen`.
+Almost everything in the tree comes from somewhere: `GH_READ_TOKEN` from
+GitHub, the AWS pairs from IAM, `NODE_SSH_PRIVATE_KEY` from `ssh-keygen`.
 `VM_LOG_SHIPPER_TOKEN` has no issuer at all — it's a shared secret two sides
 compare, so you mint it:
 

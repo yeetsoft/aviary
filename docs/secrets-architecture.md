@@ -66,7 +66,7 @@ name describing the provider would make the swap a rename across the tree.
 | Segment | Rule |
 |---|---|
 | `prefix` | `/aerie` by default. The one part that is an operator value: two installations sharing an AWS account give each its own, via `-ParameterPrefix` / the workflow's `parameter_prefix` input. The ESO IAM policy and the `ClusterSecretStore` must agree with whatever is chosen. |
-| `component` | The **consumer** in the cluster — a Helm release or operator (`cert-manager`, `postgres`, `ha`, `backup`, `logging`, `kiosk`). Not the producer: scoping by consumer means the blast radius of a wrong value is legible from the path alone. |
+| `component` | The **consumer** in the cluster — a Helm release or operator (`cert-manager`, `postgres`, `alerts`, `backup`, `smb`, `logging`, `kiosk`). Not the producer: scoping by consumer means the blast radius of a wrong value is legible from the path alone. |
 | `key` | What the credential *is* (`route53-access-key-id`, `token`, `restic-password`), not whose it is. Lowercase kebab-case, no environment segment — one cluster per prefix. |
 
 Everything is stored as `SecureString` with the default `aws/ssm` KMS key. Even
@@ -99,8 +99,10 @@ and [`docs/seam.md`](seam.md).
 | `/aerie/cert-manager/hatch-route53-secret-access-key` | cert-manager DNS-01, the hatch host | 3 |
 | `/aerie/hatch/google-client-id` | the hatch host's Google sign-in | - |
 | `/aerie/hatch/google-client-secret` | the hatch host's Google sign-in | - |
-| `/aerie/ha/token` | Aerie.Api → Home Assistant | 3 |
 | `/aerie/logging/vm-log-shipper-token` | node console-log shipper → API | 3 |
+| `/aerie/alerts/webhook-token` | Uptime Kuma → the alert webhook (optional) | - |
+| `/aerie/smb/username` | SMB CSI driver, the backup's share | 5 |
+| `/aerie/smb/password` | SMB CSI driver, the backup's share | 5 |
 | `/aerie/postgres/wal-s3-access-key-id` | CloudNativePG WAL archiving | 4 |
 | `/aerie/postgres/wal-s3-secret-access-key` | CloudNativePG WAL archiving | 4 |
 | `/aerie/backup/restic-password` | restic CronJob | 8 |
@@ -119,8 +121,9 @@ isn't supplied, with a note; a `required: true` one fails preflight instead,
 before anything is written — the alternative is a cluster that comes up with a
 silently missing credential and fails at the point of use, weeks later.
 
-Most of these values have an issuer you fetch them from: Home Assistant mints
-`ha/token`, IAM mints every key pair, `ssh-keygen` mints the node key.
+Most of these values have an issuer you fetch them from: the alert webhook's
+receiver mints `alerts/webhook-token`, IAM mints every key pair, `ssh-keygen`
+mints the node key.
 `logging/vm-log-shipper-token` has none — it is a shared secret the shipper and
 the API compare, so the operator mints it, with
 [`scripts/secrets/new-shared-secret.sh`](../scripts/secrets/new-shared-secret.sh).
@@ -145,8 +148,9 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `cert-manager/route53-*` | `route53-credentials` in `cert-manager`, keys `access-key-id` / `secret-access-key` | Phase 3b.6 |
 | `cert-manager/hatch-route53-*` | `hatch-route53-credentials` in `cert-manager`, same two keys | Phase 3b.6 |
 | `hatch/google-client-*` | `hatch-google-oauth` in `hatch`, keys `client-id` / `client-secret` | the standalone Hatch's wall |
-| `ha/token` | `home-assistant` in `aerie`, key `token` | Phase 3b.6 |
 | `logging/vm-log-shipper-token` | `vm-log-shipper` in `aerie`, key `token` | Phase 3b.6 |
+| `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
+| `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
 | `backup/*`, `postgres/wal-s3-*`, `kiosk/wifi-password`, `tailscale/auth-key` | none yet | the phase that creates the workload reading them |
 | `tailscale-operator/client-id`, `tailscale-operator/client-secret` | `operator-oauth` in `tailscale`, keys `client_id` / `client_secret` — rendered into that layer, not here, via `path` (below) | AE-65 |
 
@@ -173,6 +177,13 @@ stalls only that layer. A block with `path` may therefore sit on a
 `required: false` parameter. The layer's own `kustomization.yaml` has to list
 the directory by hand; nothing checks that.
 
+Where a credential is optional for good, so that an installation may never seed
+it, the `path` block renders into a layer that holds nothing else and sets
+`wait: false`. `observability-alert-token` is that layer: unseeded, its
+`ExternalSecret` reports `SecretSyncError`, the layer is Ready all the same, and
+the platform verify warns instead of failing. A layer that waits, like
+`tailscale`, stays NotReady until the value arrives.
+
 ### What deliberately stays out
 
 - **`K3S_CLUSTER_TOKEN`, `NODE_SSH_PRIVATE_KEY`** — needed to *build* the
@@ -185,8 +196,8 @@ the directory by hand; nothing checks that.
   direction by exporting the `/aerie/*` tree *into* the restic repos.
 - **The Google OAuth client secret, the calendar refresh tokens behind it, and
   every camera's RTSP password** — they are rows in Postgres, protected at rest
-  and redacted on read, alongside `HomeAssistantToken` and
-  `KioskWifiPassword`. Said explicitly here so nobody goes looking for a
+  and redacted on read, alongside `KioskWifiPassword`. Said explicitly here
+  so nobody goes looking for a
   `/aerie/google/*` or `/aerie/cameras/*` path that was never meant to exist.
   Two of them could not live in the tree in any case: the refresh tokens are
   minted at runtime by an admin completing a consent screen, and a camera

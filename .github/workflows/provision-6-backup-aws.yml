@@ -69,6 +69,46 @@ on:
         description: 'Override parameters.json''s prefix (default /aerie). Only needed when two installations share one AWS account'
         required: false
         type: string
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
+    inputs:
+      host:
+        description: 'Runner to dispatch from (any host works - it needs the AWS CLI and nothing else)'
+        required: true
+        type: string
+      longhorn_bucket:
+        description: 'The dedicated bucket Longhorn backs up into. Neither the WAL bucket nor the restic one - this is 8b.2''s LONGHORN_BACKUP_BUCKET'
+        required: true
+        type: string
+      stage:
+        description: 'both = bucket, policies, then assert; bucket-only / iam-only = one half; verify-only = change nothing and assert the exit criteria (one of: both, bucket-only, iam-only, verify-only)'
+        required: true
+        default: both
+        type: string
+      longhorn_user:
+        description: 'The IAM user Longhorn holds credentials for. Created if absent'
+        required: false
+        default: aerie-longhorn
+        type: string
+      restic_user:
+        description: 'The Phase 0 restic user that gains the parameter-tree read. Blank to leave it alone'
+        required: false
+        default: aerie-restic
+        type: string
+      parameter_prefix:
+        description: 'Override parameters.json''s prefix (default /aerie). Only needed when two installations share one AWS account'
+        required: false
+        type: string
+    secrets:
+      PROVISION_AWS_SECRET_ACCESS_KEY:
+        required: false
+      RESTIC_AWS_SECRET_ACCESS_KEY:
+        required: false
+      LONGHORN_AWS_SECRET_ACCESS_KEY:
+        required: false
 
 # Keyed on nothing but the workflow: two concurrent runs would race the same
 # bucket configuration and the same inline policies.
@@ -96,6 +136,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       # Before anything else PowerShell-shaped. `shell: powershell` is

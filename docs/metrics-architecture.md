@@ -2,7 +2,7 @@
 
 ## Summary
 
-A metrics/dashboard stack for the home cluster (host-level CPU/RAM/disk/network across every server, plus per-container utilization with clear "top consumers" visibility), delivered as a new `compose.metrics.yml` merged alongside `compose.prod.yml` and `compose.observability.yml`, following the same decoupled-compose-file pattern as [`monitoring-alerting-architecture.md`](monitoring-alerting-architecture.md). This was explicitly called out as a deferred Phase 5 in that doc ("Metrics/dashboards ... not part of the original ask").
+A metrics/dashboard stack for the home cluster (host-level CPU/RAM/disk/network across every server, plus per-container utilization with clear "top consumers" visibility), delivered as a new `compose.metrics.yml` merged alongside `compose.prod.yml` and `compose.observability.yml`, following the same decoupled-compose-file pattern as the logging and alerting stack. How the cluster runs that stack today is in [`monitoring-alerting-architecture.md`](monitoring-alerting-architecture.md).
 
 Decisions locked in for this round:
 
@@ -51,7 +51,7 @@ Fix, matching the "correct fix over Docker-Desktop-VM-passing-as-host-metrics sh
 
 ## Implementation status
 
-All phases below are implemented and committed. Same process as [`monitoring-alerting-architecture.md`](monitoring-alerting-architecture.md): each checklist item done independently, verified/committed before moving to the next. Item tags: `[code]` (Claude does directly), `[manual]` (needs the live hosts or a web UI), `[verify]` (checkpoint, usually needs the user to confirm observed behavior).
+All phases below are implemented and committed. Each checklist item was done independently, verified/committed before moving to the next. Item tags: `[code]` (Claude does directly), `[manual]` (needs the live hosts or a web UI), `[verify]` (checkpoint, usually needs the user to confirm observed behavior).
 
 #### Prerequisites
 
@@ -75,17 +75,17 @@ All phases below are implemented and committed. Same process as [`monitoring-ale
 - [x] `[code]` Add `grafana` service to `compose.metrics.yml`, joined to `edge` for `metrics.${DOMAIN}`.
 - [x] `[code]` Provision the Prometheus datasource from a committed YAML file (`containers/grafana/provisioning/datasources/`), not clicked through.
 - [x] `[code]` Provision two dashboards from committed JSON (`containers/grafana/provisioning/dashboards/`): community dashboard 14510 ("Windows Node 2021", host CPU/RAM/disk/network) and a Docker/cAdvisor dashboard with top-consumers-by-CPU and top-consumers-by-RAM panels.
-- [x] `[manual]` First-run: set a real Grafana admin password (env var at deploy time, same GitHub Actions secrets pattern as `HA_TOKEN`).
+- [x] `[manual]` First-run: set a real Grafana admin password (env var at deploy time, the GitHub Actions secrets pattern every deploy-time credential used).
 - [x] `[code]` Caddy subdomain `metrics.${DOMAIN}` (label pair on the `grafana` service, matching the existing pattern — no other wiring needed per `reverse-proxy-architecture.md`).
 - [ ] `[verify]` Load `metrics.${DOMAIN}`, confirm both dashboards populate with live data and the top-consumers panel correctly highlights the heaviest containers.
 
 #### Phase 4 — Alerting tie-in (optional, later)
 
-- [ ] `[manual]` Decide whether threshold alerts (host disk >90%, container OOM-killed, sustained CPU saturation) route through Grafana's own alerting or reuse the existing Home Assistant notify webhook pattern from `monitoring-alerting-architecture.md` Phase 4, for one consistent "alerts hit your phone" path instead of two.
+- [ ] `[manual]` Decide whether threshold alerts (host disk >90%, container OOM-killed, sustained CPU saturation) route through Grafana's own alerting or go to the alert webhook in [`monitoring-alerting-architecture.md`](monitoring-alerting-architecture.md), for one consistent alert path instead of two.
 
 ## Deferred / not in this round
 
 - Alerting integration (Phase 4 above) — functional value depends on the base dashboards existing first.
 - Long-term metrics retention / downsampling beyond Prometheus's local TSDB (e.g. Thanos/Mimir) — unnecessary at homelab scale.
-- Auth hardening beyond Grafana's own login (e.g. Caddy `basic_auth` in front of it) — revisit only if this stack's exposure model changes, same trigger condition as `monitoring-alerting-architecture.md`'s deferred auth item.
+- Auth hardening beyond Grafana's own login (e.g. Caddy `basic_auth` in front of it) — revisit only if this stack's exposure model changes, same trigger condition as [`monitoring-alerting-architecture.md`](monitoring-alerting-architecture.md#authentication-and-lan-trust).
 - Extending collection to additional cluster hosts beyond the primary Aerie host — deferred at the prerequisites stage, not blocked by anything built here.

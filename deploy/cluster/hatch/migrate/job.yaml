@@ -52,7 +52,7 @@ spec:
       # No API access of any kind, stated rather than left to the default,
       # which is true: a migration reads a database and nothing else.
       automountServiceAccountToken: false
-      # **No imagePullSecrets.** The ghcr.io/yeetsoft/* packages are public
+      # **No imagePullSecrets.** Upstream's Hatch packages are public
       # (decided on AERIE-960), so the pull needs no credential - the one
       # workload in this tree that carries none. A refused pull here is
       # upstream's package visibility, not a missing Secret; see
@@ -65,7 +65,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: "ghcr.io/yeetsoft/hatch-api:${HATCH_IMAGE_TAG}"
+          image: "ghcr.io/yeetsoft/hatch-api:${HATCH_IMAGE_TAG}" # portable: Hatch's own registry, the same for every installation
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

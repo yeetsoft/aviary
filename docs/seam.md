@@ -115,18 +115,18 @@ belong to the other half, the Note column says so.
 | `deploy/cluster/observability/config/provisioning/apply-ism-policy.sh` | platform |  |
 | `deploy/cluster/observability/config/provisioning/create-fleet-search.sh` | platform |  |
 | `deploy/cluster/observability/config/provisioning/create-index-pattern.sh` | platform |  |
-| `deploy/cluster/observability/config/provisioning/kuma-provision.yaml` | platform | The Kuma notification that reaches Home Assistant - the house's value of the shared alert sink. The mechanism is public; the Home Assistant shape is parameterised by the re-sourcing epic, not here. |
+| `deploy/cluster/observability/config/provisioning/kuma-provision.yaml` | platform |  |
 | `deploy/cluster/observability/config/provisioning/kustomization.yaml` | platform |  |
 | `deploy/cluster/observability/config/provisioning/opensearch-provision.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/admin-secrets.yaml` | platform |  |
-| `deploy/cluster/observability/controllers/autokuma.yaml` | platform | Configures the Kuma notification that reaches Home Assistant - the shared alert sink's house value. See config/provisioning/kuma-provision.yaml. |
+| `deploy/cluster/observability/controllers/autokuma.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/fluent-bit.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/fluent-bit/` | platform |  |
-| `deploy/cluster/observability/controllers/kube-prometheus-stack.yaml` | platform | The Alertmanager receiver that reaches Home Assistant - the shared alert sink's house value. See config/provisioning/kuma-provision.yaml. |
+| `deploy/cluster/observability/controllers/kube-prometheus-stack.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/kustomization.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/opensearch.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/priorityclass.yaml` | platform |  |
-| `deploy/cluster/observability/controllers/static-monitors-configmap.yaml` | platform | Reaches Home Assistant - the shared alert sink's house value. See config/provisioning/kuma-provision.yaml. |
+| `deploy/cluster/observability/controllers/static-monitors-configmap.yaml` | platform |  |
 | `deploy/cluster/observability/controllers/uptime-kuma.yaml` | platform |  |
 | `deploy/cluster/photos.yaml` | house |  |
 | `deploy/cluster/photos/` | house |  |

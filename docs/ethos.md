@@ -109,11 +109,6 @@ they should not grow.
   repository — it describes one household's own build, not the template.
   Those links are dead until the documents are rewritten to stand on their
   own.
-- **Six substitution tokens are declared by hand, not read from
-  `scripts/k3s/cluster-config.json`.** `HATCH_IMAGE_TAG`, `HA_ALERT_WEBHOOK_ID`,
-  `HA_HOST`, `HA_PORT`, `SHARE_HOST`, and `SHARE_NAME` are consumed by the
-  platform layers under `deploy/` but are not yet keys in that file, so
-  `.github/workflows/ci.yml`'s token check lists them separately instead.
 
 ## Applying this to a change
 

@@ -41,7 +41,7 @@ metadata:
   name: hatch
   namespace: flux-system
 spec:
-  image: ghcr.io/yeetsoft/hatch-api
+  image: ghcr.io/yeetsoft/hatch-api # portable: Hatch's own registry, the same for every installation
   interval: 5m
 ---
 apiVersion: image.toolkit.fluxcd.io/v1

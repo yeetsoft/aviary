@@ -2,6 +2,20 @@
 # ./static-monitors-configmap.yaml continuously, replacing the
 # compose bind mount with a ConfigMap volume.
 #
+# ---------------------------------------------------------------------------
+# An installation's own monitors
+#
+# The platform ships only the monitors every installation has. An installation
+# adds its own by creating a ConfigMap named `kuma-installation-monitors` in
+# the observability namespace, one `<name>.toml` key per monitor, the same
+# shape ./static-monitors-configmap.yaml uses. It is optional: without it the
+# pod starts with the platform's monitors alone. Both ConfigMaps are projected
+# into one directory, so **its keys must not reuse the platform's** (db.toml,
+# hatch.toml, watchdog.toml) - a key in both is mounted once, from the
+# platform's. Created or edited after the pod has started, it reaches the
+# mounted directory without a restart, after the kubelet's sync delay.
+# ---------------------------------------------------------------------------
+#
 # Reads the admin password from ../admin-secrets.yaml's kuma-admin Secret,
 # not a literal - that file's own comment is the one to read before ever
 # rotating Kuma's password, since this Deployment is where a UI-only change
@@ -32,6 +46,18 @@ metadata:
     app.kubernetes.io/instance: autokuma
 spec:
   replicas: 1
+  # The old pod goes before the new one starts. The default surge starts them
+  # side by side on one ReadWriteOnce volume (the state claim below): AutoKuma
+  # holds a lock on its database there, so the new pod crash-loops on "could not
+  # acquire lock" - or never attaches, from another node - while the old one is
+  # kept waiting for it, and the rollout never finishes. maxSurge: 0 rather than
+  # ./uptime-kuma.yaml's `type: Recreate`, because an existing Deployment
+  # carries a defaulted rollingUpdate block that a change of type has to remove,
+  # and this one only has to set it.
+  strategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: autokuma
@@ -68,7 +94,7 @@ spec:
         #
         # Same image and same script as that CronJob, with --setup-only: the
         # account setup is the only part AutoKuma depends on, and it is the
-        # only part that needs no Home Assistant configuration. The hourly
+        # only part that needs no alert webhook configuration. The hourly
         # CronJob still owns the notification provider and its attachment to
         # every monitor - this does not replace it, and running both is
         # idempotent by that script's own design.
@@ -79,12 +105,13 @@ spec:
         # failure here should hold the pod rather than let AutoKuma spin
         # against a Kuma it cannot log into.
         - name: kuma-setup
-          # ${IMAGE_REGISTRY} resolves from aerie-cluster-config through this
-          # layer's postBuild.substituteFrom (../../observability.yaml), the
-          # same substitution ../config/provisioning/kuma-provision.yaml uses
+          # ${PLATFORM_IMAGE_REGISTRY} resolves from aerie-cluster-config
+          # through this layer's postBuild.substituteFrom
+          # (../../observability.yaml), the same substitution
+          # ../config/provisioning/kuma-provision.yaml uses
           # for the same image. Pinned to :latest by hand for the reason that
           # file gives - this script changes twice a year.
-          image: ${IMAGE_REGISTRY}/aerie-kuma-provision:latest
+          image: ${PLATFORM_IMAGE_REGISTRY}/aerie-kuma-provision:latest
           args: ["--setup-only"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -142,7 +169,7 @@ spec:
             # symlink at it, and makes every key a symlink to `..data/<key>`.
             # So `/static-monitors/watchdog.toml` is a symlink, AutoKuma's
             # file source skips symlinks unless told otherwise, and the scan
-            # finds six entries it will not open.
+            # finds only entries it will not open.
             #
             # The failure has no symptom that points at it. AutoKuma logs its
             # banner, migrates its own database, and then logs **nothing** -
@@ -204,7 +231,7 @@ spec:
             # move it - there is no db-path setting in its configuration. On
             # the container's ephemeral layer that mapping dies with the pod,
             # and the next start reads an empty database, concludes it has
-            # created nothing, and **creates all six monitors again**. Two
+            # created nothing, and **creates every monitor again**. Two
             # restarts on 2026-08-24 left twelve monitors in Uptime Kuma,
             # including two `Watchdog` push monitors sharing the pinned token
             # from ../static-monitors-configmap.yaml - so an alert that
@@ -218,15 +245,24 @@ spec:
             - name: state
               mountPath: /data
       volumes:
+        # Projected, so an installation's monitors ride beside the platform's
+        # (see the header). Where two sources carry the same key the later one
+        # wins, so the platform's ConfigMap is listed second: an installation
+        # cannot replace the Watchdog monitor by reusing its file name.
         - name: static-monitors
-          configMap:
-            name: kuma-static-monitors
+          projected:
+            sources:
+              - configMap:
+                  name: kuma-installation-monitors
+                  optional: true
+              - configMap:
+                  name: kuma-static-monitors
         - name: state
           persistentVolumeClaim:
             claimName: autokuma-state
 ---
 # The cluster plan Phase 8b.12's tail. 1Gi is far more than a mapping table of
-# six rows needs and is the smallest amount worth asking Longhorn for; what is
+# a few rows needs and is the smallest amount worth asking Longhorn for; what is
 # actually being bought here is identity across restarts, not capacity.
 #
 # longhorn-r2, not r3: losing this volume costs a duplicate set of monitors

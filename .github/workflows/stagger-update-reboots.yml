@@ -48,6 +48,35 @@ on:
         required: false
         default: false
         type: boolean
+  # Called from an installation's own repository, at a tag: see "Calling
+  # these from your installation" in scripts/k3s/README.md. A choice is not
+  # allowed under workflow_call, so those inputs are strings there and the
+  # allowed values are in the description.
+  workflow_call:
+    inputs:
+      hosts:
+        description: 'Comma-separated runner labels, one per host (every Windows host this installation runs, not only a dedicated server - each one takes Windows Update''s reboots on its own schedule unless it''s named here, which is the uncoordinated collision this workflow exists to prevent)'
+        required: true
+        type: string
+      plan_host:
+        description: 'One runner label from `hosts` to compute the schedule on (the plan job only does arithmetic, so any one of them works)'
+        required: true
+        type: string
+      reboot_hour:
+        description: 'Local hour (0-23) every host installs + reboots at, on its assigned day'
+        required: true
+        default: '3'
+        type: string
+      reboot_grace_minutes:
+        description: 'Minutes Windows Update waits after notifying before forcing the reboot'
+        required: true
+        default: '15'
+        type: string
+      dry_run:
+        description: 'Compute and print the schedule without touching any host'
+        required: false
+        default: false
+        type: boolean
 
 # Two runs at once would compute the schedule twice and could interleave
 # writes on the same host. Queue instead of cancelling, same reasoning as
@@ -87,6 +116,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       - name: Ensure PowerShell can run repository scripts
@@ -186,6 +220,11 @@ jobs:
         timeout-minutes: 2
         uses: actions/checkout@v7
         with:
+          # Aviary itself, at the commit this workflow was called at. In a
+          # called workflow github.sha is the caller's commit; the job
+          # context holds the called workflow's own repository and commit.
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
           persist-credentials: false
 
       - name: Ensure PowerShell can run repository scripts

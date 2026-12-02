@@ -1,0 +1,13 @@
+name: Dispatch only
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: 'A host'
+        required: true
+        type: string
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello

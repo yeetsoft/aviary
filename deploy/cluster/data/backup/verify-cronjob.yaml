@@ -74,7 +74,7 @@ spec:
               # same major version as the pg_dump that produced it and as
               # ../cluster/cluster.yaml. A verify running against a different
               # Postgres would be testing a restore nobody will ever perform.
-              image: ${IMAGE_REGISTRY}/aerie-backup:latest
+              image: ${PLATFORM_IMAGE_REGISTRY}/aerie-backup:latest
               command: ["sh", "/app/scripts/cluster-verify.sh"]
               env:
                 # The `restic` Secret in this namespace - the same one
