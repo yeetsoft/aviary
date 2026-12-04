@@ -101,6 +101,11 @@ script-tests:
 	fi; \
 	echo "$$found script test file(s) passed."
 
+# The release version arithmetic: which tag comes next, and what it refuses.
+# Bash, run against invented tag lists - never this repository's tags.
+release-test:
+	bash scripts/tests/next-version.test.sh
+
 # Every platform workflow is dispatchable and callable from an installation
 # at a tag, and checks Aviary out at the commit it was called at - see the top
 # of scripts/check-workflows-callable.sh. Needs yq (preinstalled on GitHub's
@@ -137,6 +142,6 @@ workflows-callable-fixture:
 	done; \
 	echo "Fixture refused for every seeded defect, as expected."
 
-check: external-secrets-check kustomize-build portability script-tests scan-fixture scan workflows-callable-fixture workflows-callable
+check: external-secrets-check kustomize-build portability script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable
 
-.PHONY: external-secrets-check kustomize-build portability script-tests scan-fixture scan scan-history workflows-callable-fixture workflows-callable check
+.PHONY: external-secrets-check kustomize-build portability script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable check

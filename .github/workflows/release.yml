@@ -1,0 +1,125 @@
+name: Release
+
+# Cuts a release of Aviary: a `v`-prefixed semantic version tag on the tip of
+# the default branch, and a GitHub release whose notes list the pull requests
+# merged since the previous tag. Installations pin one of these tags exactly.
+#
+# Dispatch only. This is not callable from an installation, and
+# scripts/check-workflows-callable.sh exempts it for that reason.
+#
+# Run it with dry_run first: it prints the version and the notes and writes
+# nothing. It refuses, with one line saying why, when it was not dispatched
+# from the default branch, when the release is not a bump or a semantic
+# version, when the tag already exists, or when Build and test is not green on
+# the commit. A tag is created once and never moved: there is no force and no
+# tag push here, only `gh release create`. It uses the workflow's own token
+# and nothing else.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: major, minor, patch, or an explicit x.y.z
+        required: false
+        default: patch
+        type: string
+      dry_run:
+        description: Print the version and the notes, and write nothing
+        required: false
+        default: false
+        type: boolean
+
+# Two releases at once would both read the same newest tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# Listing any permission drops the rest to none. contents: write creates the
+# tag and the release; actions: read lets `gh run list` see Build and test.
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Refuse unless run from the default branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Release runs from the default branch, not from $GITHUB_REF. Dispatch it with --ref $DEFAULT_BRANCH."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # next-version.sh refuses a release that is not a bump or semver, and a
+      # tag that exists. It writes next= and previous=, which this step passes
+      # on. Nothing is written to the output when it refuses.
+      - name: Work out the version
+        id: version
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' \
+            | scripts/release/next-version.sh "$RELEASE" > "$RUNNER_TEMP/version.txt"
+          cat "$RUNNER_TEMP/version.txt" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/version.txt"
+
+      # Looked up, never waited for: a release is cut from a commit whose
+      # build has already finished. Build and test runs on every push to the
+      # default branch, so the run for this commit is the push run.
+      - name: Refuse unless Build and test is green on this commit
+        run: |
+          runs=$(gh run list --workflow "Build and test" --commit "$GITHUB_SHA" --event push \
+            --json status,conclusion --jq '.[] | "\(.status) \(.conclusion)"')
+          if ! printf '%s\n' "$runs" | grep -qx 'completed success'; then
+            echo "::error::Build and test has no successful run on $GITHUB_SHA. Found: ${runs:-no run}"
+            exit 1
+          fi
+          echo "Build and test is green on $GITHUB_SHA."
+
+      - name: Generate the release notes
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          args=(-f "tag_name=$NEXT" -f "target_commitish=$GITHUB_SHA")
+          if [ -n "$PREVIOUS" ]; then
+            args+=(-f "previous_tag_name=$PREVIOUS")
+          fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" \
+            --jq .body > "$RUNNER_TEMP/notes.md"
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "::error::GitHub generated no release notes for $NEXT."
+            exit 1
+          fi
+          echo "Release $NEXT of $GITHUB_SHA, since ${PREVIOUS:-the start}:"
+          echo
+          cat "$RUNNER_TEMP/notes.md"
+          {
+            echo "## $NEXT"
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # `gh release create` makes the tag at --target when it does not exist.
+      # It is never given --force, and it cannot move a tag that exists.
+      - name: Create the tag and the release
+        if: ${{ inputs.dry_run == false }}
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          gh release create "$NEXT" --target "$GITHUB_SHA" --title "$NEXT" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Dry run - nothing written
+        if: ${{ inputs.dry_run }}
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: echo "Dry run, $NEXT was not tagged and no release was created."
