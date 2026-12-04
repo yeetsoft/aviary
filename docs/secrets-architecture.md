@@ -99,6 +99,7 @@ and [`docs/seam.md`](seam.md).
 | `/aerie/cert-manager/hatch-route53-secret-access-key` | cert-manager DNS-01, the hatch host | 3 |
 | `/aerie/hatch/google-client-id` | the hatch host's Google sign-in | - |
 | `/aerie/hatch/google-client-secret` | the hatch host's Google sign-in | - |
+| `/aerie/hatch/secret-key` | the hatch host's sealed secrets (Settings credentials, chat tokens) | - |
 | `/aerie/logging/vm-log-shipper-token` | node console-log shipper → API | 3 |
 | `/aerie/alerts/webhook-token` | Uptime Kuma → the alert webhook (optional) | - |
 | `/aerie/smb/username` | SMB CSI driver, the backup's share | 5 |
@@ -148,6 +149,7 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `cert-manager/route53-*` | `route53-credentials` in `cert-manager`, keys `access-key-id` / `secret-access-key` | Phase 3b.6 |
 | `cert-manager/hatch-route53-*` | `hatch-route53-credentials` in `cert-manager`, same two keys | Phase 3b.6 |
 | `hatch/google-client-*` | `hatch-google-oauth` in `hatch`, keys `client-id` / `client-secret` | the standalone Hatch's wall |
+| `hatch/secret-key` | `hatch-secret-key` in `hatch`, key `key` | the standalone Hatch's sealed secrets |
 | `logging/vm-log-shipper-token` | `vm-log-shipper` in `aerie`, key `token` | Phase 3b.6 |
 | `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
