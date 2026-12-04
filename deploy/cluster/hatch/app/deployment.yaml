@@ -209,7 +209,11 @@ spec:
             # The address a browser opens this Hatch at. A session's pull
             # request links back to its ticket, and without this the link is
             # built from whatever address the runner itself reached Hatch at.
-            - name: Apps__PublicBaseUrl
+            # A chat workspace's messages link their tickets with it too, and
+            # without it name a ticket with no link. Hatch reads it as
+            # Hatch:PublicBaseUrl; the Apps:PublicBaseUrl this line used to
+            # set is read by nothing.
+            - name: Hatch__PublicBaseUrl
               value: "https://${HATCH_HOST}"
             # The key Hatch seals the secrets it stores under - Settings
             # credentials, the Claude token, a chat workspace's bot and app
