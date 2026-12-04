@@ -13,8 +13,10 @@ supplied by whoever deploys this template — never a value baked into a file.
   the logic CI calls.
 - Never commit unless asked.
 - No hardcoded domains, addresses, hostnames, or people, anywhere — including
-  in commit messages and pull request descriptions.
+  in commit messages and pull request descriptions. The one exception is
+  GitHub handles in `.github/CODEOWNERS`: they name this repository's own
+  maintainers, not anyone's installation.
 - `make scan` gates every change. It refuses a platform path that carries a
-  value belonging to one installation — an address, a domain, a secret-shaped
-  string, or a word on the operator's own denylist. A change that fails it is
-  fixed by parameterizing the value, not by narrowing what the scan looks at.
+  value belonging to one installation — an address, a domain, an image under a
+  literal registry namespace, or a secret-shaped string. A change that fails it
+  is fixed by parameterizing the value, not by narrowing what the scan looks at.
