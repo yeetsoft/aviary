@@ -36,6 +36,10 @@ jobs:
       - name: Script tests - house values, the values document, Flux sources
         run: make script-tests
 
+      # The next-version arithmetic the Release workflow relies on.
+      - name: Release tests - which tag comes next
+        run: make release-test
+
       # Every platform workflow must stay callable from an installation at a
       # tag. yq is preinstalled on the hosted runner; jq is fetched by
       # scripts/lib/require-jq.sh if it is not.
