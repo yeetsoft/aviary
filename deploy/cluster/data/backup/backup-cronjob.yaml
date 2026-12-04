@@ -48,7 +48,7 @@ spec:
       template:
         spec:
           restartPolicy: Never
-          # ghcr.io/<owner>/aerie-backup is private, like every image this
+          # ghcr.io/<owner>/aviary-backup is private, like every image this
           # repository publishes. Without this the kubelet falls back to an
           # anonymous token and reports a bare `401 Unauthorized`, which reads
           # like a missing image rather than a missing credential -
@@ -66,7 +66,7 @@ spec:
               # directions of a backup, which is what keeps pg_dump here
               # version-matched to the pg_restore that reads it and to
               # ../cluster/cluster.yaml's postgresql:18.4.
-              image: ${PLATFORM_IMAGE_REGISTRY}/aerie-backup:latest
+              image: ${PLATFORM_IMAGE_REGISTRY}/aviary-backup:latest
               command: ["sh", "/app/scripts/cluster-backup.sh"]
               env:
                 # From the Secret CNPG generates, never a hostname written

@@ -189,7 +189,7 @@
       "githubKind": "variable",
       "required": true,
       "pattern": "^[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._-]+(/[a-zA-Z0-9._-]+)*$",
-      "hint": "Registry host plus namespace only - no image name, no tag, no trailing slash. ghcr.io/<owner>, not ghcr.io/<owner>/aerie-backup:latest.",
+      "hint": "Registry host plus namespace only - no image name, no tag, no trailing slash. ghcr.io/<owner>, not ghcr.io/<owner>/aviary-backup:latest.",
       "example": "ghcr.io/example-publisher",
       "consumedBy": "the backup and verify CronJobs, the kuma-provision CronJob and AutoKuma's initContainer",
       "description": "Registry and namespace the platform's own images are pulled from: where the platform's publish workflow (.github/workflows/publish.yml) pushes them, which is the owner of the repository it runs in. An installation that runs the platform as published names the publisher here, and so receives its image fixes; one that builds the images from its own fork names itself. Not IMAGE_REGISTRY, which holds the installation's own images. The pull secret is registry/pull-username and registry/pull-token, so that credential has to be able to read this namespace."

@@ -82,8 +82,10 @@ done
 # just ahead of the TLD is one of the other reserved names.
 domain_exclude="\\b(example|test|invalid|localhost)\\.(com|net|org|edu|io)\\b|\\b($vendor_pattern)\\b"
 
-# publish.yml's own image list.
-image_regex='ghcr\.io/[^/[:space:]]+/(aerie-api|aerie-db|aerie-backup|aerie-kuma-provision|aerie-trading|aerie-kiosk-files|hatch-runner|hatch-local)\b'
+# publish.yml's own image list, and the aerie-* names the images carried
+# before Aviary published them as aviary-* - kept, so --history and a stray
+# old literal are still refused.
+image_regex='ghcr\.io/[^/[:space:]]+/(aviary-backup|aviary-kuma-provision|aerie-api|aerie-db|aerie-backup|aerie-kuma-provision|aerie-trading|aerie-kiosk-files|hatch-runner|hatch-local)\b'
 # ${IMAGE_REGISTRY} and the repository owner are the two real substitutions;
 # <owner> is the documented placeholder this tree already writes in comments
 # and hints (scripts/k3s/cluster-config.json, deploy/cluster/data/backup/
