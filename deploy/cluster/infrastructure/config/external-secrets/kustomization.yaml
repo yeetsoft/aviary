@@ -31,6 +31,7 @@ resources:
   - flux-system-grafana-annotations.yaml
   - hatch-cnpg-wal-s3.yaml
   - hatch-hatch-google-oauth.yaml
+  - hatch-hatch-secret-key.yaml
   - longhorn-system-longhorn-backup-target.yaml
   - observability-ghcr-pull.yaml
   - observability-github-datasource.yaml

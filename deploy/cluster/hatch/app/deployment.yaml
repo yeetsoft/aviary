@@ -211,6 +211,18 @@ spec:
             # built from whatever address the runner itself reached Hatch at.
             - name: Apps__PublicBaseUrl
               value: "https://${HATCH_HOST}"
+            # The key Hatch seals the secrets it stores under - Settings
+            # credentials, the Claude token, a chat workspace's bot and app
+            # tokens - from the Secret hatch-secret-key (scripts/secrets/
+            # parameters.json, hatch/secret-key). Without it Hatch starts and
+            # refuses to save a secret. Not on ../migrate/job.yaml: Hatch
+            # reseals what it already holds when it serves, never in migrate
+            # mode.
+            - name: Hatch__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: hatch-secret-key
+                  key: key
           volumeMounts:
             - name: tmp
               mountPath: /tmp
