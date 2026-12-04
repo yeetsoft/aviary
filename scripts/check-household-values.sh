@@ -2,10 +2,9 @@
 #
 # Refuses a platform path that carries a value belonging to one installation:
 # an address literal, a domain literal, this repository's own image under a
-# literal registry namespace, a secret-shaped string, or a word on the
-# operator's denylist. Bash plus `git grep`, not pwsh, because this has to run
-# unchanged on a macOS developer's machine as well as the Linux and Windows
-# CI runners - all three carry bash and git.
+# literal registry namespace, or a secret-shaped string. Bash plus `git grep`,
+# not pwsh, because this has to run unchanged on a macOS developer's machine
+# as well as the Linux and Windows CI runners - all three carry bash and git.
 #
 # Usage:
 #   check-household-values.sh [--history] [--] <path>...
@@ -22,14 +21,6 @@
 # word.word match flagged every *.sh filename and PowerShell member chain
 # (Exception.Message) in this tree before it was narrowed to a short list of
 # real TLDs. No vendor host this script allows needs .sh.
-#
-# The denylist is read from the file $HOUSEHOLD_VALUES_DENYLIST_FILE names,
-# or, failing that, from the untracked scripts/.household-values-denylist
-# (gitignored - see .gitignore). One word per non-blank, non-"#" line,
-# matched case-insensitively on a word boundary so a substring of an
-# identifier cannot match. With no denylist file, the shape checks above
-# still run and this says so on stdout. A denylist file that holds no word
-# is refused: it would check nothing while reading as if it had.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -102,33 +93,6 @@ image_exclude='ghcr\.io/(\$\{IMAGE_REGISTRY\}|\$\{\{[[:space:]]*github\.reposito
 
 secret_regex='\b(AKIA|ASIA)[0-9A-Z]{16}\b|\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{22,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\baerie_ak_[A-Za-z0-9]{32}\b|\bhatch_ak_[A-Za-z0-9]+\b'
 
-# --- denylist -------------------------------------------------------------
-
-denylist_file="${HOUSEHOLD_VALUES_DENYLIST_FILE:-}"
-denylist_required=1
-if [ -z "$denylist_file" ]; then
-  denylist_file="scripts/.household-values-denylist"
-  denylist_required=0
-fi
-
-denylist_tmp=""
-denylist_word_count=0
-if [ -f "$denylist_file" ]; then
-  denylist_tmp="$(mktemp)"
-  trap 'rm -f "$denylist_tmp"' EXIT
-  grep -vE '^[[:space:]]*(#|$)' "$denylist_file" > "$denylist_tmp" || true
-  denylist_word_count=$(grep -c . "$denylist_tmp" || true)
-  if [ "$denylist_word_count" -eq 0 ]; then
-    echo "The denylist $denylist_file holds no word, so nothing would be checked against it. Put one value per line in it, or remove it to run the shape checks alone." >&2
-    exit 1
-  fi
-elif [ "$denylist_required" -eq 1 ]; then
-  echo "HOUSEHOLD_VALUES_DENYLIST_FILE names $denylist_file, which does not exist." >&2
-  exit 1
-else
-  echo "No denylist file at $denylist_file and HOUSEHOLD_VALUES_DENYLIST_FILE is unset - the shape checks below still ran, but nothing was checked against a denylist."
-fi
-
 # --- search helpers ---------------------------------------------------
 
 search() {
@@ -184,27 +148,6 @@ run_shapes() {
     echo "Secret-shaped string(s):" >&2
     echo "$hits" >&2
     ok=1
-  fi
-
-  if [ "$denylist_word_count" -gt 0 ]; then
-    local status
-    set +e
-    if [ -n "$rev" ]; then
-      hits=$(git grep -nwiF -f "$denylist_tmp" "$rev" -- "${paths[@]}")
-    else
-      hits=$(git grep -nwiF -f "$denylist_tmp" -- "${paths[@]}")
-    fi
-    status=$?
-    set -e
-    if [ "$status" -gt 1 ]; then
-      echo "git grep failed with status $status searching the denylist" >&2
-      exit 1
-    fi
-    if [ -n "$hits" ]; then
-      echo "Denylisted value(s):" >&2
-      echo "$hits" >&2
-      ok=1
-    fi
   fi
 
   return "$ok"

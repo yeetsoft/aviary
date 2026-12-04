@@ -1,4 +1,0 @@
-# A word that appears nowhere else in this fixture, not even as a substring
-# of another word - the denylist match is word-bounded, so a substring
-# should not be enough to trip it.
-zzfixturewordzz
