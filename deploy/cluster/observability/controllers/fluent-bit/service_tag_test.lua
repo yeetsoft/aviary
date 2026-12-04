@@ -38,7 +38,7 @@ local traefik = run({ kubernetes = { container_image = "docker.io/library/traefi
 check("third-party absent", traefik["aerie_revision"], nil)
 
 -- Deployed at a moving tag - the four images that ship :latest.
-local latest = run({ kubernetes = { container_image = "ghcr.io/<owner>/aerie-backup:latest" } })
+local latest = run({ kubernetes = { container_image = "ghcr.io/<owner>/aviary-backup:latest" } })
 check("latest absent", latest["aerie_revision"], nil)
 
 -- A digest reference must never be read as a git sha.

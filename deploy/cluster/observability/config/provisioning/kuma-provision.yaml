@@ -9,7 +9,7 @@
 # (../../../apps/automation/image-repositories.yaml), because that automation
 # exists for images that change with the app and this script changes twice a
 # year. Bump the tag here by hand when it does. Same precedent as
-# ../../../data/schema/restore-job.yaml's aerie-backup:latest pin.
+# ../../../data/backup/backup-cronjob.yaml's aviary-backup:latest pin.
 #
 # CronJob, not a Job, for the same reason as ./opensearch-provision.yaml:
 # this script's own idempotent passes (setup is a no-op once an account
@@ -82,7 +82,7 @@ spec:
               # The pull secret above says the repository is private; the
               # registry it lives on is still an operator value, and
               # docs/ethos.md keeps those out of the tree.
-              image: ${PLATFORM_IMAGE_REGISTRY}/aerie-kuma-provision:latest
+              image: ${PLATFORM_IMAGE_REGISTRY}/aviary-kuma-provision:latest
               env:
                 - name: KUMA_URL
                   value: http://uptime-kuma:3001

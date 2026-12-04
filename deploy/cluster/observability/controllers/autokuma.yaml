@@ -111,7 +111,7 @@ spec:
           # ../config/provisioning/kuma-provision.yaml uses
           # for the same image. Pinned to :latest by hand for the reason that
           # file gives - this script changes twice a year.
-          image: ${PLATFORM_IMAGE_REGISTRY}/aerie-kuma-provision:latest
+          image: ${PLATFORM_IMAGE_REGISTRY}/aviary-kuma-provision:latest
           args: ["--setup-only"]
           securityContext:
             allowPrivilegeEscalation: false

@@ -41,7 +41,7 @@ jobs:
         uses: ./.github/actions/detect-image-changes
         timeout-minutes: 2
         with:
-          image: ghcr.io/${{ github.repository_owner }}/aerie-backup
+          image: ghcr.io/${{ github.repository_owner }}/aviary-backup
           path: containers/backup
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
@@ -75,7 +75,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository_owner }}/aerie-backup
+          images: ghcr.io/${{ github.repository_owner }}/aviary-backup
           tags: |
             type=raw,value=latest
             type=raw,value=${{ github.sha }}
@@ -98,7 +98,7 @@ jobs:
 
       - name: Push Docker image
         timeout-minutes: 2
-        run: docker push --all-tags ghcr.io/${{ github.repository_owner }}/aerie-backup
+        run: docker push --all-tags ghcr.io/${{ github.repository_owner }}/aviary-backup
 
   detect-kuma-provision-changes:
     runs-on: ubuntu-latest
@@ -123,7 +123,7 @@ jobs:
         uses: ./.github/actions/detect-image-changes
         timeout-minutes: 2
         with:
-          image: ghcr.io/${{ github.repository_owner }}/aerie-kuma-provision
+          image: ghcr.io/${{ github.repository_owner }}/aviary-kuma-provision
           path: containers/kuma-provision
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
@@ -157,7 +157,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository_owner }}/aerie-kuma-provision
+          images: ghcr.io/${{ github.repository_owner }}/aviary-kuma-provision
           tags: |
             type=raw,value=latest
             type=raw,value=${{ github.sha }}
@@ -180,5 +180,5 @@ jobs:
 
       - name: Push Docker image
         timeout-minutes: 2
-        run: docker push --all-tags ghcr.io/${{ github.repository_owner }}/aerie-kuma-provision
+        run: docker push --all-tags ghcr.io/${{ github.repository_owner }}/aviary-kuma-provision
 
