@@ -34,8 +34,8 @@ up to, written for somebody who was not there when they were made.
 ## The three layers
 
 [`deploy/cluster/hatch.yaml`](../deploy/cluster/hatch.yaml) is a **top-level
-layer**, beside `trading.yaml` and `photos.yaml` and deliberately not a
-directory inside `apps/`. Two reasons, and the second is the one that decides
+layer**, beside `photos.yaml` and deliberately not a directory inside
+`apps/`. Two reasons, and the second is the one that decides
 it:
 
 - `apps.yaml` carries `wait: true` and holds the family's own site tier. A
@@ -45,11 +45,10 @@ it:
 - **The source is another repository.** Everything under `apps/` is built from
   this tree. This silo tracks somebody else's `main` and follows somebody
   else's image tags, so its failure modes are not in this repository's hands at
-  all. A tenant whose code Aerie does not own is the extraction seam
-  `trading.yaml` describes, already extracted.
+  all.
 
 Inside that file, three `Kustomization`s chained by `dependsOn` + `wait: true`.
-`trading` has two; the middle one is what this instance adds.
+`photos.yaml` has two; the middle one is what this instance adds.
 
 ### 1. `hatch-database` — the data half
 
@@ -84,8 +83,8 @@ api image the replicas run, with `HATCH_MIGRATE=1`, which is the migration mode
 upstream's `Program.cs` already carries.
 
 **A layer rather than an init container, and the reason is replica count.**
-`trading` migrates in an init container, which is correct for a single-replica
-Deployment and wrong for this one: every replica runs the init container, so a
+A migration in an init container is correct for a single-replica Deployment
+and wrong for this one: every replica runs the init container, so a
 migration there is either serialised behind a one-at-a-time rollout or run
 concurrently by three pods against one database. Hoisted into a layer of its
 own, it runs exactly once, and `wait: true` on it is what the application

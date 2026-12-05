@@ -10,7 +10,8 @@
 #   check-household-values.sh [--history] [--] <path>...
 #
 # Plain mode scans the working tree and asserts the given paths resolve to at
-# least one tracked file, same as the trading-boundary CI guard. `--history`
+# least one tracked file, so a renamed path fails rather than passing on
+# nothing. `--history`
 # instead walks every commit `git rev-list HEAD` reaches and re-runs the same
 # checks against each one's tree with `git grep <rev> --`, skipping that
 # assertion - an old commit legitimately predates a path that only exists on

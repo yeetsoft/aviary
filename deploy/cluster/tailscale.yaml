@@ -12,7 +12,7 @@
 # New-ExternalSecrets.ps1 for why a block with 'path' is allowed to be
 # 'required: false').
 #
-# Every other top-level layer - ./photos.yaml, ./trading.yaml, ./hatch.yaml -
+# Every other top-level layer - ./photos.yaml, ./hatch.yaml -
 # depends on infra-config and on nothing else, so that one unseeded credential
 # cannot reach past this layer: nothing here is a dependency of anything else
 # in the tree. The alternative - rendering into infra-config, which `wait:
