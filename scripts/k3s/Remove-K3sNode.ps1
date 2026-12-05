@@ -43,7 +43,9 @@
                      stage 1 - k3s-uninstall.sh for a server,
                      k3s-agent-uninstall.sh for an agent - and a non-zero exit
                      there is a failure.
-      5. Delete    - `kubectl delete node` then
+      5. Delete    - `kubectl delete node`, then the Longhorn node's
+                     scheduling turned off (its webhook refuses to delete a
+                     schedulable node), then
                      `kubectl -n longhorn-system delete nodes.longhorn.io`,
                      both with --ignore-not-found=true, which is what makes a
                      re-run against a half-removed node a no-op instead of a
@@ -260,7 +262,10 @@ try {
     Write-Host "Node:    $targetName"
     if ($keyFingerprint) { Write-Host "SSH key: $keyFingerprint" }
 
-    $knownHostsFile = Join-Path $env:TEMP "aerie-remove-k3s-$targetName-$([Guid]::NewGuid().ToString('N')).known_hosts"
+    # GetTempPath, not $env:TEMP: this script only reaches the cluster over SSH,
+    # so it runs from any machine with pwsh and a key, and $env:TEMP is unset
+    # off Windows (lib/AerieSsh.ps1 makes the same choice).
+    $knownHostsFile = Join-Path ([IO.Path]::GetTempPath()) "aerie-remove-k3s-$targetName-$([Guid]::NewGuid().ToString('N')).known_hosts"
     $ssh = @{ IPAddress = $ServerAddress; User = $Username; KeyPath = $privateKeyPath; KnownHostsFile = $knownHostsFile }
 
     $nodesProbe = Invoke-NodeSsh @ssh -Command 'sudo k3s kubectl get nodes -o json 2>/dev/null || echo {}' -ConnectTimeoutSec 20
@@ -405,6 +410,17 @@ try {
     Invoke-K3sKubectl -Ssh $ssh -Arguments "delete node $targetName --ignore-not-found=true" | Out-Null
     Write-Host "  node/${targetName}: deleted (or already absent)."
 
+    # Longhorn's admission webhook refuses to delete a node that still allows
+    # scheduling, even one whose Kubernetes node is gone and that holds no
+    # replica or engine ("could not delete node ... node schedulable true").
+    # Turning scheduling off is what it asks for, and costs nothing on a node
+    # about to go. Read first, so an absent object stays a no-op. YAML, not
+    # JSON, for the patch: Invoke-NodeSsh refuses a double quote.
+    $longhornNode = Invoke-K3sKubectl -Ssh $ssh -Arguments "-n longhorn-system get nodes.longhorn.io $targetName --ignore-not-found=true -o name"
+    if ("$longhornNode".Trim()) {
+        Invoke-K3sKubectl -Ssh $ssh -Arguments "-n longhorn-system patch nodes.longhorn.io $targetName --type merge -p 'spec: {allowScheduling: false}'" | Out-Null
+        Write-Host "  nodes.longhorn.io/${targetName}: scheduling turned off."
+    }
     Invoke-K3sKubectl -Ssh $ssh -Arguments "-n longhorn-system delete nodes.longhorn.io $targetName --ignore-not-found=true" | Out-Null
     Write-Host "  nodes.longhorn.io/${targetName}: deleted (or already absent)."
 
