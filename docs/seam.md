@@ -11,10 +11,9 @@ a third, small category, *scaffolding*, covers the repository-level tooling
 (CI, readme, build file, editor settings) that each half writes its own copy
 of rather than sharing.
 
-The private installation, named only "Aerie", keeps its own copy of every
-platform file until a re-sourcing project re-points its cluster at a tagged
-Aviary release. A platform fix is authored here first and copied across from
-there, not the reverse.
+The private installation reads this repository at a pinned release tag. A
+platform fix is authored here first, ships in a tagged release, and reaches
+the installation when it moves its pin to that tag, not by copying files.
 
 A path ending in `/` covers everything under it. Where a directory or a file
 needs to be read differently once it reaches Aviary, or carries entries that
