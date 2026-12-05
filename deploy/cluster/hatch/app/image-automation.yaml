@@ -20,7 +20,7 @@
 # it is the *product's* registry and not the operator's - this installation
 # does not build the Hatch api image, it follows somebody else's builds. That
 # is `ghcr.io/cloudnative-pg/postgresql` in ../../data/cluster/cluster.yaml,
-# not `${IMAGE_REGISTRY}/aerie-trading` in ../../trading/app/.
+# not `${IMAGE_REGISTRY}/aerie-backup` in ../../data/backup/.
 #
 # And no secretRef, which is why this is the one image pair in the tree without
 # one: the upstream packages are public (decided on AERIE-960), so scanning

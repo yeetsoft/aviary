@@ -5,9 +5,8 @@
 # dump is and where the parameter tree comes from; this one knows nothing about
 # its input beyond the path, which is the point: it is the platform's answer to
 # "I have a PVC holding something that cannot be regenerated, put it in the
-# backup path". Its first caller is the trading silo's option-chain lake
-# (docs/plans/trading.md Phase 3, deploy/cluster/trading/lake/), and nothing in
-# here names it.
+# backup path". Nothing in here names a caller: a caller is a CronJob that
+# mounts the volume and sets the three variables below.
 #
 # Three environment variables beyond the restic credentials:
 #
@@ -21,9 +20,11 @@
 # rule and is not weakened here: `forget --prune` takes an exclusive lock that
 # a concurrent `backup` will not wait behind, and two jobs holding retention
 # policies for one repository is how a snapshot disappears with both of them
-# reporting success. What that means in practice is written out in
-# deploy/cluster/trading/lake/chains-backup-cronjob.yaml, because the
-# consequence belongs where the schedule is.
+# reporting success. What that means for a caller: its snapshots carry their
+# own host and path, so they form their own `forget` group and
+# ./cluster-backup.sh's retention policy lands on them too. That suits an
+# append-only tree, where the newest snapshot holds every file; a caller whose
+# tree deletes files should say in its own CronJob why the policy still fits.
 set -eu
 
 : "${BACKUP_PATH:?is empty - refusing to back up an unnamed path}"

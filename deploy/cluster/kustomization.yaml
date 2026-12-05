@@ -34,14 +34,14 @@ resources:
   # The hatch silo: one standalone Hatch instance, its database and its API.
   # hatch-database -> hatch-migrate -> hatch, depending on infra-config and
   # site-config, with nothing depending on any of the three - the same
-  # containment photos.yaml and trading.yaml have, and for trading's sharper
-  # reason taken one step further: this tenant's source is another repository
-  # entirely, so an edge into it from the app tier would couple the house's
-  # site to a build this repository does not produce.
+  # containment photos.yaml has, and for a sharper reason: this tenant's
+  # source is another repository entirely, so an edge into it from the app
+  # tier would couple the house's site to a build this repository does not
+  # produce.
   - hatch.yaml
   # AE-62: the Tailscale Kubernetes operator. Depends on infra-config and
-  # nothing else, and nothing depends on it - the same containment photos.yaml,
-  # trading.yaml and hatch.yaml have, for a sharper reason again: its OAuth
-  # credential arrives by hand, after AE-63, so the layer that waits for it
-  # must be one nothing else waits on. See tailscale.yaml's own header.
+  # nothing else, and nothing depends on it - the same containment photos.yaml
+  # and hatch.yaml have, for a sharper reason again: its OAuth credential
+  # arrives by hand, after AE-63, so the layer that waits for it must be one
+  # nothing else waits on. See tailscale.yaml's own header.
   - tailscale.yaml

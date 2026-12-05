@@ -3,15 +3,14 @@
 #
 # Every field here is a shape the tree already runs:
 # ../../data/cluster/cluster.yaml carries the reasoning behind the HA and
-# synchronous blocks at length, and ../../trading/database/ is how a silo's
-# four objects sit together in one layer. Only what differs is annotated
+# synchronous blocks at length, and ../../photos/database/ is how a tenant's
+# database objects sit together in one layer. Only what differs is annotated
 # below.
 #
-# Why a Cluster of its own rather than a database inside aerie-pg: the same
-# failure-domain argument ../../trading/database/cluster.yaml makes, and it
-# lands harder here, because this tenant's code is not in this repository at
-# all. A database shared with the household is a coupling no amount of care in
-# somebody else's application removes.
+# Why a Cluster of its own rather than a database inside aerie-pg: failure
+# domains. A database shared with the household is a coupling no amount of care
+# in an application removes, and here the application is somebody else's - this
+# tenant's code is not in this repository at all.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -25,14 +24,13 @@ spec:
   # one operator knob, and the next change to Aerie's data tier would silently
   # resize a tenant's.
   #
-  # Three rather than one, unlike trading-pg, because this instance is meant
-  # to survive losing a node: the API next door runs three replicas and its
-  # readiness probe touches this database. Three is also what makes
-  # dataDurability: required below affordable - at two instances one node
-  # rebooting takes the only synchronous candidate away and every write blocks
-  # until it comes back, which is the self-inflicted write outage
-  # ../../data/cluster/cluster.yaml records against its own two-instance
-  # window.
+  # Three rather than one, because this instance is meant to survive losing a
+  # node: the API next door runs three replicas and its readiness probe touches
+  # this database. Three is also what makes dataDurability: required below
+  # affordable - at two instances one node rebooting takes the only synchronous
+  # candidate away and every write blocks until it comes back, which is the
+  # self-inflicted write outage ../../data/cluster/cluster.yaml records against
+  # its own two-instance window.
   instances: 3
 
   # The default (minimal) flavour, pinned to the patch version, for the reason
@@ -109,12 +107,12 @@ spec:
 
   # Goal 2 of design.md: the scheduler cannot place what it cannot size.
   #
-  # The memory lines are a measurement. This cluster started on trading-pg's
-  # 256Mi/512Mi as a placeholder, and under a tracker's load the primary was
-  # OOM-killed at it - and an OOM kill here takes the whole container rather
-  # than one backend, so each one is a failover, and with dataDurability:
-  # required above a primary that comes back before its standbys do holds
-  # every write until one attaches. The limit is a sum a reader can redo:
+  # The memory lines are a measurement. This cluster started on a 256Mi/512Mi
+  # placeholder, and under a tracker's load the primary was OOM-killed at it -
+  # and an OOM kill here takes the whole container rather than one backend, so
+  # each one is a failover, and with dataDurability: required above a primary
+  # that comes back before its standbys do holds every write until one
+  # attaches. The limit is a sum a reader can redo:
   #
   #   shared_buffers                                      512MB
   #   max_connections (100) x ~10MB per busy backend    ~1000MB

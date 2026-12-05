@@ -5,10 +5,9 @@
 # (`ensure: present` is satisfied by an existing database) and takes over
 # managing what is in it, which is what makes the next change to it a one-line
 # commit rather than an edit to a bootstrap block a running cluster silently
-# ignores. ../../trading/database/database.yaml and
-# ../../photos/database/database.yaml make the same argument at length: initdb
-# runs exactly once, on an empty data directory, and anything expressed only
-# there is unreconcilable afterwards.
+# ignores. ../../photos/database/database.yaml makes the same argument at
+# length: initdb runs exactly once, on an empty data directory, and anything
+# expressed only there is unreconcilable afterwards.
 #
 # Its sibling ./quartz-database.yaml declares the second database the same
 # way, and that one was never in a bootstrap block at all.
