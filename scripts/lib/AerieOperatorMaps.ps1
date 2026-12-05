@@ -214,6 +214,33 @@ function Get-AerieKubernetesTargets {
     return @(if ($null -eq $target) { } elseif ($target -is [array]) { $target } else { $target })
 }
 
+function Assert-AerieParameterDescriptionLength {
+    <#
+    .SYNOPSIS
+        Throws when a parameter's description is longer than SSM accepts.
+    .DESCRIPTION
+        PutParameter refuses a Description over 1024 characters, and
+        Sync-AerieSecrets.ps1 sends each parameter's 'description' as one. An
+        installation's copy of hatch/secret-key reached 1033 characters, and
+        the seed that should have written it failed partway through its
+        writes. Every reader loads the map through Get-AerieParameterMap,
+        CI's New-ExternalSecrets.ps1 -Check included, so checking here fails
+        a pull request instead of a seed run.
+    #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowNull()][object[]]$Parameters,
+        [Parameter(Mandatory)][string]$Source
+    )
+    $limit = 1024
+    foreach ($parameter in @($Parameters)) {
+        $description = [string](Get-AerieMapField $parameter 'description')
+        if ($description.Length -gt $limit) {
+            $key = [string](Get-AerieMapField $parameter 'key')
+            throw "$Source entry '$key' has a description of $($description.Length) characters. SSM refuses a parameter description over $limit, so a seed would fail writing it. Shorten it."
+        }
+    }
+}
+
 function Get-AerieParameterMap {
     <#
     .SYNOPSIS
@@ -249,6 +276,7 @@ function Get-AerieParameterMap {
         throw "Parameter map not found at '$Path'."
     }
     $platform = Read-AerieMapJson -Path $Path -Noun 'Parameter map'
+    Assert-AerieParameterDescriptionLength -Parameters @(Get-AerieMapField $platform 'parameters') -Source "Parameter map '$Path'"
 
     $housePath = Resolve-AerieHouseFile -Path $Path -HousePath $HousePath -HouseDirectory $HouseDirectory
     if (-not $housePath) {
@@ -302,6 +330,10 @@ function Get-AerieParameterMap {
             $appended.Add($parameter)
         }
     }
+
+    # Only the house's own parameters can carry a description: a shared entry
+    # carrying one has already been refused above.
+    Assert-AerieParameterDescriptionLength -Parameters $appended.ToArray() -Source "House parameter map '$housePath'"
 
     # .ToArray(), not @(...): wrapping a List[object] of PSCustomObjects in the
     # array subexpression operator throws 'Argument types do not match' - a

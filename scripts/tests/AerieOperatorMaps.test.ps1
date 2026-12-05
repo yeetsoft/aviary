@@ -67,6 +67,26 @@ try {
     Assert-Throws { Get-AerieParameterMap -Path $platformParameters -HouseDirectory $empty -HouseOnly } 'needs a house parameter map' '-HouseOnly with no house file throws'
     Assert-Throws { Get-AerieParameterMap -Path $platformParameters -HouseOnly } 'needs a house parameter map' '-HouseOnly with no sibling throws'
     Complete-Test '-HouseOnly returns the house half in merged order'
+
+    # --- a description SSM would refuse is refused on load -------------------
+    $longPlatform = Join-Path $scratch 'long-platform'
+    New-Item -ItemType Directory -Path $longPlatform | Out-Null
+    $longPlatformFile = Join-Path $longPlatform 'parameters.json'
+    $map = Get-Content -Raw $platformParameters | ConvertFrom-Json
+    $map.parameters[0].description = 'x' * 1024
+    $map | ConvertTo-Json -Depth 20 | Set-Content -Path $longPlatformFile
+    Assert-Equal 'core/alpha-key,core/beta-key,core/shared-key,core/deferred-key' (Get-ParameterNames (Get-AerieParameterMap -Path $longPlatformFile)) 'a description of exactly 1024 characters loads'
+    $map.parameters[0].description = 'x' * 1025
+    $map | ConvertTo-Json -Depth 20 | Set-Content -Path $longPlatformFile
+    Assert-Throws { Get-AerieParameterMap -Path $longPlatformFile } "'core/alpha-key' has a description of 1025 characters" 'a platform description over 1024 characters throws, with no house file'
+
+    $longHouse = Join-Path $scratch 'long-house'
+    New-Item -ItemType Directory -Path $longHouse | Out-Null
+    $houseMap = Get-Content -Raw (Join-Path $houseDirectory 'parameters.house.json') | ConvertFrom-Json
+    ($houseMap.parameters | Where-Object { $_.key -eq 'house/gamma-key' }).description = 'y' * 1025
+    $houseMap | ConvertTo-Json -Depth 20 | Set-Content -Path (Join-Path $longHouse 'parameters.house.json')
+    Assert-Throws { Get-AerieParameterMap -Path $platformParameters -HouseDirectory $longHouse } "'house/gamma-key' has a description of 1025 characters" 'a house parameter''s own description over 1024 characters throws'
+    Complete-Test 'a description SSM would refuse is refused on load'
 }
 finally {
     Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue
