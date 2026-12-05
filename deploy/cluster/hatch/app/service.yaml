@@ -1,8 +1,7 @@
 # AERIE-976 - how the Ingress in front of the instance reaches the pods.
 #
-# The port is *named*, and that is load-bearing rather than tidy, for the
-# reason ../../trading/app/service.yaml gives about its own: a scrape or a
-# route that selects an endpoint by port name stops silently when the name
+# The port is *named*, and that is load-bearing rather than tidy: a scrape or
+# a route that selects an endpoint by port name stops silently when the name
 # changes, with nothing reporting a fault. AERIE-967's PodMonitor is the
 # selector that will read it.
 apiVersion: v1

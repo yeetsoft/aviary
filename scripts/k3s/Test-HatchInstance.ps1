@@ -15,9 +15,9 @@
     is Aerie's own knob and moves with LONGHORN_REPLICA_COUNT - borrowing it
     for a tenant would couple two unrelated clusters' sizes to one operator
     key. Test-Backup.ps1 is Phase 8b, and most of it is restic and Longhorn.
-    Neither is a database-agnostic gate, and the silo that already proved the
-    gap is `trading`: a full tenant with its own CNPG cluster and no verify-*
-    coverage anywhere.
+    Neither is a database-agnostic gate, so a tenant that brings its own CNPG
+    cluster has no verify-* coverage of it unless a gate like this one names
+    it.
 
     So: -Namespace, -Cluster and -ClusterManifestPath, defaulted to the
     instance this was written for. Pointing it at a second tenant is three
@@ -85,11 +85,14 @@
 
 .EXAMPLE
     .\Test-HatchInstance.ps1 -IPAddress 192.0.2.21 -SshPrivateKeyPath ~\.ssh\id_ed25519 `
-        -Namespace trading -Cluster trading-pg `
-        -ClusterManifestPath ..\..\deploy\cluster\trading\database\cluster.yaml
+        -Namespace <tenant> -Cluster <tenant>-pg `
+        -ClusterManifestPath ..\..\deploy\cluster\<tenant>\database\cluster.yaml
 
-    The second tenant, with no edit to this file. That is what the parameters
-    are for; adding it to a workflow is somebody else's ticket.
+    Another tenant, with no edit to this file. That is what the parameters
+    are for; adding it to a workflow is somebody else's ticket. Its manifest
+    has to state `instances:` as a literal number: a substitution token such
+    as ${POSTGRES_INSTANCES} is not a count this gate can read, so the
+    instances row fails as unproven rather than guessing.
 #>
 [CmdletBinding()]
 param(

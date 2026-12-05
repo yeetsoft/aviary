@@ -7,9 +7,8 @@
 # ---------------------------------------------------------------------------
 # Why this is a top-level layer and not a directory inside ./apps
 #
-# The same two arguments ./photos.yaml makes about Immich and ./trading.yaml
-# makes about the trading silo, and the second one lands harder here than it
-# does for either:
+# The argument ./photos.yaml makes about Immich, and a second that is this
+# tenant's own:
 #
 #   - ./apps.yaml carries `wait: true` and holds the family's own site tier. A
 #     Hatch that will not converge - a migration that fails, an image tag
@@ -18,22 +17,21 @@
 #     tenant's failure modes are not in this repository's hands at all.
 #   - The source is another repository. Everything in ./apps is built from
 #     this tree; this silo tracks upstream's `main` and follows its image
-#     tags. A tenant whose code Aerie does not own is the extraction seam
-#     ./trading.yaml describes, already extracted - so it gets the containment
-#     that shape is for rather than being nested inside a layer it has nothing
-#     to do with.
+#     tags. A tenant whose code Aerie does not own gets the containment a
+#     layer of its own is for, rather than being nested inside a layer it has
+#     nothing to do with.
 #
 # ---------------------------------------------------------------------------
-# Three Kustomizations, where ./trading.yaml has two
+# Three Kustomizations, where ./photos.yaml has two
 #
 # hatch-database is the data half: the CNPG Cluster, its WAL destination, the
 # databases and the nightly base backup. hatch is the application half: the
 # Deployment, its Service, the path-rewrite Middleware, the Ingress and the
-# image automation. Between them, and unlike trading, a third: hatch-migrate,
+# image automation. Between them, and unlike photos, a third: hatch-migrate,
 # one Job running the api image in its migration mode.
 #
 # That middle layer is the difference, and the reason is replica count rather
-# than taste. Trading migrates in an init container, which is correct for a
+# than taste. A migration in an init container is correct for a
 # single-replica Deployment and wrong for this one: every replica runs the
 # init container, so a migration there is either serialized behind a
 # one-at-a-time rollout or run concurrently by three pods against one
@@ -54,7 +52,7 @@ metadata:
 spec:
   interval: 10m
   retryInterval: 1m
-  # 10m, matching trading-database and data-cluster: this brings up a Postgres
+  # 10m, matching photos-database and data-cluster: this brings up a Postgres
   # primary from a cold local-path PVC and, on a first reconcile, pulls the
   # operand image before it can start.
   timeout: 10m
@@ -122,8 +120,7 @@ spec:
   # `<14-digit timestamp>-<40-hex sha>` (its .github/workflows/publish.yml), 55
   # characters; `hatch-migrate-` in front of that is 69, past the 63 a Job name
   # has to fit inside, because the name becomes the `job-name` label on every
-  # pod the Job makes. ./trading/app/deployment.yaml records the same
-  # arithmetic reaching the same wall from the other side.
+  # pod the Job makes.
   #
   # `force` is a blunt instrument and this is where it is least blunt: it is
   # scoped to the Kustomization that carries it, and this layer holds exactly
@@ -155,7 +152,7 @@ metadata:
 spec:
   interval: 10m
   retryInterval: 1m
-  # 15m, matching trading and apps: a first pull of an image nothing on the
+  # 15m, matching photos and apps: a first pull of an image nothing on the
   # node has seen, then three replicas spread across three nodes reaching
   # Ready against a readiness probe that touches the database.
   timeout: 15m

@@ -8,8 +8,8 @@
 # plan's Phase 4b exit criteria and takes its instance count from
 # POSTGRES_INSTANCES - Aerie's own knob, not this tenant's. verify-backup.yml
 # is Phase 8b, and most of it is restic and Longhorn. Neither is a
-# database-agnostic gate, and the silo that proved the gap is `trading`: a full
-# tenant with its own CNPG cluster and no verify-* coverage anywhere.
+# database-agnostic gate, so a tenant that brings its own CNPG cluster has no
+# verify-* coverage of it unless a gate like this one names it.
 #
 # So scripts/k3s/Test-HatchInstance.ps1 takes -Namespace, -Cluster and
 # -ClusterManifestPath, defaulted to hatch / hatch-pg / the hatch silo's

@@ -66,7 +66,7 @@ belong to the other half, the Note column says so.
 | `containers/hatch-runner/` | house |  |
 | `containers/kuma-provision/` | platform |  |
 | `deploy/local/` | house |  |
-| `deploy/cluster/kustomization.yaml` | platform | Copied; drops the resources apps.yaml, photos.yaml and trading.yaml point at, which are house-only. hatch.yaml stays: the hatch layer and five platform parameters target the hatch namespace. |
+| `deploy/cluster/kustomization.yaml` | platform | Copied; drops the resources apps.yaml and photos.yaml point at, which are house-only. hatch.yaml stays: the hatch layer and five platform parameters target the hatch namespace. |
 | `deploy/cluster/apps.yaml` | house |  |
 | `deploy/cluster/apps/automation/image-policies.yaml` | house |  |
 | `deploy/cluster/apps/automation/image-repositories.yaml` | house |  |
@@ -88,7 +88,7 @@ belong to the other half, the Note column says so.
 | `deploy/cluster/infrastructure/config/kustomization.yaml` | platform |  |
 | `deploy/cluster/infrastructure/config/longhorn-recurringjob.yaml` | platform |  |
 | `deploy/cluster/infrastructure/config/longhorn-storageclasses.yaml` | platform |  |
-| `deploy/cluster/infrastructure/config/namespaces.yaml` | platform | Declares the house tenants' namespaces (immich, trading) beside the platform's own (aerie, observability, hatch). Copied with immich and trading dropped; hatch stays, since it is a platform namespace too. |
+| `deploy/cluster/infrastructure/config/namespaces.yaml` | platform | Declares the house tenant's namespace (immich) beside the platform's own (aerie, observability, hatch). Copied with immich dropped; hatch stays, since it is a platform namespace too. |
 | `deploy/cluster/infrastructure/config/traefik-helmchartconfig.yaml` | platform |  |
 | `deploy/cluster/infrastructure/config/traefik-tlsstore.yaml` | platform |  |
 | `deploy/cluster/infrastructure/config/wildcard-certificate.yaml` | platform |  |
@@ -96,14 +96,12 @@ belong to the other half, the Note column says so.
 | `deploy/cluster/observability/config/alerts/backup.yaml` | platform |  |
 | `deploy/cluster/observability/config/alerts/cluster.yaml` | platform |  |
 | `deploy/cluster/observability/config/alerts/flux.yaml` | platform |  |
-| `deploy/cluster/observability/config/alerts/kustomization.yaml` | platform | Copied; drops the commented-out trading.yaml resource and the paragraph above it, which describe a house-only file. |
-| `deploy/cluster/observability/config/alerts/trading.yaml` | house |  |
+| `deploy/cluster/observability/config/alerts/kustomization.yaml` | platform |  |
 | `deploy/cluster/observability/config/scrape/cloudnative-pg.yaml` | platform |  |
 | `deploy/cluster/observability/config/scrape/flux.yaml` | platform |  |
-| `deploy/cluster/observability/config/scrape/kustomization.yaml` | platform | Copied; drops the resource trading.yaml points at, which is house-only. |
+| `deploy/cluster/observability/config/scrape/kustomization.yaml` | platform |  |
 | `deploy/cluster/observability/config/scrape/longhorn.yaml` | platform |  |
 | `deploy/cluster/observability/config/scrape/traefik.yaml` | platform |  |
-| `deploy/cluster/observability/config/scrape/trading.yaml` | house |  |
 | `deploy/cluster/observability/config/scrape/windows-exporter.yaml` | platform |  |
 | `deploy/cluster/observability/config/dashboards/` | platform |  |
 | `deploy/cluster/observability/config/ingress-logs.yaml` | platform |  |
@@ -133,8 +131,6 @@ belong to the other half, the Note column says so.
 | `deploy/cluster/site/` | platform |  |
 | `deploy/cluster/tailscale.yaml` | platform |  |
 | `deploy/cluster/tailscale/` | platform |  |
-| `deploy/cluster/trading.yaml` | house |  |
-| `deploy/cluster/trading/` | house |  |
 | `docs/auth-architecture.md` | house |  |
 | `docs/camera-devices-architecture.md` | house |  |
 | `docs/cfd-validation.md` | house |  |

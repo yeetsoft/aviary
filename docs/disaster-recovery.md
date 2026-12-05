@@ -237,8 +237,8 @@ instant after the oldest surviving base backup, which is why the
 
 ### The same recipe, for any of the house's CNPG clusters
 
-There are four of them — `aerie-pg`, `immich-pg`, `trading-pg` and `hatch-pg` —
-and one recipe. They write to the same bucket under prefixes barman-cloud
+There are three of them — `aerie-pg`, `immich-pg` and `hatch-pg` — and one
+recipe. They write to the same bucket under prefixes barman-cloud
 derives from the server name, so nothing above changes but four values:
 
 | Value | Above | For `hatch-pg` |

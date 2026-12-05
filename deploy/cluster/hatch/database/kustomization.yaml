@@ -2,7 +2,7 @@
 # silo's own Postgres, its WAL destination, the databases the instance and its
 # scheduler use, and the nightly base backup.
 #
-# Order here is applied order, matching ../../trading/database/ and
+# Order here is applied order, matching ../../photos/database/ and
 # ../../data/cluster/: the ObjectStore first, so the Cluster's WAL archiver
 # never targets a destination that does not exist yet. It is not a correctness
 # problem either way - CNPG's archiver retries continuously - but the cost of
@@ -10,11 +10,10 @@
 # brand-new cluster, which is exactly when someone is watching it.
 #
 # The Database CRs and the ScheduledBackup do assume the Cluster answers, and
-# they are in this same Kustomization rather than a second one for the reason
-# ../../trading/database/kustomization.yaml gives: both are reconciled by the
-# operator, which retries forever. The thing that genuinely cannot tolerate a
-# missing primary is the migration Job, and that is what ../migrate and the
-# layer split in ../../hatch.yaml exist for.
+# they are in this same Kustomization rather than a second one because both are
+# reconciled by the operator, which retries forever. The thing that genuinely
+# cannot tolerate a missing primary is the migration Job, and that is what
+# ../migrate and the layer split in ../../hatch.yaml exist for.
 #
 # Every hand-written manifest filed here declares `namespace: hatch` in its own
 # metadata, the one explicit way all three of this silo's layers read. The

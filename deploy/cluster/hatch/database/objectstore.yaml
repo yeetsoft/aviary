@@ -1,11 +1,10 @@
-# AERIE-963 - hatch-pg's WAL and base-backup destination. A copy of
-# ../../trading/database/objectstore.yaml, which is itself a copy of the
-# photos one, for the reason that file gives: an ObjectStore is resolved by
-# bare name inside the referring Cluster's namespace, and this Cluster is in a
-# namespace of its own, so there is no object anywhere to share. Read
-# ../../data/cluster/objectstore.yaml for the reasoning behind every field -
-# especially the sidecar's resources, which were measured there rather than
-# guessed - and only what differs is annotated here.
+# AERIE-963 - hatch-pg's WAL and base-backup destination. A copy of the photos
+# one, for the reason ../../photos/database/objectstore.yaml gives: an
+# ObjectStore is resolved by bare name inside the referring Cluster's
+# namespace, and this Cluster is in a namespace of its own, so there is no
+# object anywhere to share. Read ../../data/cluster/objectstore.yaml for the
+# reasoning behind every field - especially the sidecar's resources, which were
+# measured there rather than guessed - and only what differs is annotated here.
 #
 # Listed first in ./kustomization.yaml so the Cluster's WAL archiver never
 # targets a destination that does not exist yet.
