@@ -29,7 +29,7 @@
 # namespace, and the ImageUpdateAutomation that reads the policy lives there.
 # That exception is also why none of these three layers carries a
 # `namespace:` transformer: it would be the tidier way to guarantee the rest,
-# and it would relocate the pair. ../../trading/app/ is the same arrangement.
+# and it would relocate the pair.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

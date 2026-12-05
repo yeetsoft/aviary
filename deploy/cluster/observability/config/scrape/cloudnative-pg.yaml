@@ -35,16 +35,13 @@
 # The three namespaces are still named explicitly - a bare Exists across every
 # namespace would also scrape anything a future tenant installs.
 #
-# `trading` is the third, added by the trading plan (docs/plans/trading.md)
-# Phase 1 for trading-pg - and it is the case the paragraph above predicted:
-# widening a selector rather than writing a fourth PodMonitor is what made the
-# silo's database monitored by default, in one line.
-#
-# `hatch` is the fourth, added by AERIE-967 for hatch-pg
+# `hatch` is the third, added by AERIE-967 for hatch-pg
 # (../../../hatch/database/cluster.yaml), whose own
-# `monitoring.enablePodMonitor: false` points here exactly as the other three
+# `monitoring.enablePodMonitor: false` points here exactly as the other two
 # do - and which names this file as the reason it ran unscraped until this
-# line existed. The same one line, the same result: Grafana's existing
+# line existed. It is the case the paragraph above predicted: widening a
+# selector rather than writing another PodMonitor is the one line that
+# monitors a new silo's database by default, with the same result: Grafana's existing
 # CloudNativePG dashboard offers `hatch` in its namespace picker and draws
 # that Cluster's three instances with no dashboard JSON added anywhere. The
 # silo's own page is ../../../../../docs/hatch-instance.md.
@@ -64,7 +61,6 @@ spec:
     matchNames:
       - aerie
       - immich
-      - trading
       - hatch
   selector:
     matchExpressions:

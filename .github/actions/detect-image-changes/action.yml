@@ -16,9 +16,8 @@ inputs:
   path:
     description: >
       Repo-relative build path whose changes should trigger a rebuild.
-      Whitespace-separated for an image built from more than one directory —
-      the trading image is one, because its SPA is built in the Aerie.Web
-      workspace and copied into the silo before the image build.
+      Whitespace-separated for an image built from more than one directory,
+      so that a change under any of them triggers the rebuild.
     required: true
   registry:
     description: Registry host to authenticate against
