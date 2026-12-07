@@ -48,10 +48,10 @@ depend on either.
 
 ## The webhook
 
-| Setting | Declared in | Required | What it is |
-|---|---|---|---|
-| `ALERT_WEBHOOK_URL` | [`cluster-config.json`](../scripts/k3s/cluster-config.json) | yes | The URL both paths POST to. |
-| `alerts/webhook-token` | [`parameters.json`](../scripts/secrets/parameters.json), from the `ALERT_WEBHOOK_TOKEN` repository secret | no | A bearer token Uptime Kuma sends. |
+Two values configure it, both described in [the values document](values.md):
+`ALERT_WEBHOOK_URL`, a repository variable, is the URL both paths POST to.
+`ALERT_WEBHOOK_TOKEN`, an optional repository secret seeded as
+`alerts/webhook-token`, is a bearer token Uptime Kuma sends.
 
 **The URL is not secret to this system.** It is printed in provisioning run
 logs and stored in the clear in a ConfigMap. Put a credential in the token. Some
@@ -154,10 +154,12 @@ ConfigMaps survive a rebuild.
 
 ## Other values this stack takes
 
-| Key | What it is for |
-|---|---|
-| `PLATFORM_IMAGE_REGISTRY` | Where the platform's own images are pulled from, including `kuma-provision`'s and the backup's. |
-| `SHARE_HOST`, `SHARE_NAME` | The SMB share holding the local half of the backup repository pair, mounted with the `smb/username` and `smb/password` parameters ([`disaster-recovery.md`](disaster-recovery.md)). The backup alerts above watch what is written there. |
+`PLATFORM_IMAGE_REGISTRY` is where the platform's own images are pulled from,
+including `kuma-provision`'s and the backup's. `SHARE_HOST` and `SHARE_NAME`
+name the SMB share holding the local half of the backup repository pair,
+mounted with the `smb/username` and `smb/password` parameters
+([`disaster-recovery.md`](disaster-recovery.md)). The backup alerts above watch
+what is written there. All three are in [the values document](values.md).
 
 ## Authentication and LAN trust
 

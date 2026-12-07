@@ -314,12 +314,13 @@ dispatch of Provision 0 against a host:
    — so a since-expired reusable key would break *every* run after its expiry,
    not just the one that needed it.
 
-Required GitHub Actions config (Settings → Secrets and variables → Actions):
-
-| Name | Kind | Value |
-|---|---|---|
-| `TAILSCALE_AUTH_KEY` | Secret | A **reusable, tagged** (not ephemeral) auth key from the [admin console](https://login.tailscale.com/admin/settings/keys). Ephemeral keys de-register the node when the key's session ends — wrong for a permanent subnet router. |
-| `TAILSCALE_ADVERTISE_ROUTES` | Variable | The LAN CIDR, e.g. `192.0.2.0/24`. Not a secret. |
+The subnet routers read two values, `TAILSCALE_AUTH_KEY` (a secret) and
+`TAILSCALE_ADVERTISE_ROUTES` (a variable), described in
+[the values document](values.md). The auth key must be **reusable and tagged**,
+not ephemeral, and comes from the
+[admin console](https://login.tailscale.com/admin/settings/keys). An ephemeral
+key de-registers the node when the key's session ends, which is wrong for a
+permanent subnet router.
 
 Both are read by Provision 0 for every host, so the three routers are configured
 from one pair of values rather than three. They belong to the **house's**
@@ -328,12 +329,11 @@ tailnet.
 The in-cluster operator belongs to the **business's** tailnet and reads a
 different pair, which [Provision 2](../.github/workflows/provision-2-seed-secrets.yml)
 seeds into the parameter store as `/aerie/tailscale-operator/*`
-([`docs/secrets-architecture.md`](secrets-architecture.md)):
-
-| Name | Kind | Value |
-|---|---|---|
-| `TAILSCALE_OPERATOR_CLIENT_ID` | Variable | The client ID of an OAuth client made in the business's tailnet. A client ID is an identifier and not a credential. |
-| `TAILSCALE_OPERATOR_CLIENT_SECRET` | Secret | That client's secret, shown once when it is created. |
+([`docs/secrets-architecture.md`](secrets-architecture.md)).
+They are `TAILSCALE_OPERATOR_CLIENT_ID` (a variable) and
+`TAILSCALE_OPERATOR_CLIENT_SECRET` (a secret), also in
+[the values document](values.md). The ID belongs to an OAuth client made in the
+business's tailnet. The secret is that client's, shown once when it is created.
 
 The client carries the scopes the operator needs (Devices → Core, Keys → Auth
 Keys and Services, each read and write) and is tagged `tag:k8s-operator`. It is
