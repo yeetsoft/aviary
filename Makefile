@@ -7,6 +7,20 @@ SHELL := /bin/bash
 external-secrets-check:
 	pwsh -NoProfile -File scripts/secrets/New-ExternalSecrets.ps1 -Check
 
+# The write half of the check above: run it after a change to
+# scripts/secrets/parameters.json, then commit what it changed.
+external-secrets:
+	pwsh -NoProfile -File scripts/secrets/New-ExternalSecrets.ps1
+
+# docs/values.md is rendered from cluster-config.json, parameters.json and
+# scripts/values/other-values.json. Edit those, never the document; run this
+# after, and commit the result. The check fails until the two agree.
+values-document:
+	pwsh -NoProfile -File scripts/values/New-ValuesDocument.ps1
+
+values-document-check:
+	pwsh -NoProfile -File scripts/values/New-ValuesDocument.ps1 -Check
+
 # `kubectl kustomize` is the runner image's own, deliberately unpinned: this
 # is a lint whose worst failure is a false red, not provisioning tooling
 # whose version changes what a node becomes.
@@ -29,10 +43,10 @@ kustomize-build:
 # applies postBuild substitution in strict mode, so an undeclared token
 # fails the whole Kustomization rather than expanding to the empty string.
 #
-# HATCH_IMAGE_TAG is listed by hand below because it is not an operator value
-# and so does not belong in cluster-config.json: it comes from the
-# aerie-image-tags ConfigMap the site repository carries, which image
-# automation rewrites.
+# The 'site-configmap' entry of scripts/values/other-values.json is declared
+# below because it is not an operator value and so does not belong in
+# cluster-config.json: it comes from the image-tags ConfigMap the site
+# repository carries, which image automation rewrites.
 portability:
 	set -euo pipefail; \
 	hits=$$(grep -rnE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' deploy \
@@ -47,7 +61,7 @@ portability:
 	set -euo pipefail; \
 	export LC_ALL=C; \
 	declared=$$(cat <(jq -r '.keys[].key' scripts/k3s/cluster-config.json) \
-		<(printf '%s\n' HATCH_IMAGE_TAG) | sort -u); \
+		<(jq -r '.values[]|select(.kind=="site-configmap").name' scripts/values/other-values.json) | sort -u); \
 	used=$$(find deploy -name kustomization.yaml -exec dirname {} \; | sort \
 		| while IFS= read -r dir; do kubectl kustomize "$$dir"; done \
 		| grep -oP '(?<!\$$)\$${[A-Za-z_][A-Za-z0-9_]*}' \
@@ -142,6 +156,6 @@ workflows-callable-fixture:
 	done; \
 	echo "Fixture refused for every seeded defect, as expected."
 
-check: external-secrets-check kustomize-build portability script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable
+check: external-secrets-check values-document-check kustomize-build portability script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable
 
-.PHONY: external-secrets-check kustomize-build portability script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable check
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable check

@@ -1,0 +1,152 @@
+{
+  "comment": [
+    "The values an installation sets that neither scripts/k3s/cluster-config.json nor",
+    "scripts/secrets/parameters.json declares: a workflow or a script reads them directly, and",
+    "this file is where they are named so docs/values.md can list every one of them.",
+    "It holds no values, and it is structural - identical for every installation.",
+    "",
+    "Read by scripts/values/New-ValuesDocument.ps1 alone. It is not merged with an",
+    "installation's own *.house.json files: the document it feeds is public, and must never",
+    "carry a name only one installation has.",
+    "",
+    "A name that either map already declares is not repeated here, and the renderer refuses",
+    "one that is. A name read by something the other two maps do not account for is added here,",
+    "and the renderer's completeness guard fails until it is.",
+    "",
+    "Fields:",
+    "  sources  - the workflow that applies each of the two maps, so the document can say where",
+    "             a mapped value is read.",
+    "  name     - the repository variable or secret name. For 'site-configmap', the key in the",
+    "             ConfigMap the site repository carries.",
+    "  kind     - 'variable' or 'secret' (the two tabs under Settings > Secrets and variables >",
+    "             Actions), or 'site-configmap' for a value the site repository supplies.",
+    "  required - whether a run that reads it fails when it is missing.",
+    "  readBy   - what reads it: kind is 'workflow', 'script' or 'manifest', and path is a",
+    "             repository-relative path that must exist.",
+    "  description - what it is for, and where an operator gets it.",
+    "  example  - a syntactically valid placeholder, for a variable only. Never for a secret or",
+    "             a key, and never an installation's own value."
+  ],
+  "sources": {
+    "clusterConfig": "provision-4-cluster-config.yml",
+    "parameters": "provision-2-seed-secrets.yml"
+  },
+  "values": [
+    {
+      "name": "NODE_SSH_PUBLIC_KEY",
+      "kind": "variable",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
+      ],
+      "description": "The public half of the SSH keypair every node trusts: the contents of the .pub file. It is written into each node's authorized_keys when the VM is created. The private half is NODE_SSH_PRIVATE_KEY."
+    },
+    {
+      "name": "NTP_SERVER",
+      "kind": "variable",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
+      ],
+      "description": "The time server a new node's clock follows: the address of the router or time source on the nodes' own network.",
+      "example": "192.0.2.1"
+    },
+    {
+      "name": "TAILSCALE_ADVERTISE_ROUTES",
+      "kind": "variable",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
+      ],
+      "description": "The LAN range each Hyper-V host advertises into the tailnet as a subnet router, as a CIDR. Every host advertises the same range, for redundancy. Not a secret.",
+      "example": "192.0.2.0/24"
+    },
+    {
+      "name": "PROVISION_AWS_ACCESS_KEY_ID",
+      "kind": "variable",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-6-backup-aws.yml" }
+      ],
+      "description": "The id of the AWS identity that creates the backup buckets and attaches their IAM policies. It needs more power than any other identity here, so it is used only by the workflow that makes them. An access key id identifies and does not authenticate, so it is a variable."
+    },
+    {
+      "name": "SSM_AWS_ACCESS_KEY_ID",
+      "kind": "variable",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-2-seed-secrets.yml" },
+        { "kind": "script", "path": "scripts/secrets/Sync-AerieSecrets.ps1" }
+      ],
+      "description": "The id of the seed writer: the AWS identity that writes the parameter tree. It holds write and read access on that tree and decrypt access through SSM, and nothing else. Its secret half is SSM_AWS_SECRET_ACCESS_KEY."
+    },
+    {
+      "name": "NODE_SSH_PRIVATE_KEY",
+      "kind": "secret",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" },
+        { "kind": "workflow", "path": ".github/workflows/provision-1-install-k3s.yml" },
+        { "kind": "workflow", "path": ".github/workflows/provision-2-seed-secrets.yml" },
+        { "kind": "workflow", "path": ".github/workflows/provision-3-bootstrap-flux.yml" }
+      ],
+      "description": "The private half of the SSH keypair every node trusts: the contents of the private key file. Workflows use it to reach a node over SSH. Provision 0 can skip it only when dispatched with skip_wait, which skips verifying the node after boot. The public half is NODE_SSH_PUBLIC_KEY."
+    },
+    {
+      "name": "K3S_CLUSTER_TOKEN",
+      "kind": "secret",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-1-install-k3s.yml" }
+      ],
+      "description": "The shared token every k3s node joins the cluster with, agents included. Generate it once, with `openssl rand -hex 32`, before installing the first node. It has no issuer, and rotating it means reinstalling every node."
+    },
+    {
+      "name": "FLUX_GITHUB_TOKEN",
+      "kind": "secret",
+      "required": false,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-3-bootstrap-flux.yml" }
+      ],
+      "description": "A personal access token with contents:read and nothing else, for Flux to clone the repository it reconciles from. Needed only when that repository is private. Leave it unset for a public one."
+    },
+    {
+      "name": "VM_LOG_SHIPPER_TOKEN",
+      "kind": "secret",
+      "required": false,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" },
+        { "kind": "script", "path": "scripts/secrets/new-shared-secret.sh" }
+      ],
+      "description": "A shared secret a new node's console-log shipper and the log receiver both hold. Nothing issues it: mint one with scripts/secrets/new-shared-secret.sh. Without it, or without DOMAIN, the node is built and its console log is not shipped."
+    },
+    {
+      "name": "PROVISION_AWS_SECRET_ACCESS_KEY",
+      "kind": "secret",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-6-backup-aws.yml" }
+      ],
+      "description": "The secret half of PROVISION_AWS_ACCESS_KEY_ID."
+    },
+    {
+      "name": "SSM_AWS_SECRET_ACCESS_KEY",
+      "kind": "secret",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-2-seed-secrets.yml" },
+        { "kind": "script", "path": "scripts/secrets/Sync-AerieSecrets.ps1" }
+      ],
+      "description": "The secret half of SSM_AWS_ACCESS_KEY_ID, the seed writer."
+    },
+    {
+      "name": "HATCH_IMAGE_TAG",
+      "kind": "site-configmap",
+      "required": true,
+      "readBy": [
+        { "kind": "manifest", "path": "deploy/cluster/hatch.yaml" }
+      ],
+      "description": "The tag of the Hatch image the standalone Hatch runs. It is not a repository variable: it comes from the image-tags ConfigMap the site repository carries, which image automation rewrites when a new tag is published. Nothing here sets it by hand."
+    }
+  ]
+}

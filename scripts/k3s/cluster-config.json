@@ -60,7 +60,7 @@
       "hint": "Just the base domain - no scheme, no trailing dot, no wildcard. Case is folded for you. The wildcard is added where it is needed (dnsNames becomes *.${DOMAIN} plus ${DOMAIN}, since a wildcard does not match the apex).",
       "example": "example.com",
       "consumedBy": "3b.10 wildcard Certificate; every Phase 5 Ingress host",
-      "description": "Base domain the cluster serves. Already supplied to cd.yml as vars.DOMAIN today."
+      "description": "Base domain the cluster serves. The wildcard certificate and every ingress host are built from it. Provision 0 also reads it, to give a new node's guest its fully qualified name."
     },
     {
       "key": "ACME_EMAIL",
@@ -84,7 +84,7 @@
       "hint": "A region id, not an availability zone or a display name - us-east-1, not us-east-1a and not 'US East'.",
       "example": "us-east-1",
       "consumedBy": "3b.5 ClusterSecretStore",
-      "description": "Region holding the /aerie SSM parameter tree. Must be the same region Provision 2 seeded into - the tree lives in exactly one, and ESO reads it by region."
+      "description": "Region holding the SSM parameter tree. Must be the same region Provision 2 seeded into - the tree lives in exactly one, and ESO reads it by region."
     },
     {
       "key": "INGRESS_VIP",
@@ -96,7 +96,7 @@
       "hint": "A bare IPv4 address, with no prefix length. It must sit on the nodes' own subnet - kube-vip answers ARP for it there - and outside the DHCP pool, with no reservation of its own: the VIP has no fixed MAC, which is the whole point of it.",
       "example": "192.0.2.30",
       "consumedBy": "3b.8 kube-vip pool; 3b.9 Traefik Service",
-      "description": "Floating ingress address, chosen and verified free in Phase 3a.2. Phase 7 is what finally points pfSense Unbound at it."
+      "description": "Floating ingress address the cluster answers on. Choose one on the nodes' own subnet, outside the DHCP pool and verified free. Name resolution for the cluster's hosts has to point at it."
     },
     {
       "key": "NODE_INTERFACE",
@@ -108,7 +108,7 @@
       "hint": "The interface name alone - eth0, not 2: eth0 and not eth0@if2. Read it with the command in Phase 3a.3.",
       "example": "eth0",
       "consumedBy": "3b.8 kube-vip vip_interface",
-      "description": "Interface kube-vip advertises the VIP on in ARP mode. Identical on every node, since they are built from one golden image - if it is not, Phase 3a.3 says stop and find out why."
+      "description": "Interface kube-vip advertises the VIP on in ARP mode. Identical on every node, since they are built from one golden image - if it is not, stop and find out why before going on."
     },
     {
       "key": "ROUTE53_HOSTED_ZONE_ID",
@@ -120,7 +120,7 @@
       "hint": "The id only, uppercase - Z0123456789ABCDEFGHIJ. The console and the API both also render it as /hostedzone/Z..., and pasting that whole path is the usual mistake; strip the prefix.",
       "example": "Z0123456789ABCDEFGHIJ",
       "consumedBy": "3b.10 ClusterIssuer DNS-01 solver",
-      "description": "Public hosted zone for DOMAIN, from Phase 3a.4. Naming it explicitly stops cert-manager from having to enumerate zones, which the aerie-eso and Route53 policies are not scoped for."
+      "description": "Public hosted zone for DOMAIN. Naming it explicitly stops cert-manager from having to enumerate zones, which the Route53 policy is not scoped for."
     },
     {
       "key": "LONGHORN_REPLICA_COUNT",
@@ -132,7 +132,7 @@
       "hint": "Never more than the number of nodes that exist. A volume with more replicas than nodes is permanently Degraded, and its alarms are the noise that trains an operator to ignore the real ones.",
       "example": "2",
       "consumedBy": "3b.11 Longhorn defaultReplicaCount",
-      "description": "2 during the two-node build window; Phase 7 raises it to 3 by changing this variable and re-running Provision 4 - no commit, which is the reason this is a ConfigMap and not a manifest."
+      "description": "How many replicas Longhorn keeps of each volume. Raise it when a node is added, by changing this variable and re-running Provision 4 - no commit, which is the reason this is a ConfigMap and not a manifest."
     },
     {
       "key": "POSTGRES_INSTANCES",
@@ -144,7 +144,7 @@
       "hint": "Never more than the number of nodes that exist - required anti-affinity leaves the excess pod permanently Pending. Same shape and the same reasoning as LONGHORN_REPLICA_COUNT.",
       "example": "2",
       "consumedBy": "4b.6 Cluster instances",
-      "description": "2 during the two-node build window; Phase 7 raises it to 3 alongside LONGHORN_REPLICA_COUNT by changing this variable and re-running Provision 4 - no commit."
+      "description": "How many instances the PostgreSQL cluster runs. Raise it alongside LONGHORN_REPLICA_COUNT when a node is added, by changing this variable and re-running Provision 4 - no commit."
     },
     {
       "key": "WAL_BUCKET",
@@ -168,7 +168,7 @@
       "hint": "The HTTPS clone URL of the private per-installation site repo (Phase 5a.3) - no trailing .git, no credentials embedded in it. The credential is aerie-site-git, synced by 5b.1.",
       "example": "https://github.com/example-owner/aerie-site-example",
       "consumedBy": "5b.4 GitRepository aerie-site",
-      "description": "Where image automation (5b.12) commits its tag bumps. Per-installation, so it stays out of git per docs/ethos.md."
+      "description": "Where image automation commits its tag bumps: the private per-installation site repository. Per-installation, so it stays out of git per docs/ethos.md."
     },
     {
       "key": "IMAGE_REGISTRY",
@@ -216,7 +216,7 @@
       "hint": "An IANA zone id in Area/Location form - America/New_York, not EST and not an offset.",
       "example": "America/New_York",
       "consumedBy": "5b.5 api env",
-      "description": "Already a cd.yml variable today; carried across unchanged."
+      "description": "Time zone the cluster's applications run in, as an IANA zone id."
     },
     {
       "key": "WINDOWS_EXPORTER_TARGETS",
@@ -228,7 +228,7 @@
       "hint": "A bracketed, comma-separated list of double-quoted host:port strings, and nothing else - no spaces, no trailing comma, no bare (unquoted) entries. The three Windows hosts' LAN addresses reserved in 6a.2, each with windows_exporter's port.",
       "example": "[\"192.0.2.11:9182\",\"192.0.2.12:9182\",\"192.0.2.13:9182\"]",
       "consumedBy": "6b.6 ScrapeConfig staticConfigs.targets",
-      "description": "The three physical Windows hosts' LAN addresses and windows_exporter's port, as one Prometheus-shaped list. Reserved as fixed addresses in 6a.2 - a lease change here is a firing up == 0, not a rediscovered host."
+      "description": "The Windows hosts' LAN addresses and windows_exporter's port, as one Prometheus-shaped list. Give each host a fixed address - a lease change here is a firing up == 0, not a rediscovered host."
     },
     {
       "key": "K3S_SERVER_ADDRESSES",
@@ -240,7 +240,7 @@
       "hint": "A bracketed, comma-separated list of double-quoted bare IPv4 addresses - no ports, no hostnames. kube-prometheus-stack's kubeEtcd.endpoints template emits one Endpoints subset address per entry and takes the port from kubeEtcd.service.port (2381) separately, so unlike WINDOWS_EXPORTER_TARGETS there is no :port suffix here.",
       "example": "[\"192.0.2.11\",\"192.0.2.12\"]",
       "consumedBy": "6b.5 kube-prometheus-stack kubeEtcd.endpoints",
-      "description": "LAN addresses of every k3s **server** node (every node running --cluster-init/--server, i.e. every etcd member) - the same nodes 6b.1's etcd-expose-metrics config.yaml change was rolled out to. k3s's embedded etcd is not a pod, so there is no label to select it by the way kube-state-metrics selects everything else here; the chart's kubeEtcd.endpoints wants literal IPs instead, the same shape WINDOWS_EXPORTER_TARGETS already established for a hand-fed static target list. 2 during the two-node build window; Phase 7 adds the third server's address by changing this variable and re-running Provision 4 - no commit, same shape as LONGHORN_REPLICA_COUNT."
+      "description": "LAN addresses of every k3s server node (every node running --cluster-init or --server, so every etcd member), as a Prometheus-shaped list. k3s's embedded etcd is not a pod, so there is no label to select it by the way kube-state-metrics selects everything else; the chart's kubeEtcd.endpoints wants literal addresses instead, the same shape WINDOWS_EXPORTER_TARGETS takes for a hand-fed static target list. Each server must expose etcd metrics (k3s's etcd-expose-metrics setting in config.yaml). When a server joins, add its address and re-run Provision 4 - no commit."
     },
     {
       "key": "AERIE_REPO_OWNER",
@@ -276,7 +276,7 @@
       "hint": "A restic repository string, not a bucket name and not an s3:// URL: the scheme is 's3:' with a colon and no slashes, the host is the bucket's REGIONAL endpoint, and there is no trailing slash. A prefix under the bucket is accepted and rarely wanted - Phase 0's repository sits at the bucket root.",
       "example": "s3:s3.us-east-1.amazonaws.com/my-aerie-restic",
       "consumedBy": "8b.5 backup CronJob env (RESTIC_REPOSITORY_S3)",
-      "description": "Off-site restic repository, created in Phase 0 and supplied to compose.backup.yml as a cd.yml variable until 7b.9 deleted both. The region lives inside the endpoint hostname on purpose: restic will not take it separately, so there is no RESTIC_AWS_REGION beside this key - one value that cannot disagree with itself beats two that can. Not WAL_BUCKET and not LONGHORN_BACKUP_BUCKET; three repositories, three buckets, three blast radii."
+      "description": "Off-site restic repository, as a restic repository string. The region lives inside the endpoint hostname on purpose: restic will not take it separately, so there is no RESTIC_AWS_REGION beside this key - one value that cannot disagree with itself beats two that can. Not WAL_BUCKET and not LONGHORN_BACKUP_BUCKET; three repositories, three buckets, three blast radii."
     },
     {
       "key": "SHARE_HOST",
@@ -324,7 +324,7 @@
       "hint": "A valid S3 bucket name: lowercase, 3-63 characters, no underscores, no consecutive dots, not formatted as an IP address. The name alone - Longhorn's own s3://bucket@region/ target is assembled in the manifest, so do not paste one here. The dedicated bucket Provision 6 created, and neither the WAL bucket nor the restic one.",
       "example": "my-aerie-longhorn",
       "consumedBy": "8b.9 longhorn.yaml defaultSettings.backupTarget",
-      "description": "S3 bucket Longhorn writes volume backups into, from Phase 8a.1. A bucket name rather than the full s3://bucket@region/ string Longhorn wants, because AWS_REGION is already a key and a second copy of the region is a second thing that can be wrong - 8b.9 joins the two. Dedicated for the reason objectstore.yaml gives for the WAL bucket: Longhorn owns the backupstore/ layout underneath it and expects to be its only writer."
+      "description": "S3 bucket Longhorn writes volume backups into. A bucket name rather than the full s3://bucket@region/ string Longhorn wants, because AWS_REGION is already a key and a second copy of the region is a second thing that can be wrong - the manifest joins the two. Dedicated: Longhorn owns the backupstore layout underneath it and expects to be its only writer."
     },
     {
       "key": "HATCH_HOST",

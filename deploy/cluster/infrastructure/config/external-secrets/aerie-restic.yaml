@@ -42,7 +42,7 @@ spec:
     # credential out from under a running workload.
     deletionPolicy: Retain
   data:
-    # restic repository password. Seeded here for the Phase 8 CronJob; the printed offline copy remains the root of trust and this parameter never replaces it.
+    # restic repository password. The printed offline copy remains the root of trust and this parameter never replaces it.
     # Consumed by: 8b.5 backup CronJob, RESTIC_PASSWORD. 'aerie' rather than a namespace of its own because 8b.10 repoints deploy/cluster/data/schema/restore-job.yaml at this same Secret and deletes the hand-made aerie-pg-restore-restic - one object serves the side that writes backups and the side that reads them, and the CronJob needs this namespace anyway to reach aerie-pg-app.
     - secretKey: password
       remoteRef:

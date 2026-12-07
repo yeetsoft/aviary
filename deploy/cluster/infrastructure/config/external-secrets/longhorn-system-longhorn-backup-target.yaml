@@ -42,12 +42,12 @@ spec:
     # credential out from under a running workload.
     deletionPolicy: Retain
   data:
-    # aerie-longhorn IAM user (8a.1), scoped to the Longhorn backup bucket alone - its own identity for the same reason aerie-restic and aerie-eso are separate. Its Secret's keys are SCREAMING_SNAKE_CASE against every other entry in this file and have to be: Longhorn reads backupTargetCredentialSecret by the literal names AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and reports an unusable backup target rather than an error if they are anything else. env is deliberately not AWS_ACCESS_KEY_ID - the AWS CLI would pick that name up on the seeding runner, the same collision the Route53 and CNPG pairs are renamed around.
+    # aerie-longhorn IAM user, scoped to the Longhorn backup bucket alone - its own identity for the same reason aerie-restic and aerie-eso are separate. Its Secret's keys are SCREAMING_SNAKE_CASE against every other entry here and have to be: Longhorn reads backupTargetCredentialSecret by the literal names AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, and reports an unusable backup target rather than an error if they are anything else. env is deliberately not AWS_ACCESS_KEY_ID - the AWS CLI would pick that name up on the seeding runner, the same collision the Route53 and CNPG pairs are renamed around.
     # Consumed by: 8b.9 backupTargetCredentialSecret. The key name is Longhorn's, not this file's convention: it reads the Secret by these literal names and reports an unusable backup target rather than an error if they differ. AWS_ENDPOINTS is the third name Longhorn documents and is deliberately absent - it exists for non-AWS S3, and an empty value is not the same as an omitted one.
     - secretKey: AWS_ACCESS_KEY_ID
       remoteRef:
         key: /aerie/longhorn/backup-s3-access-key-id
-    # Secret half of the aerie-longhorn credential. Minted by hand (8a.1): Set-AerieBackupAws.ps1 creates the user and its policy, but minting an access key means printing one.
+    # Secret half of the aerie-longhorn credential. Minted by hand: Set-AerieBackupAws.ps1 creates the user and its policy, but minting an access key means printing one.
     # Consumed by: 8b.9 backupTargetCredentialSecret, secret half
     - secretKey: AWS_SECRET_ACCESS_KEY
       remoteRef:
