@@ -71,8 +71,8 @@ chooses how its secrets reach the document:
   `secrets: inherit` across repositories only inside one organisation or
   enterprise.
 - **Any other account:** name each platform secret under `secrets:`, and pass
-  the rest in `INSTALLATION_SECRETS_JSON`, one JSON object of name to value,
-  filled with `${{ toJSON(secrets) }}` or written out. The workflow declares
+  the rest in `INSTALLATION_SECRETS_JSON`, one JSON object of name to value
+  (`{"<NAME>": "<value>"}`) held in a repository secret of your own. The workflow declares
   exactly the secrets the platform reads, and `make seed-secrets` fails when
   the declaration and what the scripts read disagree. The script masks every
   value in the object before it prints anything, looks a secret up in it when

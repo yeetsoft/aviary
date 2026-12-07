@@ -147,7 +147,7 @@
         { "kind": "workflow", "path": ".github/workflows/provision-2-seed-secrets.yml" },
         { "kind": "script", "path": "scripts/secrets/Sync-AerieSecrets.ps1" }
       ],
-      "description": "An installation's own secrets, as one JSON object of name to value, for a caller that cannot pass `secrets: inherit` (a caller in another GitHub account). Fill it with `${{ toJSON(secrets) }}` or write the object out. The platform's own secrets are passed by name instead, and a secret passed by name wins over the same name here. Every value in it is masked in the run log. Leave it unset when the caller passes `secrets: inherit`."
+      "description": "An installation's own secrets, as one JSON object of name to value, for a caller that cannot pass `secrets: inherit` (a caller in another GitHub account). Keep the object (`{\"<NAME>\": \"<value>\"}`) in one repository secret of your own and pass that. The platform's own secrets are passed by name instead, and a secret passed by name wins over the same name here. Every value in it is masked in the run log. Leave it unset when the caller passes `secrets: inherit`."
     },
     {
       "name": "HATCH_IMAGE_TAG",

@@ -138,8 +138,7 @@ function ConvertFrom-AerieInstallationSecrets {
     .DESCRIPTION
         A workflow called from another GitHub account declares the platform's
         secrets by name, and carries everything else the installation holds in
-        this one document. It is filled with toJSON(secrets) or written out by
-        hand.
+        this one document, written out by the installation.
 
         A blank value is dropped, as in the values document. A member whose
         value is an object or an array is refused, and only its name is
@@ -207,8 +206,8 @@ function Add-AerieInstallationSecrets {
     .DESCRIPTION
         A name the document's secrets table already holds is left alone, so a
         secret the caller passed by name wins over one in the installation
-        document. The merge is the same for every name: toJSON(secrets)
-        carries the platform's names too.
+        document. The merge is the same for every name, the platform's included,
+        so a document that happens to repeat one is harmless.
 
     .PARAMETER Values
         What ConvertFrom-AerieValuesJson returned.
