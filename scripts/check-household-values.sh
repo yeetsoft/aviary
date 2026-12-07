@@ -2,20 +2,26 @@
 #
 # Refuses a platform path that carries a value belonging to one installation:
 # an address literal, a domain literal, this repository's own image under a
-# literal registry namespace, or a secret-shaped string. Bash plus `git grep`,
-# not pwsh, because this has to run unchanged on a macOS developer's machine
-# as well as the Linux and Windows CI runners - all three carry bash and git.
+# literal registry namespace, or a secret-shaped string.
+#
+# Needs bash and a `git grep` whose -E honours POSIX bracket expressions,
+# alternation and {n} intervals. It does not need `\b`, `\<` or `-P`: a word
+# boundary is written out as a character class (see bound_pre and bound_post),
+# because Apple's git matches `\b` against nothing. That is why the script
+# runs a self-test before it trusts a scan: it points every shape at
+# scripts/fixtures/household-values, which seeds one value of each, and exits 1
+# if any shape finds nothing there. A git or grep that cannot do what a shape
+# needs fails loudly instead of reporting a clean tree.
 #
 # Usage:
 #   check-household-values.sh [--history] [--] <path>...
 #
 # Plain mode scans the working tree and asserts the given paths resolve to at
 # least one tracked file, so a renamed path fails rather than passing on
-# nothing. `--history`
-# instead walks every commit `git rev-list HEAD` reaches and re-runs the same
-# checks against each one's tree with `git grep <rev> --`, skipping that
-# assertion - an old commit legitimately predates a path that only exists on
-# the trunk today.
+# nothing. `--history` instead walks every commit `git rev-list HEAD` reaches
+# and re-runs the same checks against each one's tree with `git grep <rev> --`,
+# skipping that assertion - an old commit legitimately predates a path that
+# only exists on the trunk today.
 #
 # The domain check's TLD list deliberately excludes .sh: it is Saint Helena's
 # ccTLD as well as every shell script's own extension, and a blanket
@@ -44,7 +50,12 @@ paths=("$@")
 
 # --- shapes -------------------------------------------------------------
 
-address_regex='\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'
+# `\b` is not a word boundary in every `git grep -E` (Apple's git ignores it),
+# so a boundary is written out as a character class, which every one honours.
+bound_pre='(^|[^0-9A-Za-z_])'
+bound_post='([^0-9A-Za-z_]|$)'
+
+address_regex="$bound_pre([0-9]{1,3}\.){3}[0-9]{1,3}$bound_post"
 # The documentation ranges, loopback and the two public resolvers, plus three
 # more shapes a scripted pass over the platform tree turned up, every one of
 # them structural rather than this installation's:
@@ -54,9 +65,9 @@ address_regex='\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'
 #     which a four-group dotted number matches by coincidence.
 #   - 0.0.1.0, the trailing version on the Windows capability name
 #     OpenSSH.Client~~~~0.0.1.0, the same on every Windows host.
-address_exclude='\b(127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|1\.1\.1\.1|8\.8\.8\.8|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}|2\.5\.29\.17|0\.0\.1\.0)\b'
+address_exclude="$bound_pre(127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|1\.1\.1\.1|8\.8\.8\.8|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}|2\.5\.29\.17|0\.0\.1\.0)$bound_post"
 
-domain_regex='\b([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+(com|net|org|edu|io|biz)\b'
+domain_regex="$bound_pre([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+(com|net|org|edu|io|biz)$bound_post"
 
 # Seeded by auditing every platform-half path in docs/seam-manifest.json: the
 # vendor hosts the platform actually pulls images, charts or packages from.
@@ -81,12 +92,12 @@ for host in "${vendor_hosts[@]}"; do
 done
 # RFC 2606/6761 placeholders: example.com et al, and any domain whose label
 # just ahead of the TLD is one of the other reserved names.
-domain_exclude="\\b(example|test|invalid|localhost)\\.(com|net|org|edu|io)\\b|\\b($vendor_pattern)\\b"
+domain_exclude="$bound_pre(example|test|invalid|localhost)\\.(com|net|org|edu|io)$bound_post|$bound_pre($vendor_pattern)$bound_post"
 
 # publish.yml's own image list, and the aerie-* names the images carried
 # before Aviary published them as aviary-* - kept, so --history and a stray
 # old literal are still refused.
-image_regex='ghcr\.io/[^/[:space:]]+/(aviary-backup|aviary-kuma-provision|aerie-api|aerie-db|aerie-backup|aerie-kuma-provision|aerie-trading|aerie-kiosk-files|hatch-runner|hatch-local)\b'
+image_regex="ghcr\.io/[^/[:space:]]+/(aviary-backup|aviary-kuma-provision|aerie-api|aerie-db|aerie-backup|aerie-kuma-provision|aerie-trading|aerie-kiosk-files|hatch-runner|hatch-local)$bound_post"
 # ${IMAGE_REGISTRY} and the repository owner are the two real substitutions;
 # <owner> is the documented placeholder this tree already writes in comments
 # and hints (scripts/k3s/cluster-config.json, deploy/cluster/data/backup/
@@ -94,17 +105,19 @@ image_regex='ghcr\.io/[^/[:space:]]+/(aviary-backup|aviary-kuma-provision|aerie-
 # a real registry owner would otherwise have to appear in a Lua literal.
 image_exclude='ghcr\.io/(\$\{IMAGE_REGISTRY\}|\$\{\{[[:space:]]*github\.repository_owner[[:space:]]*\}\}|<owner>)/'
 
-secret_regex='\b(AKIA|ASIA)[0-9A-Z]{16}\b|\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{22,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\baerie_ak_[A-Za-z0-9]{32}\b|\bhatch_ak_[A-Za-z0-9]+\b'
+secret_regex="$bound_pre(AKIA|ASIA)[0-9A-Z]{16}$bound_post|$bound_pre(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}$bound_post|${bound_pre}github_pat_[A-Za-z0-9_]{22,}$bound_post|-----BEGIN [A-Z ]*PRIVATE KEY-----|${bound_pre}aerie_ak_[A-Za-z0-9]{32}$bound_post|${bound_pre}hatch_ak_[A-Za-z0-9]+$bound_post"
 
 # --- search helpers ---------------------------------------------------
 
+# search <pattern> <rev> <path>...  - $rev is empty for the working tree.
 search() {
   local pattern="$1" rev="$2" hits status
+  shift 2
   set +e
   if [ -n "$rev" ]; then
-    hits=$(git grep -nIE "$pattern" "$rev" -- "${paths[@]}")
+    hits=$(git grep -nIE "$pattern" "$rev" -- "$@")
   else
-    hits=$(git grep -nIE "$pattern" -- "${paths[@]}")
+    hits=$(git grep -nIE "$pattern" -- "$@")
   fi
   status=$?
   set -e
@@ -115,46 +128,81 @@ search() {
   printf '%s' "$hits"
 }
 
-# Runs every shape check against one tree (the working tree when $1 is
-# empty, or the commit $1 names) and reports any hit. Returns 1 if anything
-# was refused.
+# Names of the shapes the last run_shapes refused: address, domain, image,
+# secret. The self-test reads it to see which shapes matched nothing.
+refused_shapes=()
+
+# run_shapes <rev> <path>...  - runs every shape check against one tree (the
+# working tree when $rev is empty, or the commit it names) and reports any
+# hit. Returns 1 if anything was refused.
 run_shapes() {
   local rev="$1" ok=0 hits
+  shift
+  refused_shapes=()
 
-  hits=$(search "$address_regex" "$rev")
+  hits=$(search "$address_regex" "$rev" "$@")
   hits=$(printf '%s\n' "$hits" | grep -vE "$address_exclude" | grep -v '^$' || true)
   if [ -n "$hits" ]; then
     echo "Address literal(s) outside the documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), loopback, 0.0.0.0, and the two allowed public resolvers:" >&2
     echo "$hits" >&2
     ok=1
+    refused_shapes+=(address)
   fi
 
-  hits=$(search "$domain_regex" "$rev")
+  hits=$(search "$domain_regex" "$rev" "$@")
   hits=$(printf '%s\n' "$hits" | grep -viE "$domain_exclude" | grep -v '^$' || true)
   if [ -n "$hits" ]; then
     echo "Domain literal(s) that are neither a placeholder nor on the vendor allowlist:" >&2
     echo "$hits" >&2
     ok=1
+    refused_shapes+=(domain)
   fi
 
-  hits=$(search "$image_regex" "$rev")
+  hits=$(search "$image_regex" "$rev" "$@")
   hits=$(printf '%s\n' "$hits" | grep -vE "$image_exclude" | grep -v '^$' || true)
   if [ -n "$hits" ]; then
     echo "An image this repository publishes, written under a literal namespace rather than \${IMAGE_REGISTRY} or the repository owner:" >&2
     echo "$hits" >&2
     ok=1
+    refused_shapes+=(image)
   fi
 
-  hits=$(search "$secret_regex" "$rev")
+  hits=$(search "$secret_regex" "$rev" "$@")
   hits=$(printf '%s\n' "$hits" | grep -v '^$' || true)
   if [ -n "$hits" ]; then
     echo "Secret-shaped string(s):" >&2
     echo "$hits" >&2
     ok=1
+    refused_shapes+=(secret)
   fi
 
   return "$ok"
 }
+
+# --- self-test ----------------------------------------------------------
+
+# Every shape must refuse something in the fixture that seeds one of each. A
+# shape that finds nothing there is a shape the git/grep in use cannot run, and
+# a scan built on it would report a clean tree whatever the tree held.
+fixture=scripts/fixtures/household-values
+
+self_test() {
+  local shape missing=()
+  run_shapes "" "$fixture" 2>/dev/null || true
+  for shape in address domain image secret; do
+    case " ${refused_shapes[*]-} " in
+      *" $shape "*) ;;
+      *) missing+=("$shape") ;;
+    esac
+  done
+  if [ "${#missing[@]}" -ne 0 ]; then
+    echo "The shapes matched nothing in $fixture, a fixture built to trip every one of them: $(IFS=,; echo "${missing[*]}")." >&2
+    echo "This git grep cannot run the shapes, so a scan with it would pass whatever the tree holds. git --version: $(git --version)" >&2
+    exit 1
+  fi
+}
+
+self_test
 
 # --- run ----------------------------------------------------------------
 
@@ -165,7 +213,7 @@ if [ "$history_mode" -eq 0 ]; then
     exit 1
   fi
 
-  if ! run_shapes ""; then
+  if ! run_shapes "" "${paths[@]}"; then
     exit 1
   fi
   echo "Checked $count file(s) at HEAD: no household value found."
@@ -180,7 +228,7 @@ else
   failed=0
   while IFS= read -r rev; do
     [ -n "$rev" ] || continue
-    if ! run_shapes "$rev"; then
+    if ! run_shapes "$rev" "${paths[@]}"; then
       failed=1
     fi
   done <<< "$revs"
