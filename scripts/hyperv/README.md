@@ -116,13 +116,13 @@ now converged by the workflows themselves as far as it is safe to — see items
 2. **Repository variables and secrets**, under Settings → Secrets and
    variables → Actions:
 
-   | Name | Kind | Required | What |
-   |---|---|---|---|
-   | `NODE_SSH_PUBLIC_KEY` | variable | yes | contents of `id_ed25519.pub` |
-   | `NTP_SERVER` | variable | yes | pfSense's LAN address |
-   | `NODE_SSH_PRIVATE_KEY` | secret | unless `skip_wait` | contents of `id_ed25519` |
-   | `DOMAIN` | variable | no | already set for `cd.yml`; sets the guest's FQDN |
-   | `VM_LOG_SHIPPER_TOKEN` | secret | yes | shared secret for console-log shipping (below). Nothing issues it — mint one with [`scripts/secrets/new-shared-secret.sh`](../secrets/new-shared-secret.sh). This step degrades without it by skipping shipping for the VM, but that is degradation, not a supported configuration: [`parameters.json`](../secrets/parameters.json) marks it required and Provision 2 refuses to seed without it. |
+   This step needs `NODE_SSH_PUBLIC_KEY`, `NTP_SERVER` and
+   `NODE_SSH_PRIVATE_KEY` (not needed with `skip_wait`), and optionally
+   `DOMAIN` and `VM_LOG_SHIPPER_TOKEN`. What each one is, and which tab it goes
+   on, is in [the values document](../../docs/values.md). `VM_LOG_SHIPPER_TOKEN`
+   is the shared secret for console-log shipping (below); nothing issues it, so
+   mint one with [`scripts/secrets/new-shared-secret.sh`](../secrets/new-shared-secret.sh).
+   Without it this step skips shipping for the VM.
 
    The qemu-img download is pinned in
    [`scripts/versions.json`](../versions.json), not by a variable — see

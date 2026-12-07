@@ -68,12 +68,12 @@ is ever copied onto a runner.
 
 ## One-time setup
 
-| Name | Kind | What |
-|---|---|---|
-| `NODE_SSH_PRIVATE_KEY` | repository secret | Already set for Provision 0/1/2. |
-| `FLUX_GITHUB_TOKEN` | repository secret | **Optional.** Only for a private repository: a PAT with **contents:read**, nothing else. Leave unset for a public one. |
+This step reads `NODE_SSH_PRIVATE_KEY` and the optional `FLUX_GITHUB_TOKEN`;
+[the values document](../../docs/values.md) describes both. The token is only
+for a private repository: a PAT with **contents:read**, nothing else. Leave it
+unset for a public one.
 
-That second row used to demand contents:**write** (to commit the manifests)
+`FLUX_GITHUB_TOKEN` used to demand contents:**write** (to commit the manifests)
 plus administration:**write** (to register a deploy key), which is why the
 automatic `secrets.GITHUB_TOKEN` couldn't be used — it cannot be granted
 administration:write. Neither scope is needed now. A public repository — which

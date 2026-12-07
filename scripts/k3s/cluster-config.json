@@ -108,7 +108,7 @@
       "hint": "The interface name alone - eth0, not 2: eth0 and not eth0@if2. Read it with the command in Phase 3a.3.",
       "example": "eth0",
       "consumedBy": "3b.8 kube-vip vip_interface",
-      "description": "Interface kube-vip advertises the VIP on in ARP mode. Identical on every node, since they are built from one golden image - if it is not, stop and find out why before going on."
+      "description": "Interface kube-vip advertises the VIP on in ARP mode. Identical on every node, since they are built from one golden image - if it is not, stop and find out why before going on. Find it with `ip -o -4 addr show scope global` on a node."
     },
     {
       "key": "ROUTE53_HOSTED_ZONE_ID",
@@ -120,7 +120,7 @@
       "hint": "The id only, uppercase - Z0123456789ABCDEFGHIJ. The console and the API both also render it as /hostedzone/Z..., and pasting that whole path is the usual mistake; strip the prefix.",
       "example": "Z0123456789ABCDEFGHIJ",
       "consumedBy": "3b.10 ClusterIssuer DNS-01 solver",
-      "description": "Public hosted zone for DOMAIN. Naming it explicitly stops cert-manager from having to enumerate zones, which the Route53 policy is not scoped for."
+      "description": "Public hosted zone for DOMAIN. Naming it explicitly stops cert-manager from having to enumerate zones, which the Route53 policy is not scoped for. Give the `Z...` id alone, not the `/hostedzone/Z...` path the console shows."
     },
     {
       "key": "LONGHORN_REPLICA_COUNT",

@@ -288,10 +288,15 @@ for Ready" with the reason only in the node's journal.
 
 ### One-time setup
 
-| Name | Kind | What |
-|---|---|---|
-| `K3S_CLUSTER_TOKEN` | repository secret | Generate once with `openssl rand -hex 32` *before* installing node 1. Identical across every node in the cluster, agents included — store it like the SSH keys, never in git. Rotating it means reinstalling every node. |
-| `NODE_SSH_PRIVATE_KEY` | repository secret | Already set for [`provision-0-new-node.yml`](../../.github/workflows/provision-0-new-node.yml) — the same keypair Phase 1 baked into the node's `authorized_keys`. |
+This step reads `K3S_CLUSTER_TOKEN` and `NODE_SSH_PRIVATE_KEY`; each is
+described in [the values document](../../docs/values.md).
+
+Generate the token once with `openssl rand -hex 32` *before* installing node 1.
+It is identical across every node in the cluster, agents included. Store it
+like the SSH keys, never in git. Rotating it means reinstalling every node.
+`NODE_SSH_PRIVATE_KEY` is the one
+[`provision-0-new-node.yml`](../../.github/workflows/provision-0-new-node.yml)
+already uses: the same keypair Phase 1 baked into the node's `authorized_keys`.
 
 Nothing else to set: the k3s version is **not** a variable. It's pinned in
 [`scripts/versions.json`](../versions.json) and read from the checkout the run
@@ -464,25 +469,17 @@ identical for every installation.
 > gracefully, so planting the ConfigMap afterwards means watching the whole
 > tree fail on a variable that was never going to be there yet.
 
-### The seven variables
+### The variables
 
-Seven repository **variables** — Settings → Secrets and variables → Actions →
-*Variables*. Not secrets: an operator value isn't credential material, so it
+Every key in [`cluster-config.json`](cluster-config.json) is a repository
+**variable** — Settings → Secrets and variables → Actions → *Variables* — and
+[the values document](../../docs/values.md) lists them with the step that reads
+each. Not secrets: an operator value isn't credential material, so it
 stays unmasked and legible in run logs, and the job summary becomes a
 readable record of what the cluster was configured with. (Reading a variable
 through the secrets table doesn't error — it resolves to nothing — which is
 why the script names the expected tab when a value comes back empty, and the
 other tab when it finds the value there.)
-
-| Variable | From | New in Phase 3? |
-|---|---|---|
-| `DOMAIN` | base domain | existing |
-| `ACME_EMAIL` | Let's Encrypt account address | existing |
-| `AWS_REGION` | region holding the `/aerie` SSM tree | existing |
-| `INGRESS_VIP` | Phase 3a.2 — free address on the node subnet, outside the DHCP pool | **new** |
-| `NODE_INTERFACE` | Phase 3a.3 — `ip -o -4 addr show scope global` on a node | **new** |
-| `ROUTE53_HOSTED_ZONE_ID` | Phase 3a.4 — the `Z...` id alone, not `/hostedzone/Z...` | **new** |
-| `LONGHORN_REPLICA_COUNT` | `2` during the two-node build window; Phase 7 raises it | **new** |
 
 What each one is, what shape a valid value has, and which step first
 substitutes it all live in [`cluster-config.json`](cluster-config.json) —
