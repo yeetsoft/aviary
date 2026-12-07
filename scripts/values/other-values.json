@@ -140,6 +140,16 @@
       "description": "The secret half of SSM_AWS_ACCESS_KEY_ID, the seed writer."
     },
     {
+      "name": "INSTALLATION_SECRETS_JSON",
+      "kind": "secret",
+      "required": false,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-2-seed-secrets.yml" },
+        { "kind": "script", "path": "scripts/secrets/Sync-AerieSecrets.ps1" }
+      ],
+      "description": "An installation's own secrets, as one JSON object of name to value, for a caller that cannot pass `secrets: inherit` (a caller in another GitHub account). Fill it with `${{ toJSON(secrets) }}` or write the object out. The platform's own secrets are passed by name instead, and a secret passed by name wins over the same name here. Every value in it is masked in the run log. Leave it unset when the caller passes `secrets: inherit`."
+    },
+    {
       "name": "HATCH_IMAGE_TAG",
       "kind": "site-configmap",
       "required": true,

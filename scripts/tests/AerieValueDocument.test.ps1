@@ -133,8 +133,9 @@ Assert-Equal 'IP_ADDRESS:,PREFLIGHT_ONLY:,VALUES_FROM_CALLER:,AERIE_VALUES_JSON:
 
 $provision2 = Get-WorkflowCode 'provision-2-seed-secrets.yml'
 Assert-True ($provision2 -notmatch '\bvars\.') 'provision-2 has no per-key vars. reference'
-$secretReferences = @([regex]::Matches($provision2, '\bsecrets\.[A-Z0-9_]+') | ForEach-Object { $_.Value })
-Assert-Equal 'secrets.NODE_SSH_PRIVATE_KEY' ($secretReferences -join ',') 'provision-2 names one secret by hand, the node''s SSH key'
+$secretReferences = @([regex]::Matches($provision2, '\bsecrets\.[A-Z0-9_]+') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+Assert-Equal 'secrets.INSTALLATION_SECRETS_JSON,secrets.NODE_SSH_PRIVATE_KEY' ($secretReferences -join ',') 'provision-2 names two secrets by hand: the installation''s own document and the node''s SSH key'
+Assert-Match $provision2 '\$params\.InstallationSecretsJson = \$env:INSTALLATION_SECRETS_JSON' 'provision-2 passes the installation secrets as -InstallationSecretsJson'
 Assert-Match $provision2 'AERIE_VALUES_JSON: \$\{\{ format\(.\{\{"variables":\{0\},"secrets":\{1\}\}\}., toJSON\(vars\), toJSON\(secrets\)\) \}\}' 'provision-2 hands the caller''s variables and secrets over as one document'
 Assert-Match $provision2 '\$params\.ValuesJson = \$env:AERIE_VALUES_JSON' 'provision-2 passes the document as -ValuesJson'
 Assert-True ($provision2 -notmatch '\$tab\b' -and $provision2 -notmatch '\$names\b') 'provision-2 has no tab-name guard of its own: the script''s preflight names the tab'

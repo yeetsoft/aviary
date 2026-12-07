@@ -59,6 +59,15 @@
     githubKind names. Given one, the environment is not read. Without it,
     each value is the environment variable parameters.json names, as before.
 
+.PARAMETER InstallationSecretsJson
+    An installation's own secrets, as one JSON object of name to value. A
+    workflow called from another GitHub account passes the platform's secrets
+    by name, and everything else it holds in this. A name the document given
+    to -ValuesJson already has as a secret keeps its value; this fills only
+    what that lacks. Every value is masked in the log before anything else is
+    written. Needs -ValuesJson: with no document the environment is read, and
+    the environment is not extended.
+
 .PARAMETER SkipBootstrap
     Seed the parameter store only. What to use before any node exists.
 
@@ -84,6 +93,8 @@ param(
     [string]$HouseDirectory,
 
     [string]$ValuesJson,
+
+    [string]$InstallationSecretsJson,
 
     [ValidatePattern('^/[a-z0-9][a-z0-9\-_/]*[a-z0-9]$')]
     [string]$ParameterPrefix,
@@ -258,8 +269,31 @@ try {
         throw '-SkipSeed and -SkipBootstrap together leave nothing to do.'
     }
 
+    # The installation's own secrets are masked before anything else is
+    # written, so no later line can print one in the clear - not a failure
+    # below, and not a parse error from the map. The commands go out through
+    # the host, which is where the runner reads them from.
+    $installationSecrets = $null
+    if ($InstallationSecretsJson) {
+        if (-not $ValuesJson) {
+            $failures.Add('-InstallationSecretsJson needs -ValuesJson: with no document the environment is read, and it is not extended.')
+        }
+        try {
+            $installationSecrets = ConvertFrom-AerieInstallationSecrets -Json $InstallationSecretsJson
+            foreach ($command in @(Get-AerieMaskCommands -Values @($installationSecrets.Values))) {
+                Write-Host $command
+            }
+        }
+        catch {
+            $failures.Add($_.Exception.Message)
+        }
+    }
+
     $map = Get-AerieParameterMap -Path $MapPath -HouseDirectory $HouseDirectory
     $document = if ($ValuesJson) { ConvertFrom-AerieValuesJson -Json $ValuesJson } else { $null }
+    if ($document -and $installationSecrets) {
+        Add-AerieInstallationSecrets -Values $document -Secrets $installationSecrets
+    }
 
     $prefix = if ($ParameterPrefix) { $ParameterPrefix } else { Get-Field $map 'prefix' }
     if (-not $prefix) {
