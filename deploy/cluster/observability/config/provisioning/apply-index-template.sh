@@ -49,7 +49,7 @@
 # is needed before either call.
 set -eu
 
-# No `${OPENSEARCH_URL:-...}` fallback - Flux's postBuild envsubst rewrites
+# No `$${OPENSEARCH_URL:-...}` fallback - Flux's postBuild envsubst rewrites
 # that form inside a configMapGenerator body and would pin this to compose's
 # `http://opensearch:9200` instead of the Service that exists here. The full
 # account is in ./apply-ism-policy.sh, which hit it first.
