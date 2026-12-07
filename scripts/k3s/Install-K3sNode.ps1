@@ -132,7 +132,7 @@
     it at registration and never again, so a re-dispatch against a node that
     already joined would report success having changed nothing.
 
-    Use a prefix of your own (aerie.family/...). Most kubernetes.io/ and
+    Use a prefix on a domain you own (shown as example.com/...). Most kubernetes.io/ and
     k8s.io/ keys are refused to a self-registering kubelet by the
     NodeRestriction admission plugin, which fails the node's *registration* -
     an install that ends at 'timed out waiting for Ready' with the reason
@@ -154,7 +154,7 @@
     # rather than by what it is called
     .\Install-K3sNode.ps1 -VMName aerie-node-3 -IPAddress 192.0.2.24 `
         -Token $token -JoinServer 192.0.2.21 -Agent `
-        -NodeLabel 'aerie.family/gpu=none', 'aerie.family/storage=none' `
+        -NodeLabel 'example.com/gpu=none', 'example.com/storage=none' `
         -SshPrivateKeyPath ~\.ssh\id_ed25519
 
 .EXAMPLE
