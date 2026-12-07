@@ -136,9 +136,9 @@ The names to pass, and which are optional, are in
 [`docs/values.md`](../../docs/values.md). `INSTALLATION_SECRETS_JSON` is one
 JSON object of name to value, for the secrets that only your installation has,
 the ones your `parameters.house.json` names. Keep the object in one repository
-secret of your own (`{"<NAME>": "<value>"}`, as above) and pass that. A secret
-passed by name wins over the same name in it, a blank value counts as unset, and a member that is an object or an array
-is refused. Every value in it is masked in the run log before anything else is
+secret of your own (`{"<NAME>": "<value>"}`) and pass that. A secret passed by
+name wins over the same name in it, a blank value counts as unset, and a member
+that is an object or an array is refused. Every value in it is masked in the run log before anything else is
 printed. If you move your tag pin to a release that no longer declares a name
 you pass, the caller breaks until you drop that line: the platform's list
 changes with the release, so read the new tag's `docs/values.md` when you move.
