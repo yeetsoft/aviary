@@ -62,9 +62,28 @@ A parameter is found by its `githubSource` (else its `env`), in the table its
 the other table is named in the failure. The three names the script reads
 outside the map are `SSM_AWS_ACCESS_KEY_ID` and `AWS_REGION` (variables) and
 `SSM_AWS_SECRET_ACCESS_KEY` (a secret). `NODE_SSH_PRIVATE_KEY` is still one
-explicit `secrets.` line in the workflow. A caller of the workflow passes
-`secrets: inherit` so its secrets reach the document. Run by hand, pass no
-`-ValuesJson` and set each value as the environment variable its entry's `env`
+explicit `secrets.` line in the workflow.
+
+In a called workflow `secrets` holds only what the caller passed, so a caller
+chooses how its secrets reach the document:
+
+- **Same organisation or enterprise:** `secrets: inherit`. GitHub passes
+  `secrets: inherit` across repositories only inside one organisation or
+  enterprise.
+- **Any other account:** name each platform secret under `secrets:`, and pass
+  the rest in `INSTALLATION_SECRETS_JSON`, one JSON object of name to value
+  (`{"<NAME>": "<value>"}`) held in a repository secret of your own. The
+  workflow declares exactly the secrets the platform reads, and
+  `make seed-secrets` fails when the declaration and what the scripts read
+  disagree. The script masks every
+  value in the object before it prints anything, looks a secret up in it when
+  the named ones lack it, and takes the named one when a name is in both.
+
+A caller example, with placeholders, is under "Calling these from your
+installation" in [`scripts/k3s/README.md`](../k3s/README.md#calling-these-from-your-installation).
+The names are in [`docs/values.md`](../../docs/values.md). A caller that passes
+a name Aviary no longer declares breaks when it moves its tag pin. Run by
+hand, pass no `-ValuesJson` and set each value as the environment variable its entry's `env`
 names, as before.
 
 ## Getting a secret into the cluster

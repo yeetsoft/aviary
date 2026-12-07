@@ -62,6 +62,21 @@ function New-AerieValueTable {
     return New-Object Collections.Hashtable ([StringComparer]::OrdinalIgnoreCase)
 }
 
+function Test-AerieJsonObject {
+    <#
+    .SYNOPSIS
+        Whether ConvertFrom-Json returned a JSON object.
+
+    .DESCRIPTION
+        `-is [pscustomobject]` is not enough: ConvertFrom-Json unrolls a
+        one-element array into its element, and a string that arrives that way
+        passes that test. The type is compared by name instead.
+    #>
+    param([AllowNull()]$Value)
+    if ($null -eq $Value) { return $false }
+    return $Value.PSObject.BaseObject.GetType().FullName -eq 'System.Management.Automation.PSCustomObject'
+}
+
 function ConvertFrom-AerieValuesJson {
     <#
     .SYNOPSIS
@@ -80,10 +95,12 @@ function ConvertFrom-AerieValuesJson {
         $document = $Json | ConvertFrom-Json
     }
     catch {
-        # The document carries secrets, so the text itself is never echoed.
-        throw "The values document is not valid JSON: $($_.Exception.Message)"
+        # The document carries secrets, so neither the text nor the parser's
+        # message is echoed: Windows PowerShell 5.1 quotes the offending text
+        # in its message, and the seed step runs under it.
+        throw 'The values document is not valid JSON. Its text is not shown, because it carries secrets.'
     }
-    if ($document -isnot [pscustomobject]) {
+    if (-not (Test-AerieJsonObject $document)) {
         throw 'The values document must be a JSON object: {"variables": {...}, "secrets": {...}}.'
     }
 
@@ -111,6 +128,103 @@ function ConvertFrom-AerieValuesJson {
         $tables[$member] = $table
     }
     return [pscustomobject]@{ Variables = $tables['variables']; Secrets = $tables['secrets'] }
+}
+
+function ConvertFrom-AerieInstallationSecrets {
+    <#
+    .SYNOPSIS
+        Parses an installation's own secrets: one JSON object of name to value.
+
+    .DESCRIPTION
+        A workflow called from another GitHub account declares the platform's
+        secrets by name, and carries everything else the installation holds in
+        this one document, written out by the installation.
+
+        A blank value is dropped, as in the values document. A member whose
+        value is an object or an array is refused, and only its name is
+        reported: a name is not a secret, and the value may be.
+
+    .OUTPUTS
+        A case-insensitive hashtable of name to string.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Json)
+
+    if ([string]::IsNullOrWhiteSpace($Json)) {
+        throw "The installation secrets document is empty. It must be a JSON object of name to value."
+    }
+    try {
+        $document = $Json | ConvertFrom-Json
+    }
+    catch {
+        # Fixed text, never $_.Exception.Message: see ConvertFrom-AerieValuesJson.
+        throw 'The installation secrets document is not valid JSON. Its text is not shown, because it carries secrets.'
+    }
+    if (-not (Test-AerieJsonObject $document)) {
+        throw 'The installation secrets document must be a JSON object of name to value.'
+    }
+
+    $table = New-AerieValueTable
+    foreach ($entry in $document.PSObject.Properties) {
+        if ($null -eq $entry.Value) { continue }
+        if ((Test-AerieJsonObject $entry.Value) -or $entry.Value -is [array]) {
+            throw "The installation secrets document's member '$($entry.Name)' is an object or an array. Each member must be a name and one value."
+        }
+        $text = [string]$entry.Value
+        if ([string]::IsNullOrWhiteSpace($text)) { continue }
+        $table[$entry.Name] = $text
+    }
+    return $table
+}
+
+function Get-AerieMaskCommands {
+    <#
+    .SYNOPSIS
+        One workflow command per value that makes the runner mask it in the log.
+
+    .DESCRIPTION
+        Each command is `::add-mask::` and the value with '%', CR and LF
+        escaped as %25, %0D and %0A, so a multi-line value is still one line of
+        output. The runner unescapes it, and registers the whole value and each
+        line of it.
+
+    .OUTPUTS
+        Strings, one per value.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Values)
+
+    foreach ($value in $Values) {
+        $escaped = $value.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+        "::add-mask::$escaped"
+    }
+}
+
+function Add-AerieInstallationSecrets {
+    <#
+    .SYNOPSIS
+        Adds an installation's own secrets to a parsed values document.
+
+    .DESCRIPTION
+        A name the document's secrets table already holds is left alone, so a
+        secret the caller passed by name wins over one in the installation
+        document. The merge is the same for every name, the platform's included,
+        so a document that happens to repeat one is harmless.
+
+    .PARAMETER Values
+        What ConvertFrom-AerieValuesJson returned.
+
+    .PARAMETER Secrets
+        What ConvertFrom-AerieInstallationSecrets returned.
+    #>
+    param(
+        [Parameter(Mandatory)]$Values,
+        [Parameter(Mandatory)][AllowEmptyCollection()]$Secrets
+    )
+
+    foreach ($name in $Secrets.Keys) {
+        if (-not $Values.Secrets.ContainsKey($name)) {
+            $Values.Secrets[$name] = [string]$Secrets[$name]
+        }
+    }
 }
 
 function Get-AerieSourcedValue {

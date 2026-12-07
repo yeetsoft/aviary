@@ -156,6 +156,35 @@ workflows-callable-fixture:
 	done; \
 	echo "Fixture refused for every seeded defect, as expected."
 
-check: external-secrets-check values-document-check kustomize-build portability script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable
+# The seed workflow declares exactly the secrets the platform reads on its path
+# - see the top of scripts/check-seed-secrets.sh. Needs yq, like the check above.
+seed-secrets:
+	bash scripts/check-seed-secrets.sh
 
-.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable check
+# scripts/fixtures/seed-secrets/ holds one tree per direction the check refuses:
+# a secret declared and not read, and one read and not declared.
+seed-secrets-fixture:
+	set -euo pipefail; \
+	out=$$(mktemp); \
+	trap 'rm -f "$$out"' EXIT; \
+	for fixture in extra-declared missing-declared; do \
+		if bash scripts/check-seed-secrets.sh -- "scripts/fixtures/seed-secrets/$$fixture" 2>> "$$out"; then \
+			echo "check-seed-secrets.sh passed on scripts/fixtures/seed-secrets/$$fixture, which seeds a defect it refuses - the guard is not refusing anything." >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	for expected in \
+		"secret STALE_TOKEN is declared under workflow_call.secrets but the platform does not read it" \
+		"secret ALPHA_KEY is read on this path but not declared" \
+		"secret OPERATOR_KEY is read on this path but not declared"; do \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "The fixtures were refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	echo "Fixtures refused for every seeded defect, as expected."
+
+check: external-secrets-check values-document-check kustomize-build portability script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets
+
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets check

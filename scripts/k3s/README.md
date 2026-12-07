@@ -78,8 +78,13 @@ jobs:
   is written into the caller. Keep it equal to your Flux pin, with a check of
   your own so the two cannot drift.
 - **Your runners, your values.** The called job runs on the runner its `host`
-  input names, with the *caller's* repository variables, and with its secrets
-  under `secrets: inherit`. Aviary's own variables and secrets are never read.
+  input names, with the *caller's* repository variables, and with the secrets
+  the caller passes. Aviary's own variables and secrets are never read.
+- **`secrets: inherit` is for one organisation or enterprise.** GitHub passes
+  every secret through it only when the calling and the called repository are
+  in the same organisation or enterprise. A caller in another account passes
+  each secret by name, as below. Dispatching a workflow from the Actions tab
+  needs neither: the run is in your repository and reads its secrets directly.
 - **Your value files are read from your repository.** With
   `values_from_caller: true` the job also checks out your repository (at
   `github.sha`, the commit that called it) into `.installation`, and hands the
@@ -106,6 +111,37 @@ jobs:
   `GITHUB_TOKEN` to open the issue in your repository.
 - **Provision 3 follows the caller.** It points Flux at the repository it runs
   in, which for a called workflow is yours.
+
+**A caller in another GitHub account**, Provision 2, passes the platform's
+secrets by name and its own in one object. Provision 2 declares only the
+secrets the platform reads (`make seed-secrets` checks that), so any name it
+does not declare is refused before the job starts:
+
+```yaml
+jobs:
+  seed:
+    uses: <owner>/<repo>/.github/workflows/provision-2-seed-secrets.yml@v<x.y.z>
+    with:
+      host: '${{ inputs.host }}'
+      ip_address: '${{ inputs.ip_address }}'
+      values_from_caller: true
+    secrets:
+      SSM_AWS_SECRET_ACCESS_KEY: ${{ secrets.SSM_AWS_SECRET_ACCESS_KEY }}
+      NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
+      # ...one line for each platform secret your installation sets.
+      INSTALLATION_SECRETS_JSON: ${{ secrets.MY_INSTALLATION_SECRETS_JSON }}
+```
+
+The names to pass, and which are optional, are in
+[`docs/values.md`](../../docs/values.md). `INSTALLATION_SECRETS_JSON` is one
+JSON object of name to value, for the secrets that only your installation has,
+the ones your `parameters.house.json` names. Keep the object in one repository
+secret of your own (`{"<NAME>": "<value>"}`) and pass that. A secret passed by
+name wins over the same name in it, a blank value counts as unset, and a member
+that is an object or an array is refused. Every value in it is masked in the run log before anything else is
+printed. If you move your tag pin to a release that no longer declares a name
+you pass, the caller breaks until you drop that line: the platform's list
+changes with the release, so read the new tag's `docs/values.md` when you move.
 
 `make workflows-callable` (part of `make check`) refuses a workflow that
 drops `workflow_call`, drifts from its dispatch inputs, or checks out Aviary
@@ -499,8 +535,11 @@ the script as one JSON document, `-ValuesJson`:
 
 built in the workflow as
 ``format('{{"variables":{0},"secrets":{1}}}', toJSON(vars), toJSON(secrets))``
-(Provision 4: variables only — nothing in it is a secret). A caller that wants
-its secrets to reach Provision 2 passes `secrets: inherit`. The call is
+(Provision 4: variables only — nothing in it is a secret). In a called
+workflow `secrets` holds only what the caller passed. A caller in the same
+organisation or enterprise passes `secrets: inherit`; one in another account
+passes the platform's secrets by name and its own in `INSTALLATION_SECRETS_JSON`
+(see "Calling these from your installation" above). The call is
 in-process, so no value reaches a process list. A key is found by its
 `githubSource` (else its `env`), in the table its `githubKind` names, ignoring
 case; blank counts as unset; a key found in the other table is named in the
