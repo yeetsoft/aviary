@@ -1,0 +1,42 @@
+{
+  "comment": [
+    "Fixture for scripts/tests/. The third map of the values document, with invented names:",
+    "the tests must not depend on the real one, which changes whenever the platform gains a value.",
+    "readBy paths are relative to scripts/fixtures/script-tests, the repository root the tests use."
+  ],
+  "sources": {
+    "clusterConfig": "fixture-config.yml",
+    "parameters": "fixture-seed.yml"
+  },
+  "values": [
+    {
+      "name": "OTHER_VAR",
+      "kind": "variable",
+      "required": false,
+      "readBy": [
+        { "kind": "workflow", "path": "platform/parameters.json" },
+        { "kind": "script", "path": "platform/cluster-config.json" }
+      ],
+      "description": "An invented variable the fixture's workflow reads.",
+      "example": "invented-value"
+    },
+    {
+      "name": "OTHER_SECRET",
+      "kind": "secret",
+      "required": true,
+      "readBy": [
+        { "kind": "workflow", "path": "platform/parameters.json" }
+      ],
+      "description": "An invented secret with a | pipe in its description."
+    },
+    {
+      "name": "OTHER_TAG",
+      "kind": "site-configmap",
+      "required": true,
+      "readBy": [
+        { "kind": "manifest", "path": "platform/cluster-config.json" }
+      ],
+      "description": "An invented value the site repository supplies."
+    }
+  ]
+}

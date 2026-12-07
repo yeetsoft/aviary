@@ -42,12 +42,12 @@ spec:
     # credential out from under a running workload.
     deletionPolicy: Retain
   data:
-    # GitHub username for the fine-grained PAT scoped to the private per-installation site repo (5a.3).
+    # GitHub username for the fine-grained PAT scoped to the private per-installation site repository.
     # Consumed by: 5b.4 GitRepository basic auth
     - secretKey: username
       remoteRef:
         key: /aerie/site/git-username
-    # Fine-grained PAT, contents:write on the site repo (5a.3) alone. Flux uses it to commit image-automation's tag bumps.
+    # Fine-grained PAT, contents:write on the site repository alone. Flux uses it to commit image-automation's tag bumps.
     # Consumed by: 5b.4 GitRepository basic auth
     - secretKey: password
       remoteRef:

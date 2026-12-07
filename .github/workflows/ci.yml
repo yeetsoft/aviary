@@ -24,6 +24,12 @@ jobs:
       - name: Check the generated ExternalSecrets match parameters.json
         run: make external-secrets-check
 
+      # docs/values.md is a rendering of the two maps and
+      # scripts/values/other-values.json, and fails here when a workflow or
+      # script reads a value none of them names.
+      - name: Check docs/values.md matches the maps it is generated from
+        run: make values-document-check
+
       - name: Build every kustomization under deploy/
         run: make kustomize-build
 

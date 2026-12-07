@@ -8,6 +8,10 @@ See [`docs/ethos.md`](docs/ethos.md) for the rule that keeps it that way.
 
 ## Provisioning, in order
 
+Before the first step, set the repository variables and secrets your
+installation needs. [`docs/values.md`](docs/values.md) lists every one, with
+what reads it and what it is for.
+
 Run these in sequence, on a fresh cluster:
 
 1. [`scripts/hyperv/`](scripts/hyperv/) — create the Hyper-V node VMs.

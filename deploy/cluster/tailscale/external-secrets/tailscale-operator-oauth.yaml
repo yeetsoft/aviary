@@ -47,12 +47,12 @@ spec:
     # credential out from under a running workload.
     deletionPolicy: Retain
   data:
-    # OAuth client id for the Tailscale Kubernetes operator, in the business tailnet AE-62 sets up - not the house tailnet tailscale/auth-key belongs to. An OAuth client id is an identifier, not credential material, so it is a variable: it stays unmasked in a run log, where seeing which client a run seeded is most of troubleshooting it. Optional, and manifest-less in infra-config on purpose: the client does not exist until AE-63 is worked by hand, after this merges, so 'path' renders its ExternalSecret into the tailscale layer instead - an installation with no business tailnet skips the seed with a note, and the only thing NotReady in its cluster is that one layer.
+    # OAuth client id for the Tailscale Kubernetes operator, in a tailnet separate from the one the subnet routers (TAILSCALE_AUTH_KEY) join. An OAuth client id is an identifier, not credential material, so it is a variable: it stays unmasked in a run log, where seeing which client a run seeded is most of troubleshooting it. Optional, and its ExternalSecret is not in the infra-config layer on purpose: the client does not exist until it is created by hand once the operator's layer is running, so it renders into the tailscale layer instead - an installation with no operator skips the seed with a note, and the only thing NotReady in its cluster is that one layer.
     # Consumed by: deploy/cluster/tailscale/operator.yaml HelmRelease tailscale-operator, mounted by the chart's own Deployment template
     - secretKey: client_id
       remoteRef:
         key: /aerie/tailscale-operator/client-id
-    # Secret half of the Tailscale Kubernetes operator's OAuth client, for the business tailnet. Issued with the client id and rotated with it, which is why both land in the one Secret operator-oauth - a pair that cannot half-rotate. Optional for the same reason its other half is.
+    # Secret half of the Tailscale Kubernetes operator's OAuth client. Issued with the client id and rotated with it, which is why both land in the one Secret operator-oauth - a pair that cannot half-rotate. Optional for the same reason its other half is.
     # Consumed by: deploy/cluster/tailscale/operator.yaml HelmRelease tailscale-operator, mounted by the chart's own Deployment template
     - secretKey: client_secret
       remoteRef:
