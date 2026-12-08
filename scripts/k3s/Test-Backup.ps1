@@ -800,7 +800,8 @@ echo "--- resticend"
     Write-Stage 'Portability'
     # ---------------------------------------------------------------- #
 
-    # design.md's verification rule, scoped to this phase's own values -
+    # No per-installation value is written into the tree. Scoped here to this
+    # phase's own values -
     # LONGHORN_BACKUP_BUCKET, the restic repository string and SHARE_HOST are
     # per-installation and new here, so nothing upstream has ever grepped for
     # them. DOMAIN and the VIP are Test-ClusterPlatform.ps1's, deliberately not
@@ -879,7 +880,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 Write-Host ''
 if ($failed -gt 0) {
     Write-Host "Phase 8 backup gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host 'Nothing was changed. Every failure above names the step it belongs to; docs/plans/swarm/phase-8-backup-v2.md 8b has the reasoning for each.'
+    Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 

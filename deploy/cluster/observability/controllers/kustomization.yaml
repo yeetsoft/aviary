@@ -13,8 +13,7 @@
 # file shipped exactly that arrangement.
 #
 # Reconciled with wait: true, so anything added here has to become healthy
-# before ../config is applied at all - the boundary the re-scope preamble
-# (docs/plans/swarm/phase-6-observability.md) names as the reason every
+# before ../config is applied at all. That boundary is the reason every
 # scrape and alert object in this phase is hand-written rather than a chart
 # flag: a chart flag that renders a monitoring.coreos.com object is never
 # turned on here, only in ../config, once this layer has registered the CRD.

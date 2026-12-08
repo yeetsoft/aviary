@@ -112,11 +112,11 @@ spec:
     # separate pods with their own IPs), so the chart's default ServiceMonitors
     # for them can never find a target. Left enabled that is three permanently
     # down targets and their TargetDown alerts on day one - exactly the alarm
-    # noise the re-scope preamble (docs/plans/swarm/phase-6-observability.md)
-    # names as the thing that trains an operator to ignore real alerts. The
+    # noise that trains an operator to ignore real alerts. The
     # node's own Ready condition already reports the one failure mode these
-    # three could add on top of etcd - see the preamble for why etcd is the
-    # exception rather than a fourth entry here.
+    # three could add on top of etcd. etcd is the exception rather than a
+    # fourth entry here, and stays scraped, because Ready does not show
+    # quorum or disk latency.
     kubeScheduler:
       enabled: false
     kubeControllerManager:
@@ -148,8 +148,8 @@ spec:
     # ServiceMonitor/PodMonitor/ScrapeConfig 6b.6 adds and every
     # PrometheusRule 6b.8 adds is silently ignored: no error, no event, no
     # target, just a metric or an alert that never appears. Since this
-    # phase's entire scrape and alerting design is hand-written objects (the
-    # re-scope preamble's first bullet), these five lines are load-bearing
+    # phase's entire scrape and alerting design is hand-written objects,
+    # these five lines are load-bearing
     # for all of it. Four are the ones the cluster plan names explicitly;
     # ruleSelectorNilUsesHelmValues is a fifth of the identical shape,
     # governing 6b.8's PrometheusRules the same way the other four govern
@@ -277,8 +277,7 @@ spec:
             # this rule evaluation or Alertmanager itself dies, the pushes
             # stop and Kuma's own webhook notification takes over -
             # the newer path proving itself over this older one, which is
-            # most of the argument the re-scope preamble owed for keeping
-            # both.
+            # most of the argument for keeping both.
             #
             # repeat_interval overridden on this route alone - the parent's
             # 4h would make this a dead-man's switch with a 4-hour blind spot,
@@ -417,7 +416,7 @@ spec:
       # datasources sidecar below too, both in this same pod.
       priorityClassName: aerie-observability
 
-      # docs/plans/deploy-observability.md 1.1 - the GitHub datasource the
+      # The GitHub datasource the
       # Delivery dashboard's CI row reads from.
       #
       # This is the one thing in this phase that makes a Grafana pod's start
@@ -611,7 +610,7 @@ spec:
     kube-state-metrics:
       priorityClassName: aerie-observability
 
-      # docs/plans/deploy-observability.md 1.2 - the one hop of the delivery
+      # The one hop of the delivery
       # chain Prometheus could not otherwise see.
       #
       # `kubectl get imagepolicy` shows the tag image-reflector-controller
@@ -629,8 +628,7 @@ spec:
       # other half of the same question - CustomResourceState has no field or
       # name selector, so watching ConfigMaps means emitting a `tag` label for
       # every ConfigMap in the cluster and dropping all but one in
-      # metricRelabelings. docs/plans/deploy-observability.md 3.3's
-      # Show-Delivery.ps1 reads that ConfigMap directly, which is the right
+      # metricRelabelings. Reading that ConfigMap with kubectl is the right
       # tool for a hop nobody needs a time series of.
       #
       # No `namespace` label: both ImagePolicies live in flux-system and

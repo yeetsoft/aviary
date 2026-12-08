@@ -1,5 +1,5 @@
-# The cluster plan Phase 6b.14 - the mechanism behind design.md's "HA *not*
-# required - observability" decision, made mechanical rather than asserted.
+# The cluster plan Phase 6b.14 - the mechanism behind the decision that HA is
+# *not* required for observability, made mechanical rather than asserted.
 #
 # A negative value, not merely a low one: 0 is the value every Phase 5
 # workload gets by default without opting into anything, so this has to sit
@@ -29,6 +29,6 @@ value: -10
 globalDefault: false
 description: >-
   Below every workload's default priority (0). Observability is explicitly
-  scoped out of HA (design.md#decisions); on resource pressure the scheduler
+  scoped out of HA; on resource pressure the scheduler
   sheds pods in this class first rather than leaving a higher-priority
   workload Pending.

@@ -4,7 +4,6 @@
 #
 # Source:    scripts/secrets/parameters.json
 # Generator: scripts/secrets/New-ExternalSecrets.ps1
-# Step:      docs/plans/swarm/phase-3-platform-services.md 3b.6
 #
 # Regenerate:  pwsh ./scripts/secrets/New-ExternalSecrets.ps1
 # Verify:      pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -Check   (ci.yml runs this)
@@ -43,7 +42,7 @@ spec:
     deletionPolicy: Retain
   data:
     # Grafana service-account token with the Editor role, which is the least that can POST /api/annotations. Unlike every other parameter here there is no issuer to fetch it from and no CLI that mints it: it is created once from Grafana's own UI (Administration > Users and access > Service accounts) at the metrics hostname. Rotating it is creating a second token, re-running Provision 2, then deleting the first.
-    # Consumed by: docs/plans/deploy-observability.md 1.3 - notification-controller Provider type 'grafana', secretRef; the key must be named 'token' or the provider falls back to basic auth and 401s
+    # Consumed by: deploy marks on dashboards - notification-controller Provider type 'grafana', secretRef; the key must be named 'token' or the provider falls back to basic auth and 401s
     - secretKey: token
       remoteRef:
         key: /aerie/grafana/annotations-token

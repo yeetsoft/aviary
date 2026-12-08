@@ -49,7 +49,7 @@ end
 
 -- Derives `aerie_revision` - the git commit of the Aerie build that produced
 -- the line - along with `aerie_sequence` and, on relayed lines only,
--- `aerie_relay_revision`. See docs/plans/version.md.
+-- `aerie_relay_revision`.
 --
 -- One field, one path, for every source. That is the whole requirement: an
 -- operator reading the aggregator should never have to remember a different

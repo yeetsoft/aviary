@@ -1,7 +1,7 @@
 # The cluster plan Phase 6b.6 - every scrape target this phase adds, as a
 # hand-written object in this layer rather than a layer-1 chart flag.
 #
-# **The rule, and why it lives here rather than only in the plan document:**
+# **The rule, and why it lives here:**
 # a chart flag that *renders a monitoring.coreos.com object* is never turned
 # on in layer 1 (../../controllers, or ../../../infrastructure/controllers).
 # Layer 1 reconciles before this layer - observability-controllers carries
@@ -14,10 +14,9 @@
 # that never comes up rather than an error anyone sees. A cluster that has
 # been running for a month never notices, because the CRD is already there by
 # the time anything re-applies - which is exactly why this is the kind of bug
-# a disaster recovery rehearsal finds and nothing else does. See the re-scope
-# preamble at the top of docs/plans/swarm/phase-6-observability.md for the
-# live account of this happening to ../../../infrastructure/controllers/
-# cloudnative-pg.yaml's monitoring.podMonitorEnabled.
+# a disaster recovery rehearsal finds and nothing else does. See the
+# monitoring.podMonitorEnabled note in ../../../infrastructure/controllers/
+# cloudnative-pg.yaml for the chart flag this rule keeps off there.
 #
 # A chart flag that merely *exposes a metrics port or a Service* is fine, and
 # sometimes necessary - ../../../infrastructure/config/
@@ -31,9 +30,8 @@
 # Five objects here; a sixth target (Traefik) is split across this directory
 # and that HelmChartConfig for the reason above, and a seventh
 # (kubelet/cAdvisor/kube-state-metrics/node-exporter) needs nothing here at
-# all - kube-prometheus-stack wires those itself. See
-# docs/plans/swarm/phase-6-observability.md's 6b.6 for the full account of
-# each.
+# all - kube-prometheus-stack wires those itself. Each
+# file's header explains it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

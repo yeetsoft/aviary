@@ -159,11 +159,10 @@ spec:
       # Prometheus operator. An unknown kind is a failed Helm install, and
       # this layer reconciles with wait: true, so it would not fail alone - it
       # would hold every other component in this directory, and infra-config
-      # behind them, on a metrics scrape config. That hazard is exactly what
-      # docs/plans/swarm/phase-6-observability.md's re-scope preamble names as
-      # the reason no chart flag in this repository that renders a
-      # monitoring.coreos.com object is ever turned on in a layer-1 controller
-      # file - this one included.
+      # behind them, on a metrics scrape config. That hazard is the reason no
+      # chart flag in this repository that renders a monitoring.coreos.com
+      # object is ever turned on in a layer-1 controller file - this one
+      # included.
       #
       # Phase 6 has since landed, and this note is now answered: it stays
       # false, permanently, not only until the CRD existed. This flag governs

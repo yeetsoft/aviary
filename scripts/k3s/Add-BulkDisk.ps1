@@ -5,8 +5,8 @@
     nothing else can ever be scheduled onto it.
 
 .DESCRIPTION
-    The photos plan (docs/plans/immich.md) Phase 1, steps 1.2 and 1.3. Sibling
-    of Initialize-NodeStorage.ps1 and deliberately the same shape: the same SSH
+    Sibling of Initialize-NodeStorage.ps1 and deliberately the same shape:
+    the same SSH
     mechanics from ..\hyperv\lib\AerieSsh.ps1, the same probe-once-then-decide
     structure, the same identify-the-disk-by-shape trick, and the same two hard
     rules that no in-use disk and no root disk is ever a candidate.

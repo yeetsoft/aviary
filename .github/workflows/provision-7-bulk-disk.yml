@@ -1,7 +1,5 @@
-# Step 7 of the provisioning pipeline, and the photos plan
-# (docs/plans/immich.md) Phase 1, steps 1.2 and 1.3: prepare the dedicated
-# bulk disk the photo library lives on, and register it with Longhorn under
-# the `bulk` tag.
+# Step 7 of the provisioning pipeline: prepare the dedicated bulk disk the
+# photo library lives on, and register it with Longhorn under the `bulk` tag.
 #
 # **Once, on one node**, unlike Provision 5's once-per-node. The library is a
 # single volume with a single replica, so the disk exists on exactly one

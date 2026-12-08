@@ -1,4 +1,4 @@
-# docs/plans/deploy-observability.md 1.3 - every Flux reconcile that matters to
+# Every Flux reconcile that matters to
 # a deploy, as a vertical line on every Grafana dashboard in the instance.
 #
 # The point is correlation, not notification. "Longhorn started rebuilding at

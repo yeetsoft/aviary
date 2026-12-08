@@ -1080,7 +1080,7 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
     }
     elseif (-not $wasAlreadyActive) {
         Write-Host ''
-        Write-Host 'Phase 2 checklist - confirm and tick off in docs/plans/swarm/phase-2-k3s-flux-secrets.md:'
+        Write-Host 'Checklist for this node - confirm each:'
         Write-Host "  - this node installed and Ready                 (verified above)"
         Write-Host '  - cluster token generated once, stored like the SSH keys, never in git'
         Write-Host '  - node-to-node TCP ports open (6443/2379-2380/10250)   (verified above for -JoinServer runs; UDP 8472/flannel is not checked)'

@@ -150,7 +150,7 @@ spec:
             call    set_service
 
         # A second pass over the same script for `aerie_revision` - the git
-        # commit of the Aerie build that emitted the line (docs/plans/version.md).
+        # commit of the Aerie build that emitted the line.
         # A separate stanza rather than more work inside set_service because
         # fluent-bit binds one `call` per filter, and because the two answer
         # different questions: one names the workload, one names its build.
@@ -306,12 +306,13 @@ spec:
         port: http
       timeoutSeconds: 5
 
-    # No CPU limit, per phase-6-observability.md's sizing table's "whole stack
-    # peaked at 5% of one core" finding, which every other HelmRelease in this
-    # phase leaves uncapped on the same evidence.
+    # No CPU limit: the whole stack was measured peaking at 5% of one core,
+    # and every other HelmRelease in this phase is left uncapped on the same
+    # evidence.
     #
-    # The memory limit was 128Mi, carried over from the 7 MiB that same table
-    # observed on the old host's one-project DaemonSet. That number did not
+    # The memory limit was 128Mi, carried over from the 7 MiB that same
+    # measurement observed on the old host's one-project DaemonSet. That
+    # number did not
     # survive the move: this DaemonSet tails a whole node (46 open files on
     # aerie-node-1, against a compose project's handful), and it holds
     # Mem_Buf_Limit's 50MB of chunks in the same process. Measured in the

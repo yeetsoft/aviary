@@ -1,8 +1,8 @@
 # The cluster plan Phase 6b.6, target 5 of 5 - Traefik, and the half of it
 # that belongs in this layer.
 #
-# Two halves, per the re-scope preamble in
-# docs/plans/swarm/phase-6-observability.md: turning the metrics endpoint on
+# Two halves, because of the CRD ordering rule in
+# ./kustomization.yaml: turning the metrics endpoint on
 # is ../../../infrastructure/config/traefik-helmchartconfig.yaml's
 # metrics.prometheus.service.enabled: true, in layer 2 of the *infrastructure*
 # split (infra-config) - allowed there under this directory's own

@@ -204,10 +204,10 @@ spec:
       # act on versions here, and it works on scripts/versions.json and on the
       # `version:` field above, not on a notification.
       upgradeChecker: false
-      # True, and it is the single line the backup plan's finding 1 rests on.
-      # A Longhorn backup takes a snapshot first, and an unfrozen snapshot of a
-      # live SQLite database is exactly the crash-consistent block image
-      # docs/plans/swarm/phase-0-backup-and-dr.md refused to accept. With the
+      # True, and it is the single line backing SQLite up through Longhorn
+      # rests on. A Longhorn backup takes a snapshot first, and an unfrozen
+      # snapshot of a live SQLite database is a crash-consistent block image,
+      # which is not an acceptable database backup. With the
       # freeze it is a filesystem-consistent one - fsfreeze, then snapshot -
       # which SQLite recovers from the way it recovers from power loss, a
       # supported path rather than a hope. Grafana's database and Uptime Kuma's

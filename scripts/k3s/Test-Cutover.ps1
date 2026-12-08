@@ -1,8 +1,7 @@
 <#
 .SYNOPSIS
-    Asserts 7c.11's checklist in one run - the Phase 7 gate, and the last
-    box in docs/plans/swarm/phase-7-cutover.md. "The cutover is done" as a
-    command rather than as a memory.
+    Asserts 7c.11's checklist in one run - the Phase 7 gate. "The cutover is
+    done" as a command rather than as a memory.
 
 .DESCRIPTION
     The same shape scripts/k3s/Test-ClusterPlatform.ps1 (3b.13),
@@ -1102,8 +1101,8 @@ try {
             Add-Check -Step $step -Name 'Three nodes Ready (7c.7)' -Status 'Fail' -Detail ($notReady -join '; ')
         }
         elseif ($nodes.Count -ne 3) {
-            # Not "at least three": three is what design.md's quorum argument
-            # asks for and what POSTGRES_INSTANCES and longhorn-r3 are sized
+            # Not "at least three": three is what quorum needs to survive a
+            # node loss, and what POSTGRES_INSTANCES and longhorn-r3 are sized
             # against. A fourth node is a new decision, not a better result.
             Add-Check -Step $step -Name 'Three nodes Ready (7c.7)' -Status 'Fail' -Detail "$($nodes.Count) node(s) Ready, not 3: $(($nodeAddresses | ForEach-Object { $_.Name }) -join ', ')"
         }
@@ -1696,7 +1695,7 @@ try {
         }
     }
 
-    # The portability check (design.md, docs/ethos.md) with one specific
+    # The portability check (docs/ethos.md) with one specific
     # value, since this is the phase that retires it. Note what is *not*
     # wrong: after 7c.4 the rebuilt host usually keeps this address, so it
     # legitimately appears in the ConfigMap under WINDOWS_EXPORTER_TARGETS
@@ -1787,7 +1786,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 Write-Host ''
 if ($failed -gt 0) {
     Write-Host "Phase 7 cutover gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host 'Nothing was changed. Every failure above names its check; docs/plans/swarm/phase-7-cutover.md 7c.11 has the reasoning for each.'
+    Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 

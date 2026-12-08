@@ -20,7 +20,7 @@
 # Selection is by *label on the Volume CR*, not by StorageClass and not by
 # namespace: StartVolumeJobs looks up `recurring-job.longhorn.io/<name>` and
 # then one `recurring-job-group.longhorn.io/<group>` per entry in spec.groups,
-# and backs up the union. Finding 2 in the phase doc is the whole argument for
+# and backs up the union. Finding 2 is the whole argument for
 # which of those two this file uses:
 #
 #   - A StorageClass's `recurringJobSelector` parameter only stamps that label
@@ -31,9 +31,9 @@
 #   - The documented shortcut - `groups: [default]`, which Longhorn applies to
 #     any volume carrying no recurring-job label of its own - is worse than
 #     useless here. It would sweep in Prometheus's TSDB and OpenSearch's
-#     indices: the two volumes docs/plans/swarm/design.md says are not worth
+#     indices: two volumes of disposable observability history, not worth
 #     backing up, and the two that would dominate the S3 bill. Worse on this
-#     cluster than the doc implies, because Longhorn has stamped
+#     cluster than that implies, because Longhorn has stamped
 #     `recurring-job-group.longhorn.io/default=enabled` *explicitly* on all
 #     five Longhorn volumes (8a.3 found this) - so "no other label" is not even
 #     the guard it reads as. The way that trap stays shut is by never creating

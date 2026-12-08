@@ -1,7 +1,6 @@
 # The cluster plan Phase 4b.4 - the Barman Cloud Plugin, CNPG's WAL archiving
 # and base-backup path since the in-tree barmanObjectStore API was deprecated
-# in operator 1.26 (see the re-scope note at the top of
-# docs/plans/swarm/phase-4-data-tier.md).
+# in operator 1.26.
 #
 # Layer 1, alongside ./cloudnative-pg.yaml, for the same reason every other
 # component in this directory sits here: it registers a CRD -
