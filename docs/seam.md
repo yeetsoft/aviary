@@ -25,6 +25,14 @@ installation's own `GitRepository` for Aviary, at the tag it has pinned.
 Both are the installation's own files, never a copy of Aviary's, and its
 manifest calls them house.
 
+An installation keeps a third kind of file of its own under a platform path:
+its **root resource list**, at `deploy/cluster/kustomization.yaml`. It is a
+plain kustomize `Kustomization`, so it is neither a caller nor a pointer. The
+installation's list names its pointers, its own layers and its source for
+Aviary; Aviary's names the platform's layers. Each half writes its own,
+neither is a copy of the other, and the installation's manifest calls its own
+house.
+
 Scaffolding is the files each half writes its own copy of rather than
 sharing one: repository-level tooling such as CI, a readme, a build file, or
 editor settings. `.github/workflows/ci.yml`, `.github/workflows/publish.yml`
@@ -32,10 +40,11 @@ and `.hatch/` are scaffolding - each tree holds its own, built for itself,
 even where `.hatch/README.md` happens to read byte for byte the same,
 because Hatch writes it fresh into every repository it tracks.
 
-Callers, pointers and scaffolding are the only paths both trees hold. The
-rule: a shared path is scaffolding in both tables, or it is platform here and
-the installation's caller or pointer in its manifest. Anything else sharing a
-path between the two trees is a copy, and does not belong in both.
+Callers, pointers, the root resource list and scaffolding are the only paths
+both trees hold. The rule: a shared path is scaffolding in both tables, or it
+is platform here and the installation's caller, pointer or root resource list
+in its manifest. Anything else sharing a path between the two trees is a copy,
+and does not belong in both.
 
 A path ending in `/` covers everything under it. Where a directory or a file
 needs to be read differently once it reaches Aviary, or carries entries that
@@ -88,7 +97,7 @@ belong to the other half, the Note column says so.
 | `containers/hatch-runner/` | house |  |
 | `containers/kuma-provision/` | platform |  |
 | `deploy/local/` | house |  |
-| `deploy/cluster/kustomization.yaml` | platform | Copied; drops the resources apps.yaml and photos.yaml point at, which are house-only. hatch.yaml stays: the hatch layer and five platform parameters target the hatch namespace. |
+| `deploy/cluster/kustomization.yaml` | platform | The platform's root resource list: it names the platform's layer files. An installation writes its own at this path. |
 | `deploy/cluster/apps.yaml` | house |  |
 | `deploy/cluster/apps/automation/image-policies.yaml` | house |  |
 | `deploy/cluster/apps/automation/image-repositories.yaml` | house |  |
