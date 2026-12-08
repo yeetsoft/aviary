@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    SSH helpers for verifying a freshly provisioned Aerie node from the
+    SSH helpers for verifying a freshly provisioned Aviary node from the
     Hyper-V host, using Windows' built-in OpenSSH client.
 
 .NOTES

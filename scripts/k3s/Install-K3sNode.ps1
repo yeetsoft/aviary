@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs and starts k3s on one already-provisioned Aerie node - as a
+    Installs and starts k3s on one already-provisioned Aviary node - as a
     server that initializes the cluster's embedded etcd or joins an existing
     one, or as an agent (worker) that joins without ever becoming an etcd
     member - over SSH from the Hyper-V host, no hand-typed SSH session.

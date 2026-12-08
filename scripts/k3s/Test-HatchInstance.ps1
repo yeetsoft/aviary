@@ -12,7 +12,7 @@
     Two gates already exist next door and neither is this one.
     Test-DataTier.ps1 asserts the data tier of the cluster plan Phase 4b and
     takes its expected instance count from POSTGRES_INSTANCES, which is
-    Aerie's own knob and moves with LONGHORN_REPLICA_COUNT - borrowing it
+    Aviary's own knob and moves with LONGHORN_REPLICA_COUNT - borrowing it
     for a tenant would couple two unrelated clusters' sizes to one operator
     key. Test-Backup.ps1 is Phase 8b, and most of it is restic and Longhorn.
     Neither is a database-agnostic gate, so a tenant that brings its own CNPG

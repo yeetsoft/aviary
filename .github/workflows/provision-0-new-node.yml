@@ -370,7 +370,7 @@ jobs:
             Set-NetFirewallRule -Name $ruleName @params
           } else {
             New-NetFirewallRule -Name $ruleName `
-              -DisplayName "windows_exporter (Aerie)" `
+              -DisplayName "windows_exporter (Aviary)" `
               -Description "Prometheus scrapes of windows_exporter from the cluster nodes." `
               -Direction Inbound @params | Out-Null
           }

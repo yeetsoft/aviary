@@ -3,7 +3,7 @@
 # Sixth and last component of layer 1 (../../infrastructure.yaml), and last for
 # the reason 3b.12 gives rather than for an ordering one: nothing else in Phase 3
 # waits on it. What it registers is the Cluster / Backup / ScheduledBackup /
-# Database / Pooler types; the Cluster that becomes Aerie's Postgres is Phase 4,
+# Database / Pooler types; the Cluster that becomes Aviary's Postgres is Phase 4,
 # in the application's namespace, and until that exists this release manages
 # nothing at all. Installing it here means Phase 4 opens against a cluster that
 # already understands the noun.

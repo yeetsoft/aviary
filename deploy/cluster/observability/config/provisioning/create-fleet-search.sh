@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-shot: creates the "Aerie fleet revisions" saved search in OpenSearch
+# One-shot: creates the "Aviary fleet revisions" saved search in OpenSearch
 # Dashboards - every log line that names the build that produced it, newest
 # first, with `service` and `aerie_revision` as its columns.
 #
@@ -43,7 +43,7 @@ BODY_FILE=/tmp/fleet-search-body.json
 cat > "$BODY_FILE" <<'JSON'
 {
   "attributes": {
-    "title": "Aerie fleet revisions",
+    "title": "Aviary fleet revisions",
     "description": "Every line that names the build that produced it. Group by aerie_revision to see what is running; add deviceId to find stale devices.",
     "columns": ["service", "aerie_revision", "aerie_sequence", "Message"],
     "sort": [["time", "desc"]],

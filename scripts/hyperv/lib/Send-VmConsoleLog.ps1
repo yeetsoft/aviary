@@ -16,7 +16,7 @@
 
     Lines are also written to -LogFilePath on the host. OpenSearch is the
     better place to read them from, but it's reachable only once the rest of
-    Aerie is up and the VM has a working network - and the boots worth
+    Aviary is up and the VM has a working network - and the boots worth
     reading are exactly the ones where neither is true. cloud-init prints its
     datasource, the host key fingerprints, and the authorized-keys
     fingerprints to this console, which makes a local copy the one diagnostic
