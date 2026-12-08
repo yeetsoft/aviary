@@ -61,8 +61,8 @@ jobs:
     # and the per-node loop's first connection), one extra connection per node
     # for the vm.max_map_count/etcd checks, plus three direct HTTPS connections
     # to the VIP. Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
-    # AE-70. History is thin, so the floor applies.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
+    # History is thin, so the floor applies.
     timeout-minutes: 5
 
     steps:

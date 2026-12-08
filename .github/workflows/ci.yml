@@ -73,11 +73,11 @@ jobs:
       - name: Links in the docs resolve
         run: make links
 
-  # AE-81's scan: refuses a platform path that carries a value belonging to
-  # one installation - an address, a domain, this repository's own image
-  # under a literal namespace, or a secret-shaped string. The fixture step
-  # proves the refusal fires on every run, before the live scan proves the
-  # platform tree of this trunk carries none of those shapes today.
+  # The household-values scan: refuses a platform path that carries a value
+  # belonging to one installation - an address, a domain, this repository's
+  # own image under a literal namespace, or a secret-shaped string. The
+  # fixture step proves the refusal fires on every run, before the live scan
+  # proves the platform tree of this trunk carries none of those shapes today.
   household-values:
     timeout-minutes: 5
     runs-on: ubuntu-latest

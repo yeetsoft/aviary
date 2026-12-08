@@ -68,8 +68,8 @@ jobs:
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # One SSH round trip. Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
-    # AE-70. History is thin, so the floor applies.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
+    # History is thin, so the floor applies.
     timeout-minutes: 5
 
     steps:

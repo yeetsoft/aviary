@@ -1,5 +1,5 @@
-# AERIE-976 - the instance itself: three replicas of the upstream api image,
-# one per node, behind ../migrate's Job.
+# The instance itself: three replicas of the upstream api image, one per node,
+# behind ../migrate's Job.
 #
 # Two things make this silo different from an ordinary tenant, and both are
 # the point of it: the image is upstream's rather than this repository's,
@@ -43,9 +43,9 @@ spec:
       # credential a compromised process would otherwise be holding.
       automountServiceAccountToken: false
       # **No imagePullSecrets**, the one workload pair in this tree without
-      # them: upstream's Hatch packages are public (decided on
-      # AERIE-960). A refused pull is upstream's package visibility rather
-      # than a missing Secret here - ./image-automation.yaml's footer has it.
+      # them: upstream's Hatch packages are public. A refused pull is
+      # upstream's package visibility rather than a missing Secret here -
+      # ./image-automation.yaml's footer has it.
       #
       # DoNotSchedule rather than ScheduleAnyway: 3 replicas over 3 nodes
       # satisfy an even 1-1-1 spread exactly, so the hard constraint costs

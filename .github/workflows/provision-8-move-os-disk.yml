@@ -179,8 +179,8 @@ jobs:
     # etcd to rejoin - is minutes. Failing at 155m means something hung, most
     # likely a drain blocked on a PodDisruptionBudget.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). Thin history (7 green runs).
     # 'Move the OS disk' stays above the script's own 90-minute
     # checkpoint-merge deadline, which runs before a conversion of about 36

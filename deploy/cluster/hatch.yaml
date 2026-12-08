@@ -30,10 +30,6 @@
 # database. This API runs three replicas, so the migration is hoisted out into
 # a layer of its own, where it runs exactly once and `wait: true` on it is
 # what the application half's dependsOn means.
-#
-# Each of the three lands with a story of its own. This file and the three
-# directories it points at are AERIE-962; ../cluster/hatch/database is filled
-# by AERIE-963, ../cluster/hatch/migrate and ../cluster/hatch/app by AERIE-964.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

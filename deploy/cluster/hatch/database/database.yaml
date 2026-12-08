@@ -1,5 +1,5 @@
-# AERIE-963 - the `hatch` database as a reconciled object rather than a
-# bootstrap-only side effect.
+# The `hatch` database as a reconciled object rather than a bootstrap-only
+# side effect.
 #
 # ./cluster.yaml's bootstrap.initdb already creates it. This object adopts it
 # (`ensure: present` is satisfied by an existing database) and takes over

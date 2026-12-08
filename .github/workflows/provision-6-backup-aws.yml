@@ -124,8 +124,8 @@ jobs:
     # Every call is one AWS API round trip plus a 10s wait for IAM to settle.
     # 15m failing means something is hanging rather than being slow.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). No run history yet: every
     # ceiling here is a floor-based estimate (the floor plus headroom for
     # about 30 AWS calls). Re-set them after the first green runs.

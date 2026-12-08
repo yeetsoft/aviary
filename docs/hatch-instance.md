@@ -4,8 +4,8 @@ This page covers an instance of the Hatch **product**, built from the
 upstream `hatch` repository's own images, running on the house k3s cluster at
 `${HATCH_HOST}`, with its own database, its own certificate and its own name.
 
-The architecture was argued on AERIE-960; this page is what those arguments add
-up to, written for somebody who was not there when they were made.
+This page is the architecture and the reasons for it, written for somebody who
+was not there when it was decided.
 
 ## Summary
 

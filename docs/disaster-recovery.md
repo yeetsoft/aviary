@@ -244,9 +244,8 @@ rather than a thing to fix.
 
 > **Not yet rehearsed against `hatch-pg`.** The shape above is the one exercised
 > against `aerie-pg` with the values substituted, not a PITR that has been run
-> against this cluster. AERIE-967 is the ticket that runs it and takes this
-> note off; until it does, treat the substitution as arithmetic that has not
-> been checked against the bucket.
+> against this cluster. Until it has been run, treat the substitution as
+> arithmetic that has not been checked against the bucket.
 
 ## 3. One Longhorn volume, from a backup
 

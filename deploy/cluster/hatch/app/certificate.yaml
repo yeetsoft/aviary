@@ -1,5 +1,5 @@
-# AERIE-966, part 2 of the host's own TLS: one Certificate, for one name, in
-# the namespace that serves it.
+# The host's own TLS: one Certificate, for one name, in the namespace that
+# serves it.
 #
 # The wildcard next door (../../infrastructure/config/wildcard-certificate.yaml)
 # covers every hostname under ${DOMAIN} and this one is not under it. That is

@@ -30,8 +30,8 @@
 #                (deploy/cluster/data/cluster/cluster.yaml). Follows a
 #                failover, unlike a pod IP.
 #
-# From AERIE-967 - the standalone Hatch silo
-# (../../hatch/, ../../../../docs/hatch-instance.md):
+# From the standalone Hatch silo (../../hatch/,
+# ../../../../docs/hatch-instance.md):
 #
 #   hatch.toml - the instance's api Deployment (../../hatch/app/
 #                deployment.yaml), probed on /health/ready, the same endpoint

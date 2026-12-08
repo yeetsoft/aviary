@@ -6,10 +6,10 @@
 
 .DESCRIPTION
     The cluster-side half of removing a node that is never coming back -
-    dispatched by AE-43's workflow task after the node itself is already
-    off. It reaches the cluster over SSH to a k3s **server** (-ServerAddress),
-    never to the node being removed, so it works when that machine is already
-    gone.
+    dispatched by .github/workflows/remove-node.yml after the node itself is
+    already off. It reaches the cluster over SSH to a k3s **server**
+    (-ServerAddress), never to the node being removed, so it works when that
+    machine is already gone.
 
     Copies its SSH mechanics from Install-K3sNode.ps1 (lib\AerieSsh.ps1,
     Write-Stage) and its cluster-reading shape from Move-NodeOsDisk.ps1

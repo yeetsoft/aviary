@@ -134,8 +134,8 @@ jobs:
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # A handful of Hyper-V reads and one SSH round trip.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
-    # AE-70. History is thin, so the floor applies.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
+    # History is thin, so the floor applies.
     timeout-minutes: 5
 
     steps:

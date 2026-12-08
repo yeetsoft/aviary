@@ -1,9 +1,9 @@
-# AERIE-963 - hatch-pg's WAL and base-backup destination. An ObjectStore
-# resolves by bare name in the Cluster's namespace, so each namespace needs
-# its own; this Cluster is in a namespace of its own, so there is no
-# object anywhere to share. Read ../../data/cluster/objectstore.yaml for the
-# reasoning behind every field - especially the sidecar's resources, which were
-# measured there rather than guessed - and only what differs is annotated here.
+# hatch-pg's WAL and base-backup destination. An ObjectStore resolves by bare
+# name in the Cluster's namespace, so each namespace needs its own; this
+# Cluster is in a namespace of its own, so there is no object anywhere to
+# share. Read ../../data/cluster/objectstore.yaml for the reasoning behind
+# every field - especially the sidecar's resources, which were measured there
+# rather than guessed - and only what differs is annotated here.
 #
 # Listed first in ./kustomization.yaml so the Cluster's WAL archiver never
 # targets a destination that does not exist yet.
@@ -27,9 +27,9 @@ spec:
       # The same three keys in the same Secret name, synced into *this*
       # namespace by the fourth target block added to each of the three
       # /aerie/postgres/wal-s3-* parameters in
-      # scripts/secrets/parameters.json (AERIE-971). An ExternalSecret is
-      # namespaced, so reaching a Secret across namespaces is not a thing that
-      # exists - the value is re-synced here rather than referenced.
+      # scripts/secrets/parameters.json. An ExternalSecret is namespaced, so
+      # reaching a Secret across namespaces is not a thing that exists - the
+      # value is re-synced here rather than referenced.
       accessKeyId:
         name: cnpg-wal-s3
         key: access-key-id

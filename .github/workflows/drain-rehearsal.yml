@@ -112,8 +112,8 @@ jobs:
     # means the drain is blocked on something rather than slow - and the node
     # is uncordoned on the way out either way.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). One green run, so the
     # ceilings are floor-based estimates pending more runs. The script budget
     # is 60 s + drain + settle (180 s at defaults).

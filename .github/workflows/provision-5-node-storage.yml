@@ -130,8 +130,8 @@ jobs:
     # Failing at 10m means something hung. A `data_disk_gb: 0` run is the slow
     # part alone and finishes in a couple of minutes.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). Thin history (6 green runs).
     timeout-minutes: 10
 

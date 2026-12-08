@@ -1,7 +1,7 @@
-# AERIE-963 - the `quartz` database, the second of the two the upstream image
-# expects. Declared rather than created imperatively: CNPG's Database CRD
-# reconciles this like any other object, so the operator issues the CREATE
-# DATABASE (or leaves an existing one alone) and keeps it that way.
+# The `quartz` database, the second of the two the upstream image expects.
+# Declared rather than created imperatively: CNPG's Database CRD reconciles
+# this like any other object, so the operator issues the CREATE DATABASE (or
+# leaves an existing one alone) and keeps it that way.
 #
 # Unlike ./database.yaml's `hatch`, this one was never in a bootstrap block at
 # all - initdb creates exactly one database, and upstream's pginit.sql created

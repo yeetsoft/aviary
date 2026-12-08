@@ -1,4 +1,4 @@
--- AERIE-963 - the Quartz DDL alone, copied from upstream Hatch's
+-- The Quartz DDL alone, copied from upstream Hatch's
 -- containers/hatch-db/pginit.sql.
 --
 -- pginit.sql is two CREATE DATABASE statements, a `\c quartz` psql

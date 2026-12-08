@@ -1,9 +1,8 @@
-# AERIE-976 - how the Ingress in front of the instance reaches the pods.
+# How the Ingress in front of the instance reaches the pods.
 #
 # The port is *named*, and that is load-bearing rather than tidy: a scrape or
 # a route that selects an endpoint by port name stops silently when the name
-# changes, with nothing reporting a fault. AERIE-967's PodMonitor is the
-# selector that will read it.
+# changes, with nothing reporting a fault.
 apiVersion: v1
 kind: Service
 metadata:

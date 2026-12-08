@@ -1,5 +1,5 @@
-# AERIE-976 - what makes three replicas survive a node drain as three rather
-# than as one eviction wave.
+# What makes three replicas survive a node drain as three rather than as one
+# eviction wave.
 #
 # maxUnavailable: 1, not minAvailable, because a PDB
 # expressed as a floor turns a planned reboot into a stuck `kubectl drain` the

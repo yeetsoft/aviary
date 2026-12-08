@@ -103,8 +103,8 @@ jobs:
     # The work itself is about a minute. Failing at 25m means something hung,
     # most likely a drain blocked on a PodDisruptionBudget.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). One green run, so the
     # ceilings are floor-based estimates pending more runs. `kubectl drain`
     # there has no --timeout, so the 'Remove node' cap is the only bound on a

@@ -1,5 +1,5 @@
-# AERIE-963 - the hatch silo's own Postgres. Three instances, RPO=0, and the
-# backups every other Postgres in the house has.
+# The hatch silo's own Postgres. Three instances, RPO=0, and the backups every
+# other Postgres in the house has.
 #
 # Every field here is a shape the tree already runs:
 # ../../data/cluster/cluster.yaml carries the reasoning behind the HA and

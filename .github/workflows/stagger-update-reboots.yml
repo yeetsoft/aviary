@@ -95,8 +95,8 @@ jobs:
     # down or mid-rebuild.
     runs-on: [self-hosted, '${{ inputs.plan_host }}']
 
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). Two green runs, so the
     # ceilings are floor-based estimates pending more runs.
     timeout-minutes: 7
@@ -207,8 +207,8 @@ jobs:
         include: ${{ fromJson(needs.plan.outputs.matrix) }}
     runs-on: [self-hosted, '${{ matrix.host }}']
 
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). Two green runs, so the
     # ceilings are floor-based estimates pending more runs.
     timeout-minutes: 7

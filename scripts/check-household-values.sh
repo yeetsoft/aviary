@@ -91,10 +91,9 @@ domain_suffix_regex=":($domain_label\\.)+($tlds)\$"
 
 # Seeded by auditing every platform-half path in docs/seam-manifest.json: the
 # vendor hosts the platform actually pulls images, charts or packages from,
-# plus the two others this ticket added - qemu-img's download host and the
-# URL the TLD list above comes from. Anything the live scan still flags needs
-# a structural reason added here (or to the ranges above) - never a one-off
-# path exclusion.
+# plus two others - qemu-img's download host and the URL the TLD list above
+# comes from. Anything the live scan still flags needs a structural reason
+# added here (or to the ranges above) - never a one-off path exclusion.
 vendor_hosts=(
   amazonaws.com cattle.io cert-manager.io cloudbase.it cloudnative-pg.io
   cnpg.io coreos.com debian.org docker.io external-secrets.io fluentbit.io
@@ -114,9 +113,8 @@ for host in "${vendor_hosts[@]}"; do
 done
 
 # RFC 2606/6761 placeholders, and one invented name history cannot change: a
-# node-label prefix every public commit once wrote, answered on AV-15 as an
-# invented example that belongs to no installation. The tip no longer writes
-# it.
+# node-label prefix every public commit once wrote, an invented example that
+# belongs to no installation. The tip no longer writes it.
 invented_examples=(aerie.family)
 invented_pattern=$(printf '%s|' "${invented_examples[@]}")
 invented_pattern="${invented_pattern%|}"

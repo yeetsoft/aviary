@@ -144,12 +144,12 @@ spec:
               to: websecure
               scheme: https
               permanent: true
-        # AE-66 - every house Ingress names no entrypoints of its own, so a
-        # router with none is attached to every entrypoint that exists. Adding
+        # Every house Ingress names no entrypoints of its own, so a router
+        # with none is attached to every entrypoint that exists. Adding
         # hatch-tailnet below without this would put every house hostname on
-        # it too, which is exactly what AE-66 exists to prevent. `asDefault`
-        # is what keeps "no entrypoints named" meaning "web and websecure"
-        # rather than "every entrypoint this chart renders."
+        # it too, when the business tailnet is for reaching Hatch and nothing
+        # else. `asDefault` is what keeps "no entrypoints named" meaning "web
+        # and websecure" rather than "every entrypoint this chart renders."
         #
         # A side effect worth having rather than working around: Ingress
         # routers also leave the `traefik` (dashboard/API) and `metrics`
@@ -193,16 +193,16 @@ spec:
             # is load-bearing on its own; there is no install-time failure
             # underneath it to catch a mistake.
             enabled: true
-        # AE-66 - see web's own asDefault above for what this keeps off the
-        # new hatch-tailnet entrypoint and why. Confirmed at values.yaml:
-        # 985-986, the chart's own commented example for this exact key.
+        # See web's own asDefault above for what this keeps off the new
+        # hatch-tailnet entrypoint and why. Confirmed at values.yaml:985-986, the
+        # chart's own commented example for this exact key.
         asDefault: true
-      # AE-66 - the business tailnet's own path to Hatch alone, named for what
-      # it is reachable from rather than for the hostname it carries, since a
-      # second tailnet-only hostname would share this entrypoint rather than
-      # add one. Not in the `asDefault` set above, which is what keeps every
-      # other house Ingress off it: only deploy/cluster/hatch/app/ingress.yaml
-      # names it explicitly, in its router.entrypoints annotation.
+      # The business tailnet's own path to Hatch alone, named for what it is
+      # reachable from rather than for the hostname it carries, since a second
+      # tailnet-only hostname would share this entrypoint rather than add one.
+      # Not in the `asDefault` set above, which is what keeps every other
+      # house Ingress off it: only deploy/cluster/hatch/app/ingress.yaml names
+      # it explicitly, in its router.entrypoints annotation.
       #
       # port/protocol confirmed at _podtemplate.tpl:216-219, which renders
       # `--entryPoints.hatch-tailnet.address=:8444/tcp` unconditionally for
