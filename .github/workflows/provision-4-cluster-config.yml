@@ -110,8 +110,8 @@ jobs:
     # One apply and a handful of read-only checks over SSH. Failing at 10m
     # means the node stopped answering, not that the work is slow.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). 20 green runs; the step
     # ceilings are measured, apart from the dependency install.
     timeout-minutes: 10

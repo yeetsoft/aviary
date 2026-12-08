@@ -153,8 +153,8 @@ jobs:
     # Generous on purpose: the install script pulls the k3s binary and, on
     # -reinstall, uninstalls first. Failing at 30m means something hung.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). Thin history (8 green runs).
     # 'Install k3s' stays above the 15-minute ReadyTimeoutMinutes this
     # workflow passes.

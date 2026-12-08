@@ -86,8 +86,8 @@ jobs:
     # then six DNS queries and three TLS handshakes. Nothing here waits
     # on a reconciliation. A hang is most likely a resolver accepting a query
     # and never answering, which the script reports per name.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
-    # AE-70. History is thin, so the floor applies.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
+    # History is thin, so the floor applies.
     timeout-minutes: 5
 
     steps:

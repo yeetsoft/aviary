@@ -108,8 +108,8 @@ jobs:
     # reconciliation all happen inside one run. Failing at 25m means a
     # controller never went Ready.
     #
-    # Ceilings come from the measurement table on AE-69 (slowest green run on
-    # main: step = max(2, 3x), job = max(5, 2x), raised past a script's own
+    # Ceilings come from measured run times (slowest green run seen:
+    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
     # wait deadline and for first-run installs). Thin history (5 green runs).
     # 'Install Flux' stays above the 15-minute SyncTimeoutMinutes; two past
     # failures ended at 15-16 minutes.

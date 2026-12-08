@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
 
     # Green runs take about 8 seconds. Five minutes is ceil(2x the slowest green
-    # run) with a floor of 5, per AE-70. No step has a limit of its own; the job
+    # run) with a floor of 5. No step has a limit of its own; the job
     # ceiling covers all three.
     timeout-minutes: 5
 

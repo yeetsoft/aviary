@@ -93,8 +93,8 @@ jobs:
     # dump` against the S3 repository cross the internet, and the Job's own
     # wait is capped at 240s, longer than the 2m step limit below, so a
     # probe that fails slowly is cancelled rather than reported.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
-    # AE-70. History is thin, so the floor applies.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
+    # History is thin, so the floor applies.
     timeout-minutes: 5
 
     steps:

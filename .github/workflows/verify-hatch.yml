@@ -1,7 +1,7 @@
-# AERIE-967 - the standalone Hatch instance's database, as something that
-# exits 0. The same thin-wrapper shape verify-data-tier.yml and every other
-# verify-*.yml in this directory established: check out the repo, ensure
-# PowerShell and the OpenSSH client, and hand every decision to one script.
+# The standalone Hatch instance's database, as something that exits 0. The
+# same thin-wrapper shape verify-data-tier.yml and every other verify-*.yml in
+# this directory established: check out the repo, ensure PowerShell and the
+# OpenSSH client, and hand every decision to one script.
 #
 # **Its own gate rather than a widening of two that already exist**, and the
 # repository is what decided it. verify-data-tier.yml asserts the cluster
@@ -14,10 +14,9 @@
 # So scripts/k3s/Test-HatchInstance.ps1 takes -Namespace, -Cluster and
 # -ClusterManifestPath, defaulted to hatch / hatch-pg / the hatch silo's
 # committed manifest. This workflow passes none of them: it is the gate for
-# the instance this epic built. Reaching a second tenant is three arguments to
-# the same script, by hand or from a sibling workflow, with nothing to rewrite
-# - which is the whole reason the parameters exist. Adding one is its own
-# ticket.
+# the standalone Hatch instance. Reaching a second tenant is three arguments
+# to the same script, by hand or from a sibling workflow, with nothing to
+# rewrite - which is the whole reason the parameters exist.
 #
 # What it asserts, and nothing else: hatch-pg is ready at the instance count
 # its manifest declares, those instances sit on that many distinct nodes, a
@@ -78,8 +77,8 @@ jobs:
 
     # One SSH round trip reading four object sets, and no exec into a pod.
     # Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
-    # AE-70. History is thin, so the floor applies.
+    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
+    # History is thin, so the floor applies.
     timeout-minutes: 5
 
     steps:
