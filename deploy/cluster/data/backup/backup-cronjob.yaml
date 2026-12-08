@@ -6,6 +6,14 @@
 # (8b.6's `--keep-tag cutover-final` is on the `forget` in there, beside the
 # retention it protects).
 #
+# That script asks the server which databases to dump rather than naming them
+# here: every database PGUSER owns, discovered from pg_database at run time.
+# An installation's own database needs no entry in this file - it is created
+# on aerie-pg, owned by this same role, so it answers that query like the
+# platform's own `aerie` does. Adding or dropping a database changes the file
+# list restic backs up, which starts a new retention group
+# (docs/disaster-recovery.md says what that means for the old one).
+#
 # A CronJob, not the compose-era supercronic the image used to run: 8b.3
 # deleted that crontab because a container that schedules itself inside a
 # cluster that schedules containers is two schedulers disagreeing about what
@@ -82,10 +90,11 @@ spec:
                     secretKeyRef:
                       name: aerie-pg-app
                       key: port
-                # The `aerie` role, which owns every database in this
-                # Cluster - finding 6's reason the per-database dumps carry
-                # everything a restore needs and the superuser globals carry
-                # nothing it can use.
+                # The `aerie` role. The script above discovers every
+                # database this role owns rather than assuming this Cluster
+                # holds exactly two - finding 6's reason the per-database
+                # dumps carry everything a restore needs and the superuser
+                # globals carry nothing it can use.
                 - name: PGUSER
                   valueFrom:
                     secretKeyRef:
