@@ -6,10 +6,10 @@ belongs behind a parameter instead, per [`docs/ethos.md`](docs/ethos.md).
 
 `make check` is what CI runs, so run it before pushing. It builds every
 Kustomization under `deploy/`, checks the rendered ExternalSecrets match
-`scripts/secrets/parameters.json`, and scans the platform tree for values
-that belong to one installation rather than the template — the scan that
-gates every change here. A pull request is not merged while any of it is
-red.
+`scripts/secrets/parameters.json`, checks that relative links in the docs
+resolve, and scans the platform tree for values that belong to one
+installation rather than the template — the scan that gates every change
+here. A pull request is not merged while any of it is red.
 
 ## Releases
 
