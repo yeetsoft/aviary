@@ -695,8 +695,8 @@ spec:
               # the CNPGBackupTooOld rule reads, flagged as asserted from
               # documentation rather than off this cluster - and checking it
               # is what found this: the metric exists, is scraped, and reads
-              # **0** on all three instances while a ScheduledBackup the
-              # installation declares has been completing a
+              # **0** on all three instances while
+              # ../../data/cluster/scheduledbackup.yaml has been completing a
               # base backup every night. So does its sibling
               # cnpg_collector_first_recoverability_point.
               #

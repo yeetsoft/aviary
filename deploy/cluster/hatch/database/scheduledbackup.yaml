@@ -16,9 +16,9 @@ spec:
   # it reads as.
   #
   # 02:30, chosen against what else already runs on these nodes rather than
-  # against anything about this database. Taken: 02:00 aerie-pg's (if the
-  # installation schedules one), 03:10 the restic backup, 04:00 Sundays the
-  # restic verify.
+  # against anything about this database. Taken: 02:00 aerie-pg's
+  # (../../data/cluster/scheduledbackup.yaml), 03:10 the restic backup,
+  # 04:00 Sundays the restic verify.
   # 02:30 is the gap between the last CNPG backup and the restic run, so no two
   # clusters compress and upload at once.
   #

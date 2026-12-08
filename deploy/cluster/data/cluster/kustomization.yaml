@@ -13,3 +13,4 @@ kind: Kustomization
 resources:
   - objectstore.yaml
   - cluster.yaml
+  - scheduledbackup.yaml

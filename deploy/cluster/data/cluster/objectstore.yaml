@@ -98,4 +98,4 @@ spec:
   # the deprecated in-tree barmanObjectStore; the live path names the server
   # through the plugin parameters in ./cluster.yaml's `plugins:` block
   # instead (barmanObjectName), and through externalClusters.serverName on
-  # the PITR rehearsal a ScheduledBackup the installation declares runs.
+  # the PITR rehearsal ./scheduledbackup.yaml's base backups make possible.

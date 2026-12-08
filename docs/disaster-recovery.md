@@ -12,7 +12,7 @@ Six rows, and the last one is a decision rather than an omission:
 
 | What | How | Where it lands | Cadence |
 |---|---|---|---|
-| Postgres, physical + PITR | [`cluster.yaml`](../deploy/cluster/data/cluster/cluster.yaml)'s `plugins:` block archives WAL; base backups need a `ScheduledBackup` your installation declares ([hatch-pg's](../deploy/cluster/hatch/database/scheduledbackup.yaml) is the shape) | `s3://${WAL_BUCKET}/`, AWS | continuous WAL + base backups on your schedule |
+| Postgres, physical + PITR | [`cluster.yaml`](../deploy/cluster/data/cluster/cluster.yaml)'s `plugins:` block archives WAL; [`scheduledbackup.yaml`](../deploy/cluster/data/cluster/scheduledbackup.yaml) takes the base backups | `s3://${WAL_BUCKET}/`, AWS | continuous WAL + a base backup at 02:00 |
 | `hatch-pg`, physical + PITR | the same plugin against the hatch silo's own Cluster ([`cluster.yaml`](../deploy/cluster/hatch/database/cluster.yaml)'s `plugins:` block, [`scheduledbackup.yaml`](../deploy/cluster/hatch/database/scheduledbackup.yaml)) | `s3://${WAL_BUCKET}/`, AWS, under its own `hatch-pg` prefix | continuous WAL + a base backup at 02:30 |
 | Postgres, logical + portable | `pg_dump -Fc` of every database `aerie-pg`'s connecting role owns - discovered from `pg_database`, not a fixed list - pushed by [`backup-cronjob.yaml`](../deploy/cluster/data/backup/backup-cronjob.yaml) | restic: **both** `${RESTIC_S3_REPOSITORY}` and the house share | 03:10 daily |
 | The `/aerie/*` parameter tree | `aws ssm get-parameters-by-path --with-decryption`, into the same restic snapshot | same two repositories | 03:10 daily, same snapshot |

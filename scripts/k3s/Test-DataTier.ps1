@@ -6,9 +6,9 @@
 
 .DESCRIPTION
     Phase 4b.11. Steps 4b.1-4b.10 each carry an *Exit* line. This runs those
-    of 4b.3-4b.6 - the WAL credential, the backup plugin, the ObjectStore and
-    the Cluster - plus a grep of deploy/ for a literal WAL_BUCKET, and reports
-    one table.
+    of 4b.3-4b.6 and 4b.10 - the WAL credential, the backup plugin, the
+    ObjectStore, the Cluster and a completed, recent Backup - plus a grep of
+    deploy/ for a literal WAL_BUCKET, and reports one table.
 
     Same three properties Test-ClusterPlatform.ps1 states and relies on:
 
@@ -33,7 +33,7 @@
                       answers 22, and the committed maps and manifest parse.
       2. Probe      - one round trip collects every object the checks below
                       reason about.
-      3. Checks     - 4b.3-4b.6, evaluated against that snapshot.
+      3. Checks     - 4b.3-4b.6 and 4b.10, evaluated against that snapshot.
       4. Portability - no literal WAL_BUCKET under deploy/.
       5. Report     - one table, one exit code.
 
@@ -50,6 +50,12 @@
     repository of its own. A directory that does not exist is an error, so a
     typo cannot silently drop house keys; a directory without a file means that
     map has no house half. Unset, the sibling of each map is read, as before.
+
+.PARAMETER MaxBackupAgeHours
+    How old the newest completed Backup may be. 36 by default, the same
+    threshold the CNPGBackupTooOld alert uses and Test-HatchInstance.ps1
+    defaults to - a daily schedule with a night's worth of slack, so one
+    missed run reports and one late run does not.
 #>
 [CmdletBinding()]
 param(
@@ -63,6 +69,9 @@ param(
     [string]$HouseDirectory,
     [string]$DeployPath = (Join-Path $PSScriptRoot '..\..\deploy'),
     [string]$ClusterManifestPath = (Join-Path $PSScriptRoot '..\..\deploy\cluster\data\cluster\cluster.yaml'),
+
+    [ValidateRange(1, 720)]
+    [int]$MaxBackupAgeHours = 36,
 
     [string]$Username = 'aerie',
 
@@ -234,6 +243,45 @@ function Add-ObjectReadyCheck {
     return $false
 }
 
+function ConvertTo-UtcDateTime {
+    <#
+    .SYNOPSIS
+        One Kubernetes timestamp as a UTC [DateTime], whatever shape
+        ConvertFrom-Json handed it back in - or $null if it is not a
+        timestamp at all.
+
+    .DESCRIPTION
+        A [string] cast is neither an instant nor a sort key:
+        ConvertFrom-Json deserializes an RFC 3339 string into a [DateTime],
+        casting that to [string] renders it in the current culture with no
+        zone, and on a runner four hours behind UTC that turned a backup taken
+        four hours ago into one taken now. This gate's whole backup check is
+        an age comparison, so it is the one helper here that cannot be
+        simplified. Test-HatchInstance.ps1's copy, verbatim.
+
+        Kind is handled rather than assumed: PowerShell 7 returns Kind=Utc
+        for a 'Z' input, Windows PowerShell 5.1 has historically returned the
+        same instant as Kind=Local, and the workflow wrapper runs 5.1.
+    #>
+    param([Parameter(Mandatory)][AllowNull()]$Value)
+
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [DateTime]) {
+        if ($Value.Kind -eq [DateTimeKind]::Local) { return $Value.ToUniversalTime() }
+        if ($Value.Kind -eq [DateTimeKind]::Unspecified) { return [DateTime]::SpecifyKind($Value, [DateTimeKind]::Utc) }
+        return $Value
+    }
+
+    $text = [string]$Value
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    [DateTimeOffset]$parsed = [DateTimeOffset]::MinValue
+    $styles = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
+    if ([DateTimeOffset]::TryParse($text, [Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) {
+        return $parsed.UtcDateTime
+    }
+    return $null
+}
+
 function Get-YamlScalar {
     <#
     .SYNOPSIS
@@ -341,6 +389,8 @@ try {
         'sudo k3s kubectl -n aerie get cluster aerie-pg -o json 2>/dev/null || echo {}'
         'printf ''\n--- pods\n'''
         'sudo k3s kubectl -n aerie get pods -l cnpg.io/cluster=aerie-pg -o json 2>/dev/null || echo {}'
+        'printf ''\n--- backups\n'''
+        'sudo k3s kubectl -n aerie get backups.postgresql.cnpg.io -o json 2>/dev/null || echo {}'
         'printf ''\n--- objectstore\n'''
         'sudo k3s kubectl -n aerie get objectstores.barmancloud.cnpg.io aerie-pg-wal -o json 2>/dev/null || echo {}'
         'printf ''\n--- plugindeploy\n'''
@@ -379,6 +429,7 @@ try {
     $clusterConfig = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'clusterconfig'
     $cluster = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'cluster'
     $pods = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'pods'))
+    $backups = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'backups'))
     $objectStore = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'objectstore'
     $pluginDeploy = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'plugindeploy'
     $pluginCerts = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'plugincerts'))
@@ -476,6 +527,44 @@ try {
     }
     else {
         Add-Check -Step '4b.6' -Name 'Continuous archiving' -Status 'Fail' -Detail (Format-Condition $archivingCondition)
+    }
+
+    # --- 4b.10: a completed Backup, recent, named --------------------------
+    # The newest one that actually completed, not the newest one there is: a
+    # backup running right now is neither a pass nor a reason to ignore
+    # yesterday's good one, and a failed one this morning does not undo it.
+    # The threshold is a completion time rather than a start time - a base
+    # backup that started inside the window and is still running has not
+    # protected anything yet. Test-HatchInstance.ps1's check against
+    # hatch-pg, same shape.
+    $completedBackups = @($backups | Where-Object { [string](Get-Path $_ 'status.phase') -eq 'completed' })
+    if ($backups.Count -eq 0) {
+        Add-Check -Step '4b.10' -Name 'Completed Backup within window' -Status 'Fail' -Detail 'no Backup objects in namespace aerie at all - the ScheduledBackup has never produced one'
+    }
+    elseif ($completedBackups.Count -eq 0) {
+        $phases = @($backups | ForEach-Object { "$(Get-Path $_ 'metadata.name')=$(Get-Path $_ 'status.phase')" })
+        Add-Check -Step '4b.10' -Name 'Completed Backup within window' -Status 'Fail' -Detail "$($backups.Count) Backup object(s), none in phase completed: $($phases -join ', ')"
+    }
+    else {
+        $newestBackup = $completedBackups |
+            Sort-Object { $moment = ConvertTo-UtcDateTime (Get-Path $_ 'status.stoppedAt'); if ($null -eq $moment) { [DateTime]::MinValue } else { $moment } } -Descending |
+            Select-Object -First 1
+        $backupName = [string](Get-Path $newestBackup 'metadata.name')
+        $stoppedAtRaw = Get-Path $newestBackup 'status.stoppedAt'
+        $stopped = ConvertTo-UtcDateTime $stoppedAtRaw
+        if ($null -eq $stopped) {
+            Add-Check -Step '4b.10' -Name 'Completed Backup within window' -Status 'Fail' -Detail "$backupName is completed, but status.stoppedAt ('$stoppedAtRaw') isn't a timestamp - its age cannot be evaluated"
+        }
+        else {
+            $backupAge = (Get-Date).ToUniversalTime() - $stopped
+            $backupStamp = $stopped.ToString('yyyy-MM-ddTHH:mm:ssZ')
+            if ($backupAge.TotalHours -le $MaxBackupAgeHours) {
+                Add-Check -Step '4b.10' -Name 'Completed Backup within window' -Status 'Pass' -Detail "$backupName stopped $backupStamp, $([math]::Round($backupAge.TotalHours, 1))h ago (limit ${MaxBackupAgeHours}h)"
+            }
+            else {
+                Add-Check -Step '4b.10' -Name 'Completed Backup within window' -Status 'Fail' -Detail "the newest completed Backup is $backupName, stopped $backupStamp - $([math]::Round($backupAge.TotalHours, 1))h ago, past the ${MaxBackupAgeHours}h limit"
+            }
+        }
     }
 
     # --- 4b.4: plugin Deployment rolled out and both certificates Ready -
