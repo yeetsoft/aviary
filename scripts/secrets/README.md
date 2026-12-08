@@ -1,8 +1,8 @@
 # Secret seeding
 
-Step 2 of the provisioning pipeline ([the cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) Phase 2): pushes this
-installation's secrets into the AWS SSM Parameter Store tree, then plants the
-one bootstrap Secret the cluster needs to read that tree back.
+Step 2 of the provisioning pipeline: pushes this installation's secrets into
+the AWS SSM Parameter Store tree, then plants the one bootstrap Secret the
+cluster needs to read that tree back.
 
 The *why* — naming convention, IAM split, rotation story, what deliberately
 stays out of the store — is [`docs/secrets-architecture.md`](../../docs/secrets-architecture.md).
@@ -23,7 +23,7 @@ script with the same parameters, so the two can't drift.
 | File | What |
 |---|---|
 | [`parameters.json`](parameters.json) | The platform map: every secret a platform installation needs, its path under the prefix, which environment variable supplies it, and — from Phase 3 — which Kubernetes Secret it lands in. **No values, ever.** Committed because it's identical for every installation. |
-| [`parameters.house.json`](parameters.house.json) | This installation's own secrets, and the house targets of a secret it shares with the platform, same shape. `Sync-AerieSecrets.ps1` and `New-ExternalSecrets.ps1` both read it through `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's checkout, with no house file, reads the platform map unchanged. An installation that keeps it in a repository of its own points the scripts at it with `-HouseDirectory` — see [below](#pointing-the-scripts-at-your-value-files). |
+| `parameters.house.json` (optional, not shipped) | This installation's own secrets, and the house targets of a secret it shares with the platform, same shape. `Sync-AerieSecrets.ps1` and `New-ExternalSecrets.ps1` both read it through `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's checkout, with no house file, reads the platform map unchanged. An installation that keeps it in a repository of its own points the scripts at it with `-HouseDirectory` — see [below](#pointing-the-scripts-at-your-value-files). |
 | [`Sync-AerieSecrets.ps1`](Sync-AerieSecrets.ps1) | Reads the merged map, writes the values, verifies them as the ESO identity, applies the bootstrap Secret. |
 | [`New-ExternalSecrets.ps1`](New-ExternalSecrets.ps1) | Reads the same merged map and renders the `ExternalSecret` manifests that pull the values back out. `-PlatformOnly` renders the platform half alone; `-HouseOnly` renders the house half alone. |
 
@@ -296,17 +296,16 @@ policy beside the bucket policy Phase 0 gave that user. Inline policies union,
 `put-user-policy` overwrites by name, and Phase 0's document is not committed
 here — so rewriting it from this script would replace a policy nobody has a
 copy of and break every backup at 2am. The reason `aerie-restic` gets the tree
-at all is [the Phase 8 plan's finding 4](../../docs/plans/swarm/phase-8-backup-v2.md):
-after that phase, the repository that identity writes to *contains* the tree,
-so a credential that can read the tree and one that can read the repo holding
-it have the same blast radius, and one fewer IAM user is one fewer thing to
+at all is that the repository that identity writes to *contains* the tree, so
+a credential that can read the tree and one that can read the repo holding it
+have the same blast radius, and one fewer IAM user is one fewer thing to
 rotate.
 
 ### Phase 8's backup bucket, and the one credential that outranks the others
 
-[`Set-AerieBackupAws.ps1`](Set-AerieBackupAws.ps1) is [Phase
-8a.1](../../docs/plans/swarm/phase-8-backup-v2.md) end to end — the dedicated
-bucket Longhorn backs up into, the `aerie-longhorn` user scoped to it, the two
+[`Set-AerieBackupAws.ps1`](Set-AerieBackupAws.ps1) does the backup-bucket
+setup end to end — the dedicated bucket Longhorn backs up into, the
+`aerie-longhorn` user scoped to it, the two
 policies above (delegated to `Set-AerieSecretsIam.ps1`, so the rendering engine
 has one implementation), and then the step's own exit criteria asserted rather
 than assumed. Dispatch it from **Actions → *Provision 6: Backup AWS resources***.

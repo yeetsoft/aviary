@@ -11,7 +11,7 @@ Decisions locked in for this round:
 - **Container metrics**: `cAdvisor` on every host that runs Docker containers.
 - **Scrape topology**: one central Prometheus (living on the primary Aerie host) polls every host's exporters over the LAN. Static scrape targets (`prometheus.yml`), not service discovery — homelab scale doesn't need it, and it keeps config in git instead of a discovery mechanism.
 - **Dashboards**: Grafana, provisioned from files (datasource + dashboard JSON committed to the repo), not clicked through — same "reproducible, no manual UI setup" bar as the logging/Kuma stack.
-- **Exposure**: `metrics.${DOMAIN}` via the existing Caddy/`edge` pattern from [`reverse-proxy-architecture.md`](reverse-proxy-architecture.md). Unlike OpenSearch Dashboards/Kuma, Grafana's own auth stays **on** by default (real admin account, not disabled) — it's the one UI in this stack with meaningful config (alert rules, provisioning) worth actually gating, and unlike Kuma it isn't a hard technical requirement, just a reasonable default given it costs nothing extra.
+- **Exposure**: `metrics.${DOMAIN}` behind the same reverse proxy as the other UIs. Unlike OpenSearch Dashboards/Kuma, Grafana's own auth stays **on** by default (real admin account, not disabled) — it's the one UI in this stack with meaningful config (alert rules, provisioning) worth actually gating, and unlike Kuma it isn't a hard technical requirement, just a reasonable default given it costs nothing extra.
 
 ## Windows Server detour
 

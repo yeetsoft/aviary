@@ -103,13 +103,6 @@ the cloud one.
 Honest accounting of things that currently violate the above. Not urgent, but
 they should not grow.
 
-- **Imported docs still link into a cluster plan that is not here.** Several
-  of the documents and provisioning READMEs carried over from the private
-  installation link to a `docs/plans/` directory that does not exist in this
-  repository — it describes one household's own build, not the template.
-  Those links are dead until the documents are rewritten to stand on their
-  own.
-
 ## Applying this to a change
 
 Before committing, ask of every new file:
