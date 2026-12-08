@@ -302,12 +302,12 @@ jobs:
       # see docs/metrics-architecture.md's "Windows Server detour" note: a
       # container's /proc, /sys, and root filesystem under the WSL2 backend
       # are the VM's, not the real host's). Install-if-missing, then converge
-      # the service state on every run. Moved here from cd.yml (Phase 5,
-      # 5b.13): this is what already owns "make a Windows host ready", and
-      # runs against all three Hyper-V hosts rather than just the one cd.yml
-      # could reach. The Grafana dashboard's hostname template variables key
-      # off windows_os_hostname, which the `os` collector already emits as
-      # part of the built-in default set - no extra collectors needed.
+      # the service state on every run. It belongs here because this is what
+      # already owns "make a Windows host ready", and it runs against every
+      # Hyper-V host, so no host goes unmonitored. The Grafana dashboard's
+      # hostname template variables key off windows_os_hostname, which the
+      # `os` collector already emits as part of the built-in default set - no
+      # extra collectors needed.
       - name: Ensure windows_exporter is installed and running
         timeout-minutes: 5
         shell: powershell
@@ -382,11 +382,10 @@ jobs:
       # Same underlying constraint as the windows_exporter step above. This
       # makes the host a Tailscale subnet router, so any tailnet device can
       # reach the LAN (and therefore every *.${DOMAIN} host Traefik routes to)
-      # once the advertised route is approved in the admin console. Moved
-      # here from cd.yml (Phase 5, 5b.13) and, unlike that single-host step,
-      # this one runs on all three Hyper-V hosts: a subnet router belongs on
-      # a machine with the LAN interface, and all three outlive the cutover
-      # (the design decision that keeps this workload off the cluster).
+      # once the advertised route is approved in the admin console. This runs
+      # on every Hyper-V host: a subnet router belongs on a machine with the
+      # LAN interface, and the hosts outlive any cluster rebuild (the design
+      # decision that keeps this workload off the cluster).
       # Each host advertises the same route under its own Tailscale hostname,
       # for redundancy - Tailscale supports more than one subnet router for
       # a given CIDR.
@@ -486,9 +485,8 @@ jobs:
           NTP_SERVER: ${{ vars.NTP_SERVER }}
           DOMAIN: ${{ vars.DOMAIN }}
           # Shared secret the VM's console-log Scheduled Task sends as
-          # X-Vm-Log-Token to Aerie.Api's /api/vm-console-logs (see
-          # VmConsoleLogsController and cd.yml). Nothing issues it - mint one
-          # with scripts/secrets/new-shared-secret.sh.
+          # X-Vm-Log-Token to the log receiver's /api/vm-console-logs. Nothing
+          # issues it - mint one with scripts/secrets/new-shared-secret.sh.
           #
           # This workflow degrades rather than fails if it's unset (the VM
           # builds, it just ships no console lines) because a node that won't
