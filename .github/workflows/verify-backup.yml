@@ -9,10 +9,12 @@
 #
 # One qualification on "read-only", and it is the script's own: two of this
 # phase's exit criteria - that `cutover-final` is still in both restic
-# repositories, and that the newest snapshot in each holds all three files -
-# need `restic` run against those repositories, which no long-lived pod in
-# this cluster can do. Test-Backup.ps1 creates one short-lived Job built from
-# the live aerie-backup CronJob's own pod template, runs `snapshots`, `ls` and
+# repositories, and that the newest snapshot in each holds every dump the
+# backup role currently owns, plus the parameter export - need `restic` run
+# against those repositories, which no long-lived pod in this cluster can do.
+# Test-Backup.ps1 creates one short-lived Job built from the live
+# aerie-backup CronJob's own pod template, discovers the expected database
+# list the same way the nightly backup does, runs `snapshots`, `ls` and
 # `dump` in it, and deletes it. Nothing it runs writes to a repository or
 # takes an exclusive lock. Pass -SkipResticProbe to refuse even that, at the
 # cost of a gate that reports two of the phase's most important facts as
