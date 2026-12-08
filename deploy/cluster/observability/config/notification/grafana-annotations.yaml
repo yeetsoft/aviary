@@ -1,5 +1,5 @@
-# Every Flux reconcile that matters to
-# a deploy, as a vertical line on every Grafana dashboard in the instance.
+# A Flux reconcile that matters to a deploy, as a vertical line on every
+# Grafana dashboard in the instance.
 #
 # The point is correlation, not notification. "Longhorn started rebuilding at
 # 4:02" and "we deployed at 4:01" is a question the Longhorn dashboard cannot
@@ -23,13 +23,18 @@
 # not a typo: Alert and Provider are v1beta3, while Receiver (Phase 2 of the
 # plan, not yet written) is v1.
 #
-# Namespace flux-system for all three objects: an Alert can only name a
-# Provider in its own namespace, and every object in eventSources below is
-# itself a flux-system object - including the `aerie` HelmRelease, which
-# reconciles *into* the aerie namespace (targetNamespace) but lives here. No
+# Namespace flux-system throughout: an Alert can only name a Provider in its
+# own namespace, the Provider reads its Secret from beside itself, and every
+# object in eventSources below is itself a flux-system object. No
 # cross-namespace reference is involved anywhere, which also means none of
 # this is affected if notification-controller is ever run with
 # --no-cross-namespace-refs.
+#
+# **An installation marks its own layers with an Alert of its own**, declared
+# in its own repository: in flux-system, under a name other than
+# grafana-annotations, with providerRef naming the `grafana` Provider below,
+# eventSeverity info, and its own Kustomizations and HelmReleases as
+# eventSources. It does not add them to the Alert below.
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1beta3
 kind: Provider
@@ -70,30 +75,25 @@ spec:
   # successful deploy is the change a timeline needs marked. Errors still
   # arrive - `info` means info and above, not info only.
   eventSeverity: info
-  # The four Kustomizations whose reconcile can change what is running, plus
-  # the HelmRelease that actually rolls the pods. Deliberately not `name: '*'`
-  # over every Kustomization: infra-controllers, observability-controllers and
-  # the rest reconcile on their own intervals for reasons that have nothing to
-  # do with a deploy, and an annotation stream that marks everything marks
-  # nothing.
+  # Each is a Kustomization the platform declares whose reconcile changes what
+  # runs: site-config applies the site repository, which is where a new image
+  # tag arrives, and infra-config applies the cluster-wide configuration the
+  # other layers depend on. Only objects the platform declares belong here; an
+  # installation's go in its own Alert (see the top of this file).
+  #
+  # Deliberately not `name: '*'` over every Kustomization: infra-controllers,
+  # observability-controllers and the rest reconcile on their own intervals for
+  # reasons that have nothing to do with a deploy, and an annotation stream
+  # that marks everything marks nothing.
   #
   # ../../../site.yaml's site-source and ../../../data.yaml's data-cluster are
-  # left out for the same reason - a GitRepository fetching a new revision is
+  # left out for the same reason - declaring where the site repository is is
   # not yet a deploy, and data-cluster is the Postgres cluster itself rather
-  # than a schema change.
+  # than a release.
   eventSources:
-    - kind: Kustomization
-      name: apps
-      namespace: flux-system
     - kind: Kustomization
       name: site-config
       namespace: flux-system
     - kind: Kustomization
-      name: data-schema
-      namespace: flux-system
-    - kind: Kustomization
       name: infra-config
-      namespace: flux-system
-    - kind: HelmRelease
-      name: aerie
       namespace: flux-system
