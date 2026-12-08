@@ -155,18 +155,18 @@ and counts tables. To do it by hand:
 
 ```sh
 # What is in the newest snapshot, and when it was taken. Host is always
-# `aerie` and the tag is always `daily`. The paths are fixed for a given
-# installation - cluster-backup.sh dumps one file per database the role
-# owns, so this installation's list is always the same three until a
-# database is added or dropped - which is what makes `restic dump` below
-# able to name a file.
+# `aerie` and the tag is always `daily`. The paths are not fixed across
+# installations - cluster-backup.sh dumps one file per database the role
+# owns, discovered at run time, so `ls` below is how you find out what is
+# actually there before naming a file to `restic dump`.
 restic -r /mnt/restic-local snapshots latest --json \
   | jq -r '.[] | "\(.short_id) \(.time) host=\(.hostname) tags=\(.tags|join(","))"'
 restic -r /mnt/restic-local ls latest --json \
   | jq -r 'select(.struct_type=="node") | .path'
 #   /tmp/aerie-backup/aerie.dump
 #   /tmp/aerie-backup/parameters.json
-#   /tmp/aerie-backup/quartz.dump
+#   (and one more <database>.dump per database the role owns beyond the
+#    bootstrap one, if any)
 
 # Pull one dump out without restoring the whole snapshot.
 restic -r /mnt/restic-local dump latest /tmp/aerie-backup/aerie.dump > aerie.dump

@@ -28,17 +28,19 @@
 
     **The one exception to read-only, and it is deliberate.** Two of this
     phase's exit criteria - that `cutover-final` is still in both restic
-    repositories, and that the newest snapshot in each holds all three files -
-    cannot be answered by reading Kubernetes objects. They need `restic` run
-    against both repositories with the repository password, and nothing
-    long-lived in this cluster has both. So the probe stage creates one
-    short-lived Job in the `aerie` namespace, **built from the live
-    aerie-backup CronJob's own pod template** so it inherits that job's image,
-    credentials and mounts rather than restating them, replaces its command
-    with three read-only restic calls, reads its log and deletes it. It runs
-    `snapshots`, `ls` and `dump`: no `backup`, no `forget`, no `prune`, and
-    nothing that takes an exclusive lock. The alternative was to report two of
-    the phase's most important facts as unprovable, which is worse.
+    repositories, and that the newest snapshot in each holds every dump the
+    backup role currently owns, plus the parameter export - cannot be
+    answered by reading Kubernetes objects. They need `restic` run against
+    both repositories with the repository password, and nothing long-lived in
+    this cluster has both. So the probe stage creates one short-lived Job in
+    the `aerie` namespace, **built from the live aerie-backup CronJob's own
+    pod template** so it inherits that job's image, credentials and mounts
+    rather than restating them, discovers the expected database list the same
+    way the nightly backup does, replaces its command with three read-only
+    restic calls, reads its log and deletes it. It runs `snapshots`, `ls` and
+    `dump`: no `backup`, no `forget`, no `prune`, and nothing that takes an
+    exclusive lock. The alternative was to report two of the phase's most
+    important facts as unprovable, which is worse.
 
     Stages:
       1. Preflight   - the SSH key resolves, the client is present, the node
@@ -95,6 +97,7 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
+. (Join-Path $PSScriptRoot '..\lib\AerieBackupExpectations.ps1')
 
 # The staleness thresholds, mirroring
 # deploy/cluster/observability/config/alerts/backup.yaml. They are constants
@@ -104,10 +107,6 @@ Set-StrictMode -Version Latest
 # this script following.
 $BackupMaxAgeHours = 36
 $VerifyMaxAgeDays = 10
-
-# 8b.5's staging path, which is fixed precisely so that a name can be asserted
-# (and so that restic's retention grouping works - finding 9).
-$ExpectedSnapshotFiles = @('aerie.dump', 'quartz.dump', 'parameters.json')
 
 # 8a.3's label, and the class whose PVCs define the set it must equal.
 $CriticalVolumeLabel = 'recurring-job-group.longhorn.io/aerie-critical'
@@ -439,8 +438,18 @@ try {
         # restic only. `snapshots`, `ls` and `dump` read; none of them takes
         # the exclusive lock that `forget --prune` does, so this cannot
         # collide with the nightly job even if it runs at 03:10 exactly.
+        #
+        # One query first, outside the per-repository loop: what the backup
+        # should hold is a property of the role, not of either repository, so
+        # ./discover-databases.sh runs once and the list is checked against
+        # both. It inherits PGHOST/PGPORT/PGUSER/PGPASSWORD from this same
+        # pod template - the credential the nightly dump itself connects
+        # with - so this needs no credential of its own.
         $resticScript = @'
 set -u
+echo "--- databases"
+/app/scripts/discover-databases.sh 2>/dev/null || echo ERROR
+echo "--- enddatabases"
 for REPO in "$RESTIC_REPOSITORY_LOCAL" "$RESTIC_REPOSITORY_S3"; do
   echo "--- repo $REPO"
   echo "--- cutover"
@@ -712,11 +721,31 @@ echo "--- resticend"
 
     # -- 8b.6 and 8b.5/8b.7: what is actually in the repositories.
     if ($null -eq $resticProbeOutput) {
-        foreach ($name in @('cutover-final in both repos', 'Newest snapshot holds all three files')) {
-            Add-Check -Step '8b.6' -Name $name -Status 'Fail' -Detail "not evaluated: $resticProbeError"
-        }
+        Add-Check -Step '8b.6' -Name 'cutover-final in both repos' -Status 'Fail' -Detail "not evaluated: $resticProbeError"
+        Add-Check -Step '8b.5' -Name 'Newest snapshot holds every expected dump' -Status 'Fail' -Detail "not evaluated: $resticProbeError"
     }
     else {
+        # What a sound snapshot should hold - discover-databases.sh, run once
+        # before the per-repository loop below, since what the backup should
+        # cover is a property of the role, not of either repository. Stripped
+        # out of the log before the repository blocks are split, so it is
+        # never mistaken for one.
+        $expectedFiles = $null
+        $databasesError = $null
+        if ($resticProbeOutput -match '(?ms)^--- databases\r?\n(.*?)^--- enddatabases') {
+            $databasesBlock = $Matches[1].Trim()
+            if ($databasesBlock -eq 'ERROR' -or [string]::IsNullOrWhiteSpace($databasesBlock)) {
+                $databasesError = 'discover-databases.sh did not return a database list inside the probe Job'
+            }
+            else {
+                $expectedFiles = Get-AerieExpectedBackupFiles -Databases @($databasesBlock -split "`r?`n" | Where-Object { $_ })
+            }
+            $resticProbeOutput = $resticProbeOutput -replace '(?ms)^--- databases\r?\n.*?^--- enddatabases\r?\n', ''
+        }
+        else {
+            $databasesError = 'the probe log has no --- databases section - discover-databases.sh did not run'
+        }
+
         # The log is one block per repository: a `--- repo <path>` marker, then
         # the three answers. Split on the marker so a two-repo run is checked
         # as two independent results rather than as one merged blob.
@@ -750,32 +779,35 @@ echo "--- resticend"
 
         if ($repoResults.Count -lt 2) {
             Add-Check -Step '8b.6' -Name 'cutover-final in both repos' -Status 'Fail' -Detail "the probe reported $($repoResults.Count) repository block(s), not 2"
-            Add-Check -Step '8b.5' -Name 'Newest snapshot holds all three files' -Status 'Fail' -Detail "the probe reported $($repoResults.Count) repository block(s), not 2"
+            Add-Check -Step '8b.5' -Name 'Newest snapshot holds every expected dump' -Status 'Fail' -Detail "the probe reported $($repoResults.Count) repository block(s), not 2"
         }
         else {
-            # An empty result is a failure here, and the empty *repository*
-            # case is not a special case worth carving out: a repository with
-            # no cutover-final snapshot on an installation that had one is
-            # exactly what 8b.6 exists to catch. A fresh installation that
-            # never had one will fail this check and should read 8b.6 before
-            # deleting it.
-            $withoutCutover = @($repoResults | Where-Object { $_.Cutover -eq '[]' -or $_.Cutover -eq 'ERROR' -or -not $_.Cutover })
-            if ($withoutCutover.Count -eq 0) {
-                Add-Check -Step '8b.6' -Name 'cutover-final in both repos' -Status 'Pass' -Detail "$($repoResults.Count) repo(s), each holding the tagged snapshot"
+            # An empty result is not a special case worth carving out here -
+            # Test-AerieCutoverAgreement passes it on its own, distinctly from
+            # the two repositories disagreeing, which is this check's failure.
+            $cutoverByRepo = [ordered]@{}
+            foreach ($result in $repoResults) {
+                $cutoverByRepo[$result.Repo] = -not ($result.Cutover -eq '[]' -or $result.Cutover -eq 'ERROR' -or -not $result.Cutover)
             }
-            else {
-                Add-Check -Step '8b.6' -Name 'cutover-final in both repos' -Status 'Fail' -Detail "missing from: $(($withoutCutover | ForEach-Object { $_.Repo }) -join ', ')"
-            }
+            $cutoverVerdict = Test-AerieCutoverAgreement -Repositories $cutoverByRepo
+            Add-Check -Step '8b.6' -Name 'cutover-final in both repos' -Status $(if ($cutoverVerdict.Passed) { 'Pass' } else { 'Fail' }) -Detail $cutoverVerdict.Detail
 
-            $incomplete = @($repoResults | Where-Object {
-                    $names = @($_.Files | ForEach-Object { ($_ -split '/')[-1] })
-                    @($ExpectedSnapshotFiles | Where-Object { $names -notcontains $_ }).Count -gt 0
-                })
-            if ($incomplete.Count -eq 0) {
-                Add-Check -Step '8b.5' -Name 'Newest snapshot holds all three files' -Status 'Pass' -Detail ($ExpectedSnapshotFiles -join ', ')
+            if ($databasesError) {
+                Add-Check -Step '8b.5' -Name 'Newest snapshot holds every expected dump' -Status 'Fail' -Detail "not evaluated: $databasesError"
             }
             else {
-                Add-Check -Step '8b.5' -Name 'Newest snapshot holds all three files' -Status 'Fail' -Detail "incomplete in: $(($incomplete | ForEach-Object { $_.Repo }) -join ', ')"
+                $incomplete = @($repoResults | ForEach-Object {
+                        $names = @($_.Files | ForEach-Object { ($_ -split '/')[-1] })
+                        $missing = Test-AerieBackupFilesComplete -Expected $expectedFiles -Actual $names
+                        if ($missing.Count -gt 0) { [pscustomobject]@{ Repo = $_.Repo; Missing = $missing } }
+                    })
+                if ($incomplete.Count -eq 0) {
+                    Add-Check -Step '8b.5' -Name 'Newest snapshot holds every expected dump' -Status 'Pass' -Detail ($expectedFiles -join ', ')
+                }
+                else {
+                    $detail = ($incomplete | ForEach-Object { "$($_.Repo) missing $($_.Missing -join ', ')" }) -join '; '
+                    Add-Check -Step '8b.5' -Name 'Newest snapshot holds every expected dump' -Status 'Fail' -Detail $detail
+                }
             }
 
             # 8b.7: the export is only an answer if it captured the tree. The

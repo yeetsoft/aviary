@@ -1,9 +1,10 @@
 <#
 .SYNOPSIS
-    Restores the `aerie` and `quartz` databases out of a restic snapshot into
-    a throwaway Postgres, and reads the parameter tree back out of the same
-    snapshot - against both repositories, in one command. The cluster plan
-    Phase 8b.15, as a script rather than as a procedure someone follows.
+    Restores every database the backup role owns - discovered from the
+    cluster, never named here - out of a restic snapshot into a throwaway
+    Postgres, and reads the parameter tree back out of the same snapshot -
+    against both repositories, in one command. The cluster plan Phase 8b.15,
+    as a script rather than as a procedure someone follows.
 
 .DESCRIPTION
     8b.15 was written expecting a person to follow docs/disaster-recovery.md
@@ -22,10 +23,10 @@
     one snapshot:
 
       1. The logical database backup. `restic restore` of the newest `daily`
-         snapshot, `pg_restore` of both dumps into a Postgres this script
-         stands up inside the Job's own /tmp and tears down after, and a table
-         count for each - compared against the live database rather than
-         against a number written down here.
+         snapshot, `pg_restore` of every dump it holds into a Postgres this
+         script stands up inside the Job's own /tmp and tears down after, and
+         a table count for each - compared against the live database of the
+         same name rather than against a number written down here.
       2. The `/aerie/*` parameter export (8b.7). Every parameter name the
          snapshot carries, checked as a superset of every `required: true`
          entry in scripts/secrets/parameters.json, plus a proof that the
@@ -129,11 +130,7 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
-
-# 8b.5's staging path is fixed precisely so that a name can be asserted, and
-# the export lands beside the dumps in the same snapshot (8b.7) rather than in
-# one of its own - which is what lets a single restore prove both mechanisms.
-$ExpectedSnapshotFiles = @('aerie.dump', 'quartz.dump', 'parameters.json')
+. (Join-Path $PSScriptRoot '..\lib\AerieBackupExpectations.ps1')
 
 # The parameter whose value the snapshot must contain a matching copy of. This
 # is the root-of-trust claim in docs/disaster-recovery.md, stated as an
@@ -254,8 +251,14 @@ function ConvertFrom-SchemaBreakdown {
         ordinary, and self-correcting by tomorrow. A restored database missing
         a whole schema is a schema whose tables the backup is not carrying,
         which is silent, permanent, and the thing a rehearsal exists to find.
+
+        -AllowEmptyString matters here, not just -AllowNull: a database with
+        no non-system schema emits its line as `_schemas=` - present, and
+        empty - and a Mandatory [string] parameter refuses an empty string
+        by default even where it allows $null. Without it, the exact
+        zero-schemas case this check is meant to pass crashed instead.
     #>
-    param([Parameter(Mandatory)][AllowNull()][string]$Text)
+    param([Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Text)
     $result = [ordered]@{}
     if ([string]::IsNullOrWhiteSpace($Text)) { return $result }
     foreach ($pair in ($Text -split ',')) {
@@ -418,10 +421,26 @@ WANT_HASH=$(printf '%s' "$RESTIC_PASSWORD" | sha256sum | cut -d" " -f1)
 NONSYSTEM="table_schema NOT IN ('pg_catalog','information_schema')"
 SCHEMA_BREAKDOWN="SELECT string_agg(s || ':' || c, ',' ORDER BY s) FROM (SELECT table_schema s, count(*) c FROM information_schema.tables WHERE $NONSYSTEM GROUP BY 1) t"
 
-LIVE_TABLES=$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d aerie -tAc \
-  "SELECT count(*) FROM information_schema.tables WHERE $NONSYSTEM" 2>/dev/null | tr -d " ")
-LIVE_SCHEMAS=$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d aerie -tAc \
-  "$SCHEMA_BREAKDOWN" 2>/dev/null | tr -d " ")
+# What the backup should hold, asked of the cluster once rather than named
+# here - the same rule and the same script ./cluster-backup.sh and
+# Test-Backup.ps1 use (AV-33, AV-34), so a database added or dropped changes
+# what this rehearsal expects without anyone editing this file. Reported in
+# its own section before any repository is touched, so a failure to discover
+# at all is visible rather than silently emptying every repository's loop.
+echo "=== databases"
+if DATABASES=$(/app/scripts/discover-databases.sh 2>/dev/null); then
+  printf '%s\n' "$DATABASES"
+else
+  echo "error:discover-databases.sh failed"
+  DATABASES=""
+fi
+echo "=== enddatabases"
+
+# Newline only, for every loop below over $DATABASES: a database name
+# ./discover-databases.sh already validated could still legitimately carry a
+# space, which the default IFS would turn into two words.
+IFS='
+'
 
 rehearse() {
   LABEL="$1"
@@ -433,8 +452,6 @@ rehearse() {
     return
   fi
   echo "repository=$REPO"
-  echo "live_aerie_tables=${LIVE_TABLES:-}"
-  echo "live_aerie_schemas=${LIVE_SCHEMAS:-}"
 
   SCRATCH=$(mktemp -d) || { echo "error:could not create a scratch directory"; return; }
   PGDATA="$SCRATCH/pgdata"
@@ -451,10 +468,10 @@ rehearse() {
   echo "snapshot_id=$(echo "$SNAPSHOT_JSON" | jq -r '.[-1].short_id // empty')"
   echo "snapshot_time=$(echo "$SNAPSHOT_JSON" | jq -r '.[-1].time // empty')"
 
-  # 2. The restore. The whole snapshot rather than three `restic dump`s: this
-  #    is the procedure the weekly verify Job runs and the one the document
-  #    describes, and restoring all three files together is what proves they
-  #    are in fact all three in the same snapshot.
+  # 2. The restore. The whole snapshot rather than one `restic dump` per file:
+  #    this is the procedure the weekly verify Job runs and the one the
+  #    document describes, and restoring every file together is what proves
+  #    they are in fact all in the same snapshot.
   RESTORE_OUT=$(restic -r "$REPO" restore latest --tag daily --target "$SCRATCH/restored" 2>&1)
   if [ $? -ne 0 ]; then
     echo "error:restore failed: $(echo "$RESTORE_OUT" | tr "\n" " " | cut -c1-300)"
@@ -465,41 +482,67 @@ rehearse() {
   # Found by name, not by path, for the reason cluster-verify.sh gives: the
   # snapshot records the absolute staging path cluster-backup.sh wrote from,
   # and this should not have to agree with that string to work against an
-  # older snapshot.
-  AERIE_DUMP=$(find "$SCRATCH/restored" -name aerie.dump | head -1)
-  QUARTZ_DUMP=$(find "$SCRATCH/restored" -name quartz.dump | head -1)
+  # older snapshot. Looked up by $DATABASES rather than listed with `find
+  # -name '*.dump'`, because a database this role currently owns and whose
+  # dump the snapshot is missing has to be named as missing - a dump found by
+  # globbing would simply not appear, and nothing downstream would say why.
   PARAMS_FILE=$(find "$SCRATCH/restored" -name parameters.json | head -1)
   FOUND=""
-  [ -n "$AERIE_DUMP" ] && FOUND="$FOUND aerie.dump"
-  [ -n "$QUARTZ_DUMP" ] && FOUND="$FOUND quartz.dump"
+  DUMP_FOUND_ANY=0
+  for DB in $DATABASES; do
+    if [ -n "$(find "$SCRATCH/restored" -name "$DB.dump" | head -1)" ]; then
+      FOUND="$FOUND $DB.dump"
+      DUMP_FOUND_ANY=1
+    fi
+  done
   [ -n "$PARAMS_FILE" ] && FOUND="$FOUND parameters.json"
-  echo "files=$(echo $FOUND)"
+  # A parameter expansion trim, not the `echo $FOUND` word-splitting trick
+  # used elsewhere in this tree: IFS is narrowed to newline-only above, so an
+  # unquoted expansion no longer splits on the plain spaces FOUND is built
+  # with.
+  echo "files=${FOUND# }"
 
   # 3. A Postgres that exists for the length of this function. Same image as
   #    the cluster's own major version (containers/backup/Dockerfile pins it
   #    to the CNPG tag), so a restore that works here works there.
-  if [ -n "$AERIE_DUMP" ] || [ -n "$QUARTZ_DUMP" ]; then
+  if [ "$DUMP_FOUND_ANY" -eq 1 ]; then
     if initdb -D "$PGDATA" -U rehearsal --auth=trust >/dev/null 2>&1 &&
        pg_ctl -D "$PGDATA" -o "-p 5433 -k $SCRATCH" -w start -l "$SCRATCH/pg.log" >/dev/null 2>&1; then
 
-      for PAIR in "aerie:$AERIE_DUMP" "quartz:$QUARTZ_DUMP"; do
-        NAME="${PAIR%%:*}"
-        DUMP="${PAIR#*:}"
+      for DB in $DATABASES; do
+        DUMP=$(find "$SCRATCH/restored" -name "$DB.dump" | head -1)
+
+        # The number to compare this database's restored table count
+        # against, read from the live database of the same name rather than
+        # from one hardcoded `aerie` - every discovered database gets this
+        # comparison now, not only the bootstrap one.
+        LIVE_TABLES=$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB" -tAc \
+          "SELECT count(*) FROM information_schema.tables WHERE $NONSYSTEM" 2>/dev/null | tr -d " ")
+        LIVE_SCHEMAS=$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$DB" -tAc \
+          "$SCHEMA_BREAKDOWN" 2>/dev/null | tr -d " ")
+        echo "${DB}_live_tables=${LIVE_TABLES:-}"
+        echo "${DB}_live_schemas=${LIVE_SCHEMAS:-}"
+
+        # A database this role owns with no dump in the snapshot has no
+        # restore to run - its absence is what "files" above already names,
+        # and leaving ${DB}_tables unset here (rather than printing a
+        # misleading 0) is what tells the live/restore comparison below not
+        # to treat it as a legitimately empty restore.
         [ -z "$DUMP" ] && continue
 
-        createdb -h "$SCRATCH" -p 5433 -U rehearsal "${NAME}_rehearsal" >/dev/null 2>&1
+        createdb -h "$SCRATCH" -p 5433 -U rehearsal "${DB}_rehearsal" >/dev/null 2>&1
 
         # --no-owner --no-privileges because the roles the dump names exist in
         # the cluster and not in this five-second instance; no --clean because
         # the database was created empty a line ago. Errors are counted rather
         # than fatal: a restore that emits warnings and still lands every
         # table is a different finding from one that lands nothing.
-        RESTORE_LOG="$SCRATCH/$NAME-restore.log"
+        RESTORE_LOG="$SCRATCH/$DB-restore.log"
         pg_restore --no-owner --no-privileges -h "$SCRATCH" -p 5433 -U rehearsal \
-          -d "${NAME}_rehearsal" "$DUMP" > "$RESTORE_LOG" 2>&1
-        echo "${NAME}_restore_exit=$?"
+          -d "${DB}_rehearsal" "$DUMP" > "$RESTORE_LOG" 2>&1
+        echo "${DB}_restore_exit=$?"
         RESTORE_ERRORS=$(grep -c "^pg_restore: error" "$RESTORE_LOG" 2>/dev/null)
-        echo "${NAME}_restore_errors=${RESTORE_ERRORS:-0}"
+        echo "${DB}_restore_errors=${RESTORE_ERRORS:-0}"
 
         # Counted the same way on both sides, and broken down per schema
         # beside it. The breakdown is the assertion that matters: a total that
@@ -507,9 +550,9 @@ rehearse() {
         # present live and absent from the restore is a schema whose tables
         # the backup is not carrying, and only the per-schema line can tell
         # those two apart.
-        echo "${NAME}_tables=$(psql -h "$SCRATCH" -p 5433 -U rehearsal -d "${NAME}_rehearsal" -tAc \
+        echo "${DB}_tables=$(psql -h "$SCRATCH" -p 5433 -U rehearsal -d "${DB}_rehearsal" -tAc \
           "SELECT count(*) FROM information_schema.tables WHERE $NONSYSTEM" 2>/dev/null | tr -d " ")"
-        echo "${NAME}_schemas=$(psql -h "$SCRATCH" -p 5433 -U rehearsal -d "${NAME}_rehearsal" -tAc \
+        echo "${DB}_schemas=$(psql -h "$SCRATCH" -p 5433 -U rehearsal -d "${DB}_rehearsal" -tAc \
           "$SCHEMA_BREAKDOWN" 2>/dev/null | tr -d " ")"
       done
 
@@ -642,6 +685,36 @@ rehearse() {
 
     $nowUtc = (Get-Date).ToUniversalTime()
 
+    # -- What the backup should hold, asked of the cluster once rather than
+    #    named here (AV-33, AV-34) - reported in its own section before any
+    #    repository's, and shared by every repository below since it is a
+    #    property of the role, not of either repository.
+    $databasesError = $null
+    $discoveredDatabases = @()
+    if ($rehearsalOutput -match '(?ms)^=== databases\r?\n(.*?)^=== enddatabases') {
+        $databasesLines = @($Matches[1].Trim() -split "`r?`n" | Where-Object { $_ })
+        $errorLines = @($databasesLines | Where-Object { $_ -match '^error:' })
+        if ($errorLines.Count -gt 0) {
+            $databasesError = ($errorLines -join '; ') -replace '^error:', ''
+        }
+        elseif ($databasesLines.Count -eq 0) {
+            $databasesError = 'discover-databases.sh returned no database name'
+        }
+        else {
+            $discoveredDatabases = $databasesLines
+        }
+    }
+    else {
+        $databasesError = 'the rehearsal log has no === databases section - discover-databases.sh did not run'
+    }
+    $expectedFiles = if ($databasesError) { $null } else { Get-AerieExpectedBackupFiles -Databases $discoveredDatabases }
+    if ($databasesError) {
+        Add-Check -Scope 'job' -Name 'What the backup should hold was discovered' -Status 'Fail' -Detail $databasesError
+    }
+    else {
+        Add-Check -Scope 'job' -Name 'What the backup should hold was discovered' -Status 'Pass' -Detail "$($discoveredDatabases.Count) database(s): $($discoveredDatabases -join ', ')"
+    }
+
     foreach ($repository in $repositoriesToRehearse) {
         $section = Get-RehearsalSection -Output $rehearsalOutput -Name $repository
 
@@ -686,19 +759,26 @@ rehearse() {
             }
         }
 
-        # -- All three files, in one snapshot. 8b.7's whole claim.
+        # -- Every expected dump, in one snapshot. 8b.7's whole claim,
+        #    generalized off whatever databases the role currently owns.
         $restoredFiles = @(([string](Get-SectionValue -Section $section -Key 'files')) -split '\s+' | Where-Object { $_ })
-        $missingFiles = @($ExpectedSnapshotFiles | Where-Object { $_ -notin $restoredFiles })
-        if ($missingFiles.Count -gt 0) {
-            Add-Check -Scope $repository -Name 'The snapshot holds all three files' -Status 'Fail' -Detail "missing $($missingFiles -join ', ') - restored $(if ($restoredFiles) { $restoredFiles -join ', ' } else { 'nothing' })"
+        if ($databasesError) {
+            Add-Check -Scope $repository -Name 'The snapshot holds every expected dump' -Status 'Fail' -Detail "not evaluated: $databasesError"
         }
         else {
-            Add-Check -Scope $repository -Name 'The snapshot holds all three files' -Status 'Pass' -Detail ($ExpectedSnapshotFiles -join ', ')
+            $missingFiles = Test-AerieBackupFilesComplete -Expected $expectedFiles -Actual $restoredFiles
+            if ($missingFiles.Count -gt 0) {
+                Add-Check -Scope $repository -Name 'The snapshot holds every expected dump' -Status 'Fail' -Detail "missing $($missingFiles -join ', ') - restored $(if ($restoredFiles) { $restoredFiles -join ', ' } else { 'nothing' })"
+            }
+            else {
+                Add-Check -Scope $repository -Name 'The snapshot holds every expected dump' -Status 'Pass' -Detail ($expectedFiles -join ', ')
+            }
         }
 
-        # -- The restores themselves.
-        $liveTables = Get-SectionInt -Section $section -Key 'live_aerie_tables'
-        foreach ($database in @('aerie', 'quartz')) {
+        # -- The restores themselves, and each against the live database of
+        #    the same name - every discovered database, not only the
+        #    bootstrap one.
+        foreach ($database in $discoveredDatabases) {
             $exitCode = Get-SectionInt -Section $section -Key "${database}_restore_exit"
             $errorCount = Get-SectionInt -Section $section -Key "${database}_restore_errors"
             $tableCount = Get-SectionInt -Section $section -Key "${database}_tables"
@@ -718,46 +798,54 @@ rehearse() {
             else {
                 Add-Check -Scope $repository -Name "$database restores" -Status 'Pass' -Detail "$tableCount table(s), pg_restore clean"
             }
-        }
 
-        # -- The restored database against the live one, per schema. The
-        #    numbers come from the cluster rather than from this file, so a
-        #    migration that adds a table does not become a failing rehearsal
-        #    three months later - and a schema that stops being backed up
-        #    does, which is the asymmetry that matters.
-        $aerieTables = Get-SectionInt -Section $section -Key 'aerie_tables'
-        $liveSchemas = ConvertFrom-SchemaBreakdown (Get-SectionValue -Section $section -Key 'live_aerie_schemas')
-        $restoredSchemas = ConvertFrom-SchemaBreakdown (Get-SectionValue -Section $section -Key 'aerie_schemas')
+            # -- The restored database against the live one, per schema. The
+            #    numbers come from the cluster rather than from this file, so
+            #    a migration that adds a table does not become a failing
+            #    rehearsal three months later - and a schema that stops being
+            #    backed up does, which is the asymmetry that matters.
+            #
+            #    The guard below checks the raw emitted value against $null,
+            #    not the parsed schema count against zero: a live database
+            #    that legitimately has no schemas still emits its (empty)
+            #    line, and that is a pass against an equally-empty restore,
+            #    not "nothing was compared".
+            $liveTablesThis = Get-SectionInt -Section $section -Key "${database}_live_tables"
+            $liveSchemasRaw = Get-SectionValue -Section $section -Key "${database}_live_schemas"
+            $restoredSchemasRaw = Get-SectionValue -Section $section -Key "${database}_schemas"
 
-        if ($null -eq $liveTables -or $null -eq $aerieTables -or $liveSchemas.Count -eq 0 -or $restoredSchemas.Count -eq 0) {
-            Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Fail' -Detail 'one side of the comparison is missing, so nothing was compared'
-        }
-        else {
-            $absentSchemas = @($liveSchemas.Keys | Where-Object { -not $restoredSchemas.Contains($_) })
-            $newSchemas = @($restoredSchemas.Keys | Where-Object { -not $liveSchemas.Contains($_) })
-            $liveSummary = (($liveSchemas.Keys | ForEach-Object { "$_ $($liveSchemas[$_])" }) -join ', ')
-
-            if ($absentSchemas.Count -gt 0) {
-                Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Fail' -Detail "the backup carries no tables at all for: $($absentSchemas -join ', ') - a schema's data is not being backed up, and a table count would not have shown it"
-            }
-            elseif ($newSchemas.Count -gt 0) {
-                Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Warn' -Detail "restored $($newSchemas -join ', ') which the live database no longer has - a schema dropped since the snapshot"
+            if ($null -eq $liveTablesThis -or $null -eq $tableCount -or $null -eq $liveSchemasRaw -or $null -eq $restoredSchemasRaw) {
+                Add-Check -Scope $repository -Name "Every live schema of $database is in the restore" -Status 'Fail' -Detail 'one side of the comparison is missing, so nothing was compared'
             }
             else {
-                Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Pass' -Detail "$($liveSchemas.Count) schema(s): $liveSummary"
-            }
+                $liveSchemas = ConvertFrom-SchemaBreakdown $liveSchemasRaw
+                $restoredSchemas = ConvertFrom-SchemaBreakdown $restoredSchemasRaw
+                $absentSchemas = @($liveSchemas.Keys | Where-Object { -not $restoredSchemas.Contains($_) })
+                $newSchemas = @($restoredSchemas.Keys | Where-Object { -not $liveSchemas.Contains($_) })
+                $liveSummary = (($liveSchemas.Keys | ForEach-Object { "$_ $($liveSchemas[$_])" }) -join ', ')
 
-            if ($liveTables -eq $aerieTables) {
-                Add-Check -Scope $repository -Name 'Restored aerie matches the live table count' -Status 'Pass' -Detail "$aerieTables table(s) across $($restoredSchemas.Count) schema(s), same as live"
-            }
-            else {
-                $deltas = @(
-                    $liveSchemas.Keys | ForEach-Object {
-                        $restoredCount = if ($restoredSchemas.Contains($_)) { $restoredSchemas[$_] } else { 0 }
-                        if ($restoredCount -ne $liveSchemas[$_]) { "$_ $restoredCount vs $($liveSchemas[$_])" }
-                    } | Where-Object { $_ }
-                )
-                Add-Check -Scope $repository -Name 'Restored aerie matches the live table count' -Status 'Warn' -Detail "restored $aerieTables vs live $liveTables ($($deltas -join '; ')) - expected after a migration since the snapshot, a finding otherwise"
+                if ($absentSchemas.Count -gt 0) {
+                    Add-Check -Scope $repository -Name "Every live schema of $database is in the restore" -Status 'Fail' -Detail "the backup carries no tables at all for: $($absentSchemas -join ', ') - a schema's data is not being backed up, and a table count would not have shown it"
+                }
+                elseif ($newSchemas.Count -gt 0) {
+                    Add-Check -Scope $repository -Name "Every live schema of $database is in the restore" -Status 'Warn' -Detail "restored $($newSchemas -join ', ') which the live database no longer has - a schema dropped since the snapshot"
+                }
+                else {
+                    Add-Check -Scope $repository -Name "Every live schema of $database is in the restore" -Status 'Pass' -Detail "$($liveSchemas.Count) schema(s): $liveSummary"
+                }
+
+                if ($liveTablesThis -eq $tableCount) {
+                    Add-Check -Scope $repository -Name "Restored $database matches the live table count" -Status 'Pass' -Detail "$tableCount table(s) across $($restoredSchemas.Count) schema(s), same as live"
+                }
+                else {
+                    $deltas = @(
+                        $liveSchemas.Keys | ForEach-Object {
+                            $restoredCount = if ($restoredSchemas.Contains($_)) { $restoredSchemas[$_] } else { 0 }
+                            if ($restoredCount -ne $liveSchemas[$_]) { "$_ $restoredCount vs $($liveSchemas[$_])" }
+                        } | Where-Object { $_ }
+                    )
+                    Add-Check -Scope $repository -Name "Restored $database matches the live table count" -Status 'Warn' -Detail "restored $tableCount vs live $liveTablesThis ($($deltas -join '; ')) - expected after a migration since the snapshot, a finding otherwise"
+                }
             }
         }
 
