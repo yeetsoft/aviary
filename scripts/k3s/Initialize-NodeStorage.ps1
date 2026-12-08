@@ -112,7 +112,7 @@ param(
     [int]$DataDiskSizeGB = 200,
 
     # A VHDX is exactly the size it was created at, so this could be zero for
-    # Aerie's own nodes. It isn't, because passthrough of a whole physical
+    # Aviary's own nodes. It isn't, because passthrough of a whole physical
     # disk is a supported alternative (scripts/hyperv/README.md), and a "2TB"
     # disk is never 2 * 2^40 bytes.
     [ValidateRange(0, 50)]

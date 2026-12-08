@@ -58,7 +58,7 @@ RETRY_DELAY_SECONDS=5
 POLICY_BODY=$(cat <<'JSON'
 {
   "policy": {
-    "description": "Delete Aerie log indices after 30 days",
+    "description": "Delete Aviary log indices after 30 days",
     "default_state": "hot",
     "states": [
       { "name": "hot", "transitions": [{ "state_name": "delete", "conditions": { "min_index_age": "30d" } }] },

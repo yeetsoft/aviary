@@ -1,4 +1,4 @@
-# The cluster plan Phase 4b.6 - Aerie's Postgres, the centre of the phase.
+# The cluster plan Phase 4b.6 - Aviary's Postgres, the centre of the phase.
 # Listed after ./objectstore.yaml (4b.5) in ./kustomization.yaml so archiving
 # never starts against a destination that doesn't exist yet - see the ordering
 # note at the top of that file for what this guarantees and what it doesn't.

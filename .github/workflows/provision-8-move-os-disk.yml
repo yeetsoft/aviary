@@ -27,7 +27,7 @@
 #
 # Nothing here is a repository variable, and `destination_path` in particular
 # is not - it has no default either. Which volume on which host is the fast one
-# was measured per host and is a fact about one installation, not about Aerie -
+# was measured per host and is a fact about one installation, not about Aviary -
 # see docs/ethos.md, and scripts/hyperv/README.md's "Choosing the OS disk's
 # volume" for how to measure it. It is
 # not the same answer on every host: a host whose VM volume is already the

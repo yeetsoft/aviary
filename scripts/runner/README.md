@@ -1,6 +1,6 @@
 # Runner dependencies
 
-The tooling every Aerie workflow expects to find on the self-hosted Windows
+The tooling every Aviary workflow expects to find on the self-hosted Windows
 runner, installed by the pipeline itself rather than by hand.
 
 Two groups, for two reasons. The provisioning workflows have always needed the

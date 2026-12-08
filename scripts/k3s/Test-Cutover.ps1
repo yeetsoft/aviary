@@ -794,7 +794,7 @@ try {
                 $treeFiles = @($listing.StdOut -split "`r?`n" | Where-Object { $_ })
                 $missingAnchors = @(@('deploy/', 'scripts/', '.github/') | Where-Object { $anchor = $_; -not ($treeFiles | Where-Object { $_.StartsWith($anchor) } | Select-Object -First 1) })
                 if ($missingAnchors.Count -gt 0) {
-                    $failures.Add("HEAD under '$repositoryRootPath' contains no $($missingAnchors -join ', ') - $($treeFiles.Count) file(s) in the commit, so this is not an Aerie checkout.")
+                    $failures.Add("HEAD under '$repositoryRootPath' contains no $($missingAnchors -join ', ') - $($treeFiles.Count) file(s) in the commit, so this is not an Aviary checkout.")
                 }
             }
         }
