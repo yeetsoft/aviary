@@ -16,14 +16,13 @@
 -- name from the pod spec, the closest equivalent this cluster has - is what
 -- the default branch reads now.
 --
--- Override: Aerie.Api ships one container but fronts several web apps
--- (dashboard, admin, ...) via UiLogsController, which logs a structured
--- {Service} property (see Program.cs's JSON console formatter +
--- UiLogsController.cs). When present, State.Service wins over the
--- container-level default so those lines are attributed to the specific
--- frontend app instead of just "aerie-api" - unchanged from the compose
--- version, and the reason this file exists at all: it is also what puts a
--- Hyper-V console line under `vm-console.<VMName>` (VmConsoleLogsController.cs).
+-- Override: a container can front more than one logical service - a relay
+-- receiving another process's log lines, or one process fronting several web
+-- apps - by logging a structured JSON line whose `State.Service` property
+-- names the service that actually produced it. When present, State.Service
+-- wins over the container-level default so those lines are attributed to
+-- the specific service instead of just the container's name - unchanged
+-- from the compose version, and the reason this file exists at all.
 -- Precedence is unchanged: the container-level default first, `State.Service`
 -- overriding it.
 function set_service(tag, timestamp, record)
@@ -47,7 +46,7 @@ function set_service(tag, timestamp, record)
     return 0, timestamp, record
 end
 
--- Derives `aerie_revision` - the git commit of the Aerie build that produced
+-- Derives `aerie_revision` - the git commit of the build that produced
 -- the line - along with `aerie_sequence` and, on relayed lines only,
 -- `aerie_relay_revision`.
 --
@@ -60,11 +59,11 @@ end
 -- extra rule that set_service does not need and that this field cannot work
 -- without.
 --
--- **A relayed line never falls back to the container image.** Aerie.Api
--- receives browser log lines through UiLogsController and writes them out as
--- its own stdout, so the `kubernetes.container_image` on a dashboard log
--- record is *aerie-api's*. Defaulting from it would stamp every browser's
--- line with the API's revision, and "which devices are running an old bundle"
+-- **A relayed line never falls back to the container image.** A relaying
+-- application receives another process's log lines and writes them out as
+-- its own stdout, so the `kubernetes.container_image` on a relayed record is
+-- the relay's, not the originator's. Defaulting from it would stamp every
+-- relayed line with the relay's own revision, and "which devices are running an old bundle"
 -- - the question this field exists to answer - would return the same answer
 -- for every row. So when State.Service says the line came from somewhere
 -- else, the emitter's own claim is the only acceptable source, and its
@@ -94,8 +93,7 @@ end
 -- one version signal that tenant has. No code here changes for any of it.
 --
 -- **`service` does not tell the two apart, and it was never going to.** Both
--- Deployments name their container `api` (charts/aerie/templates/
--- api-deployment.yaml and deploy/cluster/hatch/app/deployment.yaml), so
+-- Deployments name their container `api`, so
 -- set_service above derives the same value for each. The field that separates
 -- them is kubernetes.namespace_name - `aerie` against `hatch` - which the
 -- ../fluent-bit.yaml kubernetes filter attaches to every record and nothing
@@ -113,7 +111,7 @@ local function nonempty(value)
 end
 
 -- The git sha out of a container image reference, or nil for anything that
--- isn't one of Aerie's own tag shapes.
+-- isn't one of this repository's own tag shapes.
 local function revision_from_image(image)
     if type(image) ~= "string" then
         return nil

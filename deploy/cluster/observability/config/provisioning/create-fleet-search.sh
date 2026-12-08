@@ -10,10 +10,10 @@
 # something is wrong.
 #
 # What it answers, read straight off the result: which distinct revisions are
-# in the fleet right now, which service each belongs to, and - because
-# UiLogsController attributes a browser's line to the browser rather than to
-# the API that relayed it - which physical devices are still running an old
-# bundle. Sorting by time descending rather than aggregating keeps it useful
+# in the fleet right now, which service each belongs to, and - because a
+# relaying application attributes a browser's line to the browser rather
+# than to the API that relayed it - which physical devices are still running
+# an old bundle. Sorting by time descending rather than aggregating keeps it useful
 # in Discover, where an operator can add `deviceId` or filter to one service
 # without leaving the saved object behind.
 #

@@ -1,8 +1,7 @@
 # AERIE-976 - what makes three replicas survive a node drain as three rather
 # than as one eviction wave.
 #
-# maxUnavailable: 1, not minAvailable, the choice
-# charts/aerie/templates/poddisruptionbudgets.yaml writes out at length: a PDB
+# maxUnavailable: 1, not minAvailable, because a PDB
 # expressed as a floor turns a planned reboot into a stuck `kubectl drain` the
 # moment the replica count changes underneath it, and a PDB that blocks
 # maintenance is worse than no PDB at all - it fails during the maintenance

@@ -391,11 +391,10 @@ spec:
                 app.kubernetes.io/name: '{{ template "traefik.name" . }}'
                 app.kubernetes.io/instance: '{{ template "traefik.instance-name" . }}'
             topologyKey: kubernetes.io/hostname
-    # maxUnavailable: 1, for the reason
-    # ../../../../charts/aerie/templates/poddisruptionbudgets.yaml already
-    # writes out at length for `api` and `files`: a PDB that turns a planned
-    # reboot into a stuck `kubectl drain` is worse than no PDB at all, because
-    # it fails during the Patch Tuesday window it was meant to survive.
+    # maxUnavailable: 1, because a floor sticks a planned drain: a PDB that
+    # turns a planned reboot into a stuck `kubectl drain` is worse than no
+    # PDB at all, because it fails during the Patch Tuesday window it was
+    # meant to survive.
     # minAvailable: 2 against two replicas would be exactly that - zero
     # allowed disruptions, forever, and a drain that never completes.
     #

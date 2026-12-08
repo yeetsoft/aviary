@@ -622,8 +622,8 @@ spec:
       # is kube-state-metrics' supported answer: a dynamic informer over a
       # named GVK, rendering chosen JSON paths as labels.
       #
-      # Scoped as tightly as it goes: one GVK, two objects
-      # (../../apps/automation/image-policies.yaml), one Info metric each. No
+      # Scoped as tightly as it goes: one GVK, one object per ImagePolicy
+      # the cluster declares, one Info metric each. No
       # ConfigMap entry beside it, though the `aerie-image-tags` hop is the
       # other half of the same question - CustomResourceState has no field or
       # name selector, so watching ConfigMaps means emitting a `tag` label for
@@ -631,7 +631,8 @@ spec:
       # metricRelabelings. Reading that ConfigMap with kubectl is the right
       # tool for a hop nobody needs a time series of.
       #
-      # No `namespace` label: both ImagePolicies live in flux-system and
+      # No `namespace` label: one object per ImagePolicy the cluster
+      # declares, all in flux-system, and
       # `name` alone identifies them, which also sidesteps the
       # namespace/exported_namespace collision Finding 6 documents for the
       # Flux PodMonitor. This chart's ServiceMonitor sets honorLabels: true,
@@ -643,8 +644,8 @@ spec:
       # scripts/flux/Bootstrap-Flux.ps1's --components-extra at Provision 3,
       # so they are registered long before this release installs. A CRS entry
       # naming a GVK that does not exist is a kube-state-metrics that logs and
-      # keeps running rather than one that crashes, but it is also a panel
-      # that is silently empty - so if these metrics are missing, check the
+      # keeps running rather than one that crashes, but it is also a series
+      # silently absent, not a panel - so if these metrics are missing, check the
       # CRD before the dashboard.
       rbac:
         extraRules:
@@ -680,7 +681,7 @@ spec:
                       info:
                         labelsFromPath:
                           # status.latestRef is the image API v1 shape
-                          # (../../apps/automation/image-policies.yaml pins
+                          # (this repository's ImagePolicy objects pin
                           # image.toolkit.fluxcd.io/v1). The v1beta2 spelling
                           # was a single status.latestImage string; if these
                           # labels come back empty after a Flux upgrade, that
@@ -694,8 +695,8 @@ spec:
               # the CNPGBackupTooOld rule reads, flagged as asserted from
               # documentation rather than off this cluster - and checking it
               # is what found this: the metric exists, is scraped, and reads
-              # **0** on all three instances while
-              # ../../data/schema/scheduledbackup.yaml has been completing a
+              # **0** on all three instances while a ScheduledBackup the
+              # installation declares has been completing a
               # base backup every night. So does its sibling
               # cnpg_collector_first_recoverability_point.
               #

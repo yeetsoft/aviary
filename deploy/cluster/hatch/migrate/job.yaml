@@ -1,14 +1,12 @@
 # AERIE-975 - the schema migration, in its own layer and ahead of everything
 # that reads the schema.
 #
-# The upstream api image carries its own migration mode: src/Hatch.Api's
+# The upstream api image carries its own migration mode: Hatch.Api's
 # Program.cs reads HATCH_MIGRATE and, when it is `1`, migrates the core context
 # and every registered module context and exits before app.Run(). So this Job
-# runs the *same build* as the replicas it precedes rather than a second image
-# that can drift from them - the property
-# charts/aerie/templates/migrate-job.yaml is built around on Aerie's own side,
-# reached here with the same image and the same ${HATCH_IMAGE_TAG} the
-# Deployment next door reads.
+# runs the *same build* as the replicas it precedes rather than a second
+# image that can drift from them, reached here with the same image and the
+# same ${HATCH_IMAGE_TAG} the Deployment next door reads.
 #
 # A layer rather than an init container, which ../../hatch.yaml's header
 # argues at length: an init container is run by every replica, and this API
@@ -33,8 +31,7 @@ spec:
   # runs again for no reason - and it takes its own logs with it, which are the
   # only record of what the migration that ran last Tuesday did. Without a TTL
   # there is exactly one Job on the cluster at a time, replaced when the tag
-  # moves. That is the same property charts/aerie/templates/migrate-job.yaml
-  # buys with `helm.sh/hook-delete-policy: before-hook-creation`.
+  # moves.
   #
   # What makes "replaced when the tag moves" true is `force: true` on this
   # layer's Kustomization (../../hatch.yaml) - a Job's spec is immutable once
@@ -71,7 +68,7 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          # As charts/aerie/values.yaml sizes the same work: a migration is a
+          # A migration is a
           # burst of EF model building against a database that answers in
           # milliseconds, and the memory limit is 2x the request as every
           # limit in this repository is.
@@ -82,8 +79,8 @@ spec:
             limits:
               memory: 768Mi
           env:
-            # Docker, as both the chart's api Deployment and its migrate Job
-            # set, and it reads like a mistake without this note: the image's
+            # Docker, which ../app/deployment.yaml also sets, and it reads
+            # like a mistake without this note: the image's
             # own appsettings.Docker.json carries connection strings naming the
             # compose stack's `db` container. The block below overrides them,
             # because .NET adds the environment provider *after* the JSON
@@ -157,6 +154,6 @@ spec:
       volumes:
         # readOnlyRootFilesystem above leaves nowhere for .NET's own
         # Path.GetTempPath() writes to land - the same reasoning
-        # charts/aerie/templates/migrate-job.yaml gives.
+        # ../app/deployment.yaml gives.
         - name: tmp
           emptyDir: {}

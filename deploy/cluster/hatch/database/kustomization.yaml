@@ -2,9 +2,9 @@
 # silo's own Postgres, its WAL destination, the databases the instance and its
 # scheduler use, and the nightly base backup.
 #
-# Order here is applied order, matching ../../photos/database/ and
-# ../../data/cluster/: the ObjectStore first, so the Cluster's WAL archiver
-# never targets a destination that does not exist yet. It is not a correctness
+# Order here is applied order, matching ../../data/cluster/: the ObjectStore
+# first, so the Cluster's WAL archiver never targets a destination that does
+# not exist yet. It is not a correctness
 # problem either way - CNPG's archiver retries continuously - but the cost of
 # the wrong order is a minute of noisy archive failures in the log of a
 # brand-new cluster, which is exactly when someone is watching it.
@@ -22,10 +22,9 @@
 # namespace at all unless the Kustomization declares one - and a namespaced
 # kind with no namespace is what Flux's server-side apply rejects as
 # "namespace not specified". It covers the hand-written resources without
-# conflict, since they already agree with it. ../../data/schema/ carries the
-# same field for the same reason; ../app deliberately does not, because its
-# Flux image objects belong in flux-system and a transformer there would
-# relocate them.
+# conflict, since they already agree with it. ../app deliberately does not
+# carry one, because its Flux image objects belong in flux-system and a
+# transformer there would relocate them.
 #
 # The Namespace itself is *not* here. ../../infrastructure/config/namespaces.yaml
 # owns it, for that file's one-owner reason and because infra-config is

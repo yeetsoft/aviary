@@ -58,8 +58,8 @@
 #
 #   watchdog.toml - type "push", AutoKuma's heartbeat monitor. push_token is
 #                normally server-generated and unknowable until after Kuma
-#                creates the monitor - but kuma-client's Monitor struct
-#                (kuma-client/src/models/monitor.rs) accepts a client-supplied
+#                creates the monitor - but kuma-client's Monitor struct, in
+#                kuma-client's monitor.rs, accepts a client-supplied
 #                32-character alphanumeric token and validates it against
 #                that shape, so pinning one here is what lets
 #                ./kube-prometheus-stack.yaml's receiver name a

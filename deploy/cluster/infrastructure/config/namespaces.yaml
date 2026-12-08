@@ -71,8 +71,9 @@ metadata:
   name: observability
 ---
 # The hatch silo (deploy/cluster/hatch.yaml). Here rather than in the layers
-# that own everything else in it, for the same one-owner reason `immich` used
-# to illustrate, and for the same ExternalSecret one: this silo pulls from
+# that own everything else in it, for the one-owner reason a namespace that
+# holds objects two layers both reach into needs an owner neither layer is,
+# and for the same ExternalSecret one: this silo pulls from
 # a private registry and archives WAL to S3, so a `ghcr-pull` and a
 # `cnpg-wal-s3` ExternalSecret land in this namespace from ../external-secrets/
 # in *this* layer, and infra-config cannot go Ready while an ExternalSecret in
@@ -81,9 +82,7 @@ metadata:
 # there is no reason to rediscover it.
 #
 # The name is the product's. This namespace holds a standalone Hatch - its own
-# repository, its own images, its own database - and not the `hatch.${DOMAIN}`
-# module that ships inside Aerie.Api, which stays where it is and needs nothing
-# here.
+# repository, its own images, its own database.
 apiVersion: v1
 kind: Namespace
 metadata:

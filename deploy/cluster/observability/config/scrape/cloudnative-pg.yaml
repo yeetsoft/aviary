@@ -6,7 +6,7 @@
 # "yes" once this layer's CRDs existed. That chart value is the *operator's*
 # own PodMonitor (its controller-manager pod, in cnpg-system); it has no
 # bearing on this object, which targets the Postgres instance pods
-# themselves, in `aerie`. The exporter this scrapes runs inside every
+# themselves, in every namespace. The exporter this scrapes runs inside every
 # instance's own instance-manager process on port 9187 regardless of that
 # flag - what was missing was only ever an object to scrape it with, per
 # CloudNativePG's own current guidance (the Cluster-level
@@ -20,31 +20,18 @@
 # `cnpg.io/cluster` is the label CNPG's instance manager stamps on every pod
 # it creates for a Cluster, with the cluster's own name as the value - not a
 # label this repository invents. Selecting on its *existence* rather than on
-# one value is what makes this object track instance count automatically as
-# Phase 7 raises POSTGRES_INSTANCES from 2 to 3, and what makes it cover a
-# second Cluster in a second namespace with no edit here.
+# one value is what makes this object track instance count automatically, and
+# what makes it cover a second Cluster in a second namespace with no edit
+# here.
 #
-# It was `matchLabels: {cnpg.io/cluster: aerie-pg}` over namespace `aerie`
-# alone until a second cluster, immich-pg, arrived
-# in `immich` (deploy/cluster/photos/database/cluster.yaml), whose own
-# `monitoring.enablePodMonitor: false` points here exactly as aerie-pg's
-# does. Widening the selector rather than copying this file is the choice
-# that keeps *the next* CNPG cluster monitored by default: the failure mode
-# of a per-cluster PodMonitor is a database nobody notices is unmonitored,
-# and 6b.8's replication-lag and instance-count alerts read this job by name.
-# The three namespaces are still named explicitly - a bare Exists across every
-# namespace would also scrape anything a future tenant installs.
-#
-# `hatch` is the third, added by AERIE-967 for hatch-pg
-# (../../../hatch/database/cluster.yaml), whose own
-# `monitoring.enablePodMonitor: false` points here exactly as the other two
-# do - and which names this file as the reason it ran unscraped until this
-# line existed. It is the case the paragraph above predicted: widening a
-# selector rather than writing another PodMonitor is the one line that
-# monitors a new silo's database by default, with the same result: Grafana's existing
-# CloudNativePG dashboard offers `hatch` in its namespace picker and draws
-# that Cluster's three instances with no dashboard JSON added anywhere. The
-# silo's own page is ../../../../../docs/hatch-instance.md.
+# namespaceSelector.any: true, every namespace, selected by the cnpg.io/cluster
+# label, so a new CNPG cluster is monitored with no edit: every Cluster this
+# repository or an installation on top of it declares points
+# `monitoring.enablePodMonitor: false` here, the same way aerie-pg's own
+# Cluster does. A per-namespace list fails silently as an unmonitored
+# database - the failure mode of naming namespaces explicitly is a Cluster
+# nobody notices is unmonitored, and 6b.8's replication-lag and
+# instance-count alerts read this job by name.
 #
 # The ~480 lines of queries these pods answer with - replication lag, the WAL
 # archiver, per-database size, xid age - are already installed by the chart's
@@ -58,10 +45,7 @@ metadata:
   namespace: observability
 spec:
   namespaceSelector:
-    matchNames:
-      - aerie
-      - immich
-      - hatch
+    any: true
   selector:
     matchExpressions:
       - key: cnpg.io/cluster

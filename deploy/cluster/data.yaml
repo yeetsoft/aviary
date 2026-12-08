@@ -38,7 +38,7 @@ spec:
     name: flux-system
   path: ./deploy/cluster/data/cluster
   prune: true
-  # The boundary data-schema's dependsOn relies on: without wait: true this
+  # The boundary a dependent's dependsOn relies on: without wait: true this
   # Kustomization is Ready as soon as the Cluster object is *applied*, not
   # once CNPG reports it healthy - see ./infrastructure.yaml's own note on
   # why `wait` is what makes a dependsOn boundary real rather than decorative.

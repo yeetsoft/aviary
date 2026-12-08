@@ -22,8 +22,9 @@
 #   spec.selector: Invalid value: null: field is immutable]
 #
 # infra-config is the root of the Kustomization dependency chain -
-# data-cluster depends on it, data-schema on that, apps on that. One manifest
-# here that cannot be applied stops every application deploy in the cluster.
+# data-cluster depends on it, and everything else in the cluster depends in
+# turn on data-cluster. One manifest here that cannot be applied stops every
+# application deploy in the cluster.
 # It did: infra-config held at the previous revision while the app tier's
 # image tag advanced three times with nothing to apply it, and the symptom
 # was a shipped feature that never appeared on a page. Nothing about that
@@ -199,9 +200,8 @@ spec:
 #
 # Owned entirely by this file, like the HPA above, so it prunes normally.
 #
-# maxUnavailable: 1, not minAvailable, for the reason
-# ../../../../charts/aerie/templates/poddisruptionbudgets.yaml writes out at
-# length: a PDB that turns a planned reboot into a stuck `kubectl drain` fails
+# maxUnavailable: 1, not minAvailable, because a floor sticks a planned
+# drain: a PDB that turns a planned reboot into a stuck `kubectl drain` fails
 # during the window it was meant to survive. At two healthy replicas this
 # allows one disruption; with one replica already down it allows none, which
 # is the correct answer to "may I also take the last DNS pod" and the one case

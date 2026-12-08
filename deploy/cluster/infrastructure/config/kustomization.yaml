@@ -43,10 +43,11 @@ resources:
   # than deleting: the first version of that file patched k3s's CoreDNS
   # Deployment as a partial server-side apply, which cannot work through Flux
   # and took every application deploy in the cluster down with it. infra-config
-  # is the root of the dependency chain - data-cluster, then data-schema, then
-  # apps all wait on it - so one un-appliable manifest here stops all of them,
-  # and the symptom was a shipped feature that never appeared on a page rather
-  # than anything that mentioned DNS.
+  # is the root of the dependency chain - data-cluster depends on it, and
+  # everything else in the cluster depends in turn on data-cluster - so one
+  # un-appliable manifest here stops all of them, and the symptom was a
+  # shipped feature that never appeared on a page rather than anything that
+  # mentioned DNS.
   #
   # It is back because the file no longer applies to that Deployment at all.
   # It creates a HorizontalPodAutoscaler and a PDB, both objects Flux owns
@@ -66,8 +67,8 @@ resources:
   - wildcard-certificate.yaml
   - traefik-tlsstore.yaml
   # 3b.11's two classes, in one file: they differ on a single parameter, and the
-  # argument for each count is an argument about the other one. The photos
-  # plan's Phase 1.5 added a third, longhorn-bulk, to the same file - it does
+  # argument for each count is an argument about the other one. A third class,
+  # longhorn-bulk, was added later to the same file - it does
   # not differ on that parameter and says so at length.
   - longhorn-storageclasses.yaml
   # 8b.10's nightly backup of the three longhorn-r3 volumes. Beside the classes

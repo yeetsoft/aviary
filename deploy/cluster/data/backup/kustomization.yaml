@@ -3,8 +3,8 @@
 # database answers). It sits here rather than under ../../observability
 # because what it backs up is this database: 8b.5's CronJob reads
 # `aerie-pg-app` for its credentials and dumps through `aerie-pg-rw`, and
-# ../schema/restore-job.yaml - its exact inverse - is one directory over
-# sharing the same image and, from 8b.10, the same `restic` Secret.
+# a restore job - its exact inverse - is one directory over sharing the
+# same image and, from 8b.10, the same `restic` Secret.
 #
 # Its own Flux Kustomization now: the data-backup Kustomization in
 # ../../data.yaml reaches this directory directly, with dependsOn:

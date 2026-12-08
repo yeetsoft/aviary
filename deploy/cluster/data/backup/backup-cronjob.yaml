@@ -1,5 +1,5 @@
 # The cluster plan Phase 8b.5 - the daily logical backup, as a CronJob. The
-# exact inverse of ../schema/restore-job.yaml one directory over: same image,
+# exact inverse of a restore job one directory over: same image,
 # same `aerie-pg-app` credential, opposite direction. What it runs is
 # ../../../../containers/backup/scripts/cluster-backup.sh, and that script
 # rather than this file is where the reasoning about *what* gets dumped lives
@@ -10,16 +10,16 @@
 # deleted that crontab because a container that schedules itself inside a
 # cluster that schedules containers is two schedulers disagreeing about what
 # "daily" means. The image's ENTRYPOINT is now a bare shell and the `command`
-# below names the script, the same shape ../schema/restore-job.yaml uses.
+# below names the script, the same shape a restore job uses.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: aerie-backup
   namespace: aerie
 spec:
-  # 03:10, the slot Phase 0 used, an hour and ten minutes after
-  # ../schema/scheduledbackup.yaml's 02:00 CNPG base backup. That gap is
-  # finding 7's stagger - two backup jobs reading the same primary at once -
+  # 03:10, the slot Phase 0 used, an hour and ten minutes after 02:00, left
+  # free for the base backup a ScheduledBackup the installation declares
+  # runs. That gap is finding 7's stagger - two backup jobs reading the same primary at once -
   # and it only exists if both expressions are read in the same reference
   # frame. There is deliberately no `timeZone: ${TZ}` here: CNPG's
   # ScheduledBackup has no timezone field at all and fires in the operator's
@@ -52,7 +52,7 @@ spec:
           # repository publishes. Without this the kubelet falls back to an
           # anonymous token and reports a bare `401 Unauthorized`, which reads
           # like a missing image rather than a missing credential -
-          # ../schema/restore-job.yaml hit exactly that on its first run. The
+          # a restore job hit exactly that on its first run. The
           # Secret is ../../infrastructure/config/external-secrets/aerie-ghcr-pull.yaml.
           imagePullSecrets:
             - name: ghcr-pull
@@ -82,11 +82,10 @@ spec:
                     secretKeyRef:
                       name: aerie-pg-app
                       key: port
-                # The `aerie` role, which owns both databases
-                # (../schema/quartz-database.yaml's `owner: aerie`) - finding
-                # 6's reason the two per-database dumps carry everything a
-                # restore needs and the superuser globals carry nothing it can
-                # use.
+                # The `aerie` role, which owns every database in this
+                # Cluster - finding 6's reason the per-database dumps carry
+                # everything a restore needs and the superuser globals carry
+                # nothing it can use.
                 - name: PGUSER
                   valueFrom:
                     secretKeyRef:

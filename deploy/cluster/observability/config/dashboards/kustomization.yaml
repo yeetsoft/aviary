@@ -5,8 +5,7 @@
 # restart - the generators below exist only to attach that label
 # consistently, not to transform the JSON.
 #
-# disableNameSuffixHash: true, matching ../../../data/schema/kustomization.yaml's
-# own configMapGenerator use - a hashed name is the kustomize default so that
+# disableNameSuffixHash: true - a hashed name is the kustomize default so that
 # a ConfigMap edit forces every consumer to roll, which matters for a Job's
 # immutable pod template but buys nothing here: the sidecar polls and reloads
 # on an unchanged name, so a hash suffix would only mean the previous
@@ -48,9 +47,8 @@
 #   - delivery.json: not upstream's - written for this repository
 #     and the only dashboard here
 #     that is not a copy of somebody else's. Four rows answering one question:
-#     the commit on main, the tag the ImagePolicy selected, the tag the pods
-#     are running, the CI runs behind them, the Flux objects in between, and
-#     the rollout at the end. It is also the only dashboard here that reads a
+#     the commit on main, the CI runs behind them, the Flux objects in
+#     between, and the rollout at the end. It is also the only dashboard here that reads a
 #     second datasource (uid `github`, provisioned by
 #     ../../controllers/kube-prometheus-stack.yaml's additionalDataSources)
 #     and the only one that deliberately *wants* postBuild substitution:

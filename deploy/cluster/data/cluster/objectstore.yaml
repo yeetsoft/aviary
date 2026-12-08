@@ -97,5 +97,5 @@ spec:
   # Left empty on purpose. serverName exists only for API compatibility with
   # the deprecated in-tree barmanObjectStore; the live path names the server
   # through the plugin parameters in ./cluster.yaml's `plugins:` block
-  # instead (barmanObjectName), and through externalClusters.serverName on the
-  # PITR rehearsal in ../schema/scheduledbackup.yaml (4b.10).
+  # instead (barmanObjectName), and through externalClusters.serverName on
+  # the PITR rehearsal a ScheduledBackup the installation declares runs.

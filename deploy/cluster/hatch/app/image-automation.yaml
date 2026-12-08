@@ -6,15 +6,13 @@
 #
 # Namespace flux-system, not hatch: these are Flux control objects.
 # image-reflector-controller watches its own namespace, and the
-# ImageUpdateAutomation that reads the policy lives there - the same reasoning
-# ../../apps/helmrelease.yaml's header gives, and the exception
+# ImageUpdateAutomation that reads the policy lives there - the exception
 # ./kustomization.yaml's header is written around.
 #
-# There is no second ImageUpdateAutomation here. The one in
-# ../../apps/automation/image-update-automation.yaml is the only such object in
-# the tree, and it writes setters wherever it finds a marker in the site
-# repository, so one automation covers every policy; a second would be two
-# controllers committing to one branch.
+# There is no second ImageUpdateAutomation here. The one automation is
+# ../../site/image-update-automation.yaml, and it writes setters wherever it
+# finds a marker in the site repository, so one automation covers every
+# policy; a second would be two controllers committing to one branch.
 #
 # The registry is written literally rather than as ${IMAGE_REGISTRY}, because
 # it is the *product's* registry and not the operator's - this installation
@@ -31,10 +29,9 @@
 # ../../hatch.yaml was chosen for. The fix is upstream's visibility, not a pull
 # secret here.
 #
-# The operator-side step this implies is written down in
-# ../../../../docs/delivery-architecture.md, because nothing in this repository
-# can do it: the ImageUpdateAutomation can only *move* a value beside an
-# existing marker, never add one.
+# The operator adds the marker line to the site repository by hand: the
+# ImageUpdateAutomation can only *move* a value beside an existing marker,
+# never add one, and nothing in this repository can do it for them.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:

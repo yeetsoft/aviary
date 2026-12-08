@@ -79,7 +79,7 @@ spec:
               env:
                 # The `restic` Secret in this namespace - the same one
                 # ./backup-cronjob.yaml reads and, from 8b.10, the same one
-                # ../schema/restore-job.yaml reads. One Secret for the thing
+                # a restore job reads. One Secret for the thing
                 # that writes backups, the thing that verifies them and the
                 # thing that restores them is the reason 8b.1 put all three
                 # backup/* parameters in `aerie` rather than in a namespace of

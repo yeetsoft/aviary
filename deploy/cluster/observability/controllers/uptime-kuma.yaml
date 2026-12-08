@@ -21,8 +21,7 @@
 # Dockerfile (docker/dockerfile in louislam/uptime-kuma) only adds `USER
 # node` on its "-rootless" build targets, not the plain release this tag
 # comes from - forcing runAsNonRoot on an image built to run as root is a
-# CreateContainerConfigError risk this file is not prepared to verify, unlike
-# charts/aerie's own images where that was rendered and confirmed.
+# CreateContainerConfigError risk this file is not prepared to verify.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
