@@ -78,7 +78,7 @@ on:
         required: false
         type: string
       node_labels:
-        description: 'Optional comma-separated key=value node labels, e.g. aerie.family/gpu=none,aerie.family/storage=none. Placement should key off these, never off a node name'
+        description: 'Optional comma-separated key=value node labels, e.g. example.com/gpu=none,example.com/storage=none. Placement should key off these, never off a node name'
         required: false
         default: ''
         type: string
@@ -119,7 +119,7 @@ on:
         required: false
         type: string
       node_labels:
-        description: 'Optional comma-separated key=value node labels, e.g. aerie.family/gpu=none,aerie.family/storage=none. Placement should key off these, never off a node name'
+        description: 'Optional comma-separated key=value node labels, e.g. example.com/gpu=none,example.com/storage=none. Placement should key off these, never off a node name'
         required: false
         default: ''
         type: string

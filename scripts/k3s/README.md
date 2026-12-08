@@ -266,11 +266,11 @@ nodes` or `kubectl get nodes.longhorn.io -n longhorn-system`.
 ### Node labels
 
 `node_labels` takes a comma-separated list of `key=value`, e.g.
-`aerie.family/gpu=none,aerie.family/storage=none`. **Placement
+`example.com/gpu=none,example.com/storage=none`. **Placement
 rules should key off these rather than off a node name** — a name says which
 machine it is, a label says what it can do, and only the second survives the
 machine being replaced. A GPU node later needs no redesign, just
-`aerie.family/gpu=<model>` and a `nodeSelector` that was already asking for a
+`example.com/gpu=<model>` and a `nodeSelector` that was already asking for a
 capability.
 
 Labels are passed to the install as `--node-label` *and* reconciled against

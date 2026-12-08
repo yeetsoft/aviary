@@ -9,12 +9,16 @@
 # boundary is written out as a character class (see bound_pre and bound_post),
 # because Apple's git matches `\b` against nothing. That is why the script
 # runs a self-test before it trusts a scan: it points every shape at
-# scripts/fixtures/household-values, which seeds one value of each, and exits 1
-# if any shape finds nothing there. A git or grep that cannot do what a shape
-# needs fails loudly instead of reporting a clean tree.
+# scripts/fixtures/household-values, which seeds one value of each, and exits
+# 3 if any shape finds nothing there, or if the domain shape's own fixtures
+# (domain.txt, domain-allowed.txt) do not round-trip. A git or grep that
+# cannot do what a shape needs fails loudly instead of reporting a clean tree.
 #
 # Usage:
 #   check-household-values.sh [--history] [--] <path>...
+#
+# Exit status: 0 clean, 1 refused, 2 usage, 3 the script itself could not run
+# (a git or self-test failure, never a refusal).
 #
 # Plain mode scans the working tree and asserts the given paths resolve to at
 # least one tracked file, so a renamed path fails rather than passing on
@@ -23,11 +27,14 @@
 # skipping that assertion - an old commit legitimately predates a path that
 # only exists on the trunk today.
 #
-# The domain check's TLD list deliberately excludes .sh: it is Saint Helena's
-# ccTLD as well as every shell script's own extension, and a blanket
-# word.word match flagged every *.sh filename and PowerShell member chain
-# (Exception.Message) in this tree before it was narrowed to a short list of
-# real TLDs. No vendor host this script allows needs .sh.
+# The domain shape matches every token under any of IANA's ~1,435 top-level
+# domains (scripts/iana-tlds.txt), not a short list of common ones, then
+# drops known-allowed classes: vendor hosts, RFC 2606/6761 placeholders, one
+# invented example history cannot change, file extensions this tree uses as
+# a last label (.md, .sh and the rest - a blanket word.word match flagged
+# every *.sh filename and PowerShell member chain before these were excluded
+# by rule), GitHub Actions expression contexts and field paths, both by
+# first label. See domain_hits.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -67,17 +74,32 @@ address_regex="$bound_pre([0-9]{1,3}\.){3}[0-9]{1,3}$bound_post"
 #     OpenSSH.Client~~~~0.0.1.0, the same on every Windows host.
 address_exclude="$bound_pre(127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|0\.0\.0\.0|192\.0\.2\.[0-9]{1,3}|198\.51\.100\.[0-9]{1,3}|203\.0\.113\.[0-9]{1,3}|1\.1\.1\.1|8\.8\.8\.8|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}|2\.5\.29\.17|0\.0\.1\.0)$bound_post"
 
-domain_regex="$bound_pre([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+(com|net|org|edu|io|biz)$bound_post"
+# scripts/iana-tlds.txt: IANA's registry of top-level domains, tracked so the
+# scan works offline (the file's own header says where it came from and
+# when). Comment lines dropped, lowercased, joined with | below.
+tld_list=$(grep -v '^#' scripts/iana-tlds.txt | tr '[:upper:]' '[:lower:]' | grep -v '^$')
+tlds=$(printf '%s\n' "$tld_list" | paste -sd '|' -)
+
+# Every maximal dotted token - no boundary class, so two hosts a space apart
+# on the same line both match (see domain_hits).
+domain_token_regex='[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)+'
+domain_label='[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?'
+# Lowercase only: a capitalised last label is a member or type name
+# (Exception.Message, System.IO, ASP.NET), never a host, so this shape does
+# not refuse one.
+domain_suffix_regex=":($domain_label\\.)+($tlds)\$"
 
 # Seeded by auditing every platform-half path in docs/seam-manifest.json: the
-# vendor hosts the platform actually pulls images, charts or packages from.
-# Anything the live scan still flags needs a structural reason added here (or
-# to the ranges above) - never a one-off path exclusion.
+# vendor hosts the platform actually pulls images, charts or packages from,
+# plus the two others this ticket added - qemu-img's download host and the
+# URL the TLD list above comes from. Anything the live scan still flags needs
+# a structural reason added here (or to the ranges above) - never a one-off
+# path exclusion.
 vendor_hosts=(
-  amazonaws.com cattle.io cert-manager.io cloudnative-pg.io cnpg.io
-  coreos.com debian.org docker.io external-secrets.io fluentbit.io
+  amazonaws.com cattle.io cert-manager.io cloudbase.it cloudnative-pg.io
+  cnpg.io coreos.com debian.org docker.io external-secrets.io fluentbit.io
   fluxcd.io gcr.io ghcr.io git-scm.com github.com github.io
-  githubusercontent.com google.com grafana.com helm.sh jetstack.io
+  githubusercontent.com google.com grafana.com helm.sh iana.org jetstack.io
   k3s.io k8s.io kube-vip.io kubernetes.io letsencrypt.org longhorn.io
   schwab.com socket.io tailscale.com traefik.io ts.net ubuntu.com
 )
@@ -90,9 +112,38 @@ for host in "${vendor_hosts[@]}"; do
     vendor_pattern="$vendor_pattern|$escaped"
   fi
 done
-# RFC 2606/6761 placeholders: example.com et al, and any domain whose label
-# just ahead of the TLD is one of the other reserved names.
-domain_exclude="$bound_pre(example|test|invalid|localhost)\\.(com|net|org|edu|io)$bound_post|$bound_pre($vendor_pattern)$bound_post"
+
+# RFC 2606/6761 placeholders, and one invented name history cannot change: a
+# node-label prefix every public commit once wrote, answered on AV-15 as an
+# invented example that belongs to no installation. The tip no longer writes
+# it.
+invented_examples=(aerie.family)
+invented_pattern=$(printf '%s|' "${invented_examples[@]}")
+invented_pattern="${invented_pattern%|}"
+invented_pattern="${invented_pattern//./\\.}"
+
+# File extensions this tree uses, as a file name's own last label rather than
+# a host's - the only top-level domains this scan excludes.
+file_extensions=(md sh zip py rs pid)
+ext_pattern=$(printf '%s|' "${file_extensions[@]}")
+ext_pattern="${ext_pattern%|}"
+
+# GitHub Actions expression contexts, as a dotted path's first label.
+github_contexts=(github env vars job jobs steps runner secrets strategy matrix needs inputs)
+github_pattern=$(printf '%s|' "${github_contexts[@]}")
+github_pattern="${github_pattern%|}"
+
+# Field paths this tree writes, as a dotted path's first label.
+field_paths=(kubernetes cm safe entry stem ctx labels metadata service spec traefik valueFrom defaults capacity entryPoint entryPoints)
+field_pattern=$(printf '%s|' "${field_paths[@]}")
+field_pattern="${field_pattern%|}"
+
+# A vendor host, placeholder or invented example must start its own label -
+# preceded by the colon that opens the token or by a dot - so a hyphenated
+# name ending the same way is not read as the host itself. A file extension
+# already needs a literal dot in front of it. A GitHub context or field path
+# is anchored to the token's first label, right after that same colon.
+domain_allowed_regex="[:.](${vendor_pattern})\$|[:.](example|test|invalid|localhost)\\.(com|net|org|edu|io)\$|[:.](${invented_pattern})\$|\\.(${ext_pattern})\$|:(${github_pattern})\\.|:(${field_pattern})\\."
 
 # publish.yml's own image list, and the aerie-* names the images carried
 # before Aviary published them as aviary-* - kept, so --history and a stray
@@ -123,8 +174,31 @@ search() {
   set -e
   if [ "$status" -gt 1 ]; then
     echo "git grep failed with status $status searching for $pattern" >&2
-    exit 1
+    exit 3
   fi
+  printf '%s' "$hits"
+}
+
+# domain_hits <rev> <path>...  - every maximal dotted token under a listed
+# top-level domain in the given tree, minus the allowed classes above.
+# $rev is empty for the working tree. Exit 3, not 1, on a git failure: that
+# is not a refusal, and scan-fixture reads exit 1 alone as one.
+domain_hits() {
+  local rev="$1" hits status
+  shift
+  set +e
+  if [ -n "$rev" ]; then
+    hits=$(git grep -noIE "$domain_token_regex" "$rev" -- "$@")
+  else
+    hits=$(git grep -noIE "$domain_token_regex" -- "$@")
+  fi
+  status=$?
+  set -e
+  if [ "$status" -gt 1 ]; then
+    echo "git grep failed with status $status searching for $domain_token_regex" >&2
+    exit 3
+  fi
+  hits=$(printf '%s\n' "$hits" | grep -E "$domain_suffix_regex" | grep -viE "$domain_allowed_regex" | grep -v '^$' || true)
   printf '%s' "$hits"
 }
 
@@ -149,10 +223,9 @@ run_shapes() {
     refused_shapes+=(address)
   fi
 
-  hits=$(search "$domain_regex" "$rev" "$@")
-  hits=$(printf '%s\n' "$hits" | grep -viE "$domain_exclude" | grep -v '^$' || true)
+  hits=$(domain_hits "$rev" "$@")
   if [ -n "$hits" ]; then
-    echo "Domain literal(s) that are neither a placeholder nor on the vendor allowlist:" >&2
+    echo "Domain literal(s) under a top-level domain an installation could own, that are neither a placeholder, a file name nor on the vendor allowlist:" >&2
     echo "$hits" >&2
     ok=1
     refused_shapes+=(domain)
@@ -187,7 +260,7 @@ run_shapes() {
 fixture=scripts/fixtures/household-values
 
 self_test() {
-  local shape missing=()
+  local shape missing=() tld_count domain_fixture_hits line host missing_hosts=() allowed_hits
   run_shapes "" "$fixture" 2>/dev/null || true
   for shape in address domain image secret; do
     case " ${refused_shapes[*]-} " in
@@ -198,7 +271,38 @@ self_test() {
   if [ "${#missing[@]}" -ne 0 ]; then
     echo "The shapes matched nothing in $fixture, a fixture built to trip every one of them: $(IFS=,; echo "${missing[*]}")." >&2
     echo "This git grep cannot run the shapes, so a scan with it would pass whatever the tree holds. git --version: $(git --version)" >&2
-    exit 1
+    exit 3
+  fi
+
+  tld_count=$(printf '%s\n' "$tld_list" | grep -c . || true)
+  if [ "$tld_count" -lt 1000 ]; then
+    echo "scripts/iana-tlds.txt has only $tld_count entries - too few to be IANA's real list." >&2
+    exit 3
+  fi
+
+  # Every seeded host in domain.txt must come back out of domain_hits, or the
+  # domain shape has stopped refusing something it is meant to.
+  domain_fixture_hits=$(domain_hits "" "$fixture/domain.txt")
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    [ -n "$line" ] || continue
+    host="${line##* }"
+    if ! printf '%s\n' "$domain_fixture_hits" | grep -qF ":$host"; then
+      missing_hosts+=("$host")
+    fi
+  done < "$fixture/domain.txt"
+  if [ "${#missing_hosts[@]}" -ne 0 ]; then
+    echo "The domain shape did not refuse the seeded host(s) in $fixture/domain.txt: ${missing_hosts[*]}." >&2
+    exit 3
+  fi
+
+  # Nothing in domain-allowed.txt may come back out of domain_hits, or the
+  # domain shape refuses a name it is meant to allow.
+  allowed_hits=$(domain_hits "" "$fixture/domain-allowed.txt")
+  if [ -n "$allowed_hits" ]; then
+    echo "The domain shape refused a name $fixture/domain-allowed.txt seeds as allowed:" >&2
+    echo "$allowed_hits" >&2
+    exit 3
   fi
 }
 
@@ -210,7 +314,7 @@ if [ "$history_mode" -eq 0 ]; then
   count=$(git ls-files -- "${paths[@]}" | wc -l)
   if [ "$count" -eq 0 ]; then
     echo "No tracked file resolves to any of: ${paths[*]} - this guard is looking at nothing." >&2
-    exit 1
+    exit 3
   fi
 
   if ! run_shapes "" "${paths[@]}"; then
@@ -222,7 +326,7 @@ else
   rev_count=$(printf '%s\n' "$revs" | grep -c . || true)
   if [ "$rev_count" -eq 0 ]; then
     echo "git rev-list HEAD returned nothing - this guard is looking at nothing." >&2
-    exit 1
+    exit 3
   fi
 
   failed=0

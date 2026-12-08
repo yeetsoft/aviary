@@ -168,6 +168,7 @@ belong to the other half, the Note column says so.
 | `scripts/check-household-values.sh` | platform |  |
 | `scripts/export-aviary.sh` | house | Makes the cut; exists for the one-time import and runs no installation. |
 | `scripts/fixtures/household-values/` | platform |  |
+| `scripts/iana-tlds.txt` | platform | IANA's top-level domain list, tracked so the scan works offline; the file says where it came from and when. |
 | `scripts/fixtures/script-tests/` | platform | Invented names only; the fixtures scripts/tests/ run the libraries and New-ExternalSecrets.ps1 against. |
 | `scripts/flux/` | platform |  |
 | `scripts/hatch.sh` | house |  |
