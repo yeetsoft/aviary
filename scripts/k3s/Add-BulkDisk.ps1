@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Prepares one k3s node's *bulk* disk over SSH - the dedicated disk the photo
-    library lives on - and registers it with Longhorn under the `bulk` tag so
-    nothing else can ever be scheduled onto it.
+    Prepares one k3s node's *bulk* disk over SSH - the dedicated disk the bulk
+    volume lives on (a photo library, say) - and registers it with Longhorn
+    under the `bulk` tag so nothing else can ever be scheduled onto it.
 
 .DESCRIPTION
     Sibling of Initialize-NodeStorage.ps1 and deliberately the same shape:
@@ -16,7 +16,7 @@
 
       1. It runs *after* Longhorn, not before. Its last stage talks to the
          Kubernetes API, which does not exist when Initialize-NodeStorage runs.
-      2. It runs on **one** node, not every node. The library is one volume
+      2. It runs on **one** node, not every node. The bulk volume is one volume
          with one replica; the disk exists on exactly one machine.
       3. The filesystem is on **LVM**, not on the bare disk. Its sibling's disk
          is a fixed 200GB VHDX that will never change size; this one is sized
@@ -27,7 +27,7 @@
     stating plainly: with vg_bulk holding one physical volume today, adding a
     second disk later is `-ExtendVolumeGroup`, which pvcreates it, vgextends,
     lvextends into the new free space and grows the ext4 online. Without LVM
-    the same operation is: create a bigger disk, copy a terabyte of replica
+    the same operation is: create a bigger disk, copy all of the replica
     data, and re-register. The layer costs one indirection and buys a growth
     path that never takes the volume offline.
 
@@ -76,11 +76,9 @@
     about this size. Sizes are binary, as in New-AerieVM.ps1, so 1200 means
     1200 GiB.
 
-    The default is 1200 and not the 2000 the plan first assumed, because no
-    host had 2 TB of contiguous free space. 1200 GiB holds the ~800 GB library
-    plus its ~20% of derivatives with room for several years of growth, and
-    leaves headroom on the host volume so a dynamic VHDX cannot fill the drive
-    it shares with a node's 200GB Longhorn disk. Growth past it is
+    Size it for what the bulk volume's tenant will hold, with room to grow, and
+    under the host volume's free space so a dynamic VHDX cannot fill the drive
+    it shares with a node's Longhorn disk. Growth past it is
     -ExtendVolumeGroup, not a resize.
 
 .PARAMETER ExtendVolumeGroup
@@ -168,10 +166,9 @@ Set-StrictMode -Version Latest
 #   $DiskTag         - the same literal as diskSelector: "bulk" in
 #                      deploy/cluster/infrastructure/config/longhorn-storageclasses.yaml.
 #                      These two agreeing is half the scheduling contract.
-#   $NodeLabel       - the other half, and the same literal as the
-#                      nodeSelector on Immich's server pod in
-#                      deploy/cluster/photos/app/helmrelease.yaml. See the
-#                      Longhorn stage for why a disk tag alone is not enough.
+#   $NodeLabel       - the other half, and the same literal the bulk volume's
+#                      tenant names in its nodeSelector. See the Longhorn stage
+#                      for why a disk tag alone is not enough.
 $MountPoint = '/var/lib/longhorn-bulk'
 $VolumeGroup = 'vg_bulk'
 $LogicalVolume = 'lv_bulk'
@@ -529,7 +526,7 @@ try {
         }
         if ($candidates.Count -gt 1) {
             $listed = ($candidates | ForEach-Object { "$($_.Path) ($(Format-Size $_.Size))" }) -join ', '
-            throw "$IPAddress has $($candidates.Count) disks that could equally be the bulk disk: $listed. This step refuses ambiguity rather than picking one - detach the disk that isn't the library's, or narrow -BulkDiskSizeGB so only one matches."
+            throw "$IPAddress has $($candidates.Count) disks that could equally be the bulk disk: $listed. This step refuses ambiguity rather than picking one - detach the disk that isn't the bulk volume's, or narrow -BulkDiskSizeGB so only one matches."
         }
 
         $bulkDisk = $candidates[0].Path
@@ -779,8 +776,8 @@ try {
     # thing docs/ethos.md forbids: the forbidden thing is a *node name* in the
     # repo. This is the same structural fact the disk tag already is - written
     # here, from the same argument, in the same stage, so the two cannot
-    # disagree - and deploy/cluster/photos/app/helmrelease.yaml selects on it
-    # without knowing which node carries it.
+    # disagree - and the bulk volume's tenant selects on it without knowing
+    # which node carries it.
     #
     # --overwrite makes this idempotent even if the key exists with another
     # value. No double quotes, per Invoke-NodeSsh's rule.
@@ -846,7 +843,7 @@ try {
 
     # Read back rather than trusting the label command's exit code, for the
     # same reason the mount is: this is the state the scheduler will actually
-    # find when Immich's server pod asks for a node.
+    # find when the tenant's pod asks for a node.
     $verifiedLabels = @((Get-ProbeSection -Output $verify.StdOut -Name 'k8slabels').Trim() -split ',' | Where-Object { $_.Trim() })
     if ($verifiedLabels -notcontains "$NodeLabelKey=$NodeLabelValue") {
         throw "node/$hostname does not carry $NodeLabelKey=$NodeLabelValue after this run. Without it nothing selects this node, and the consumer of a longhorn-bulk volume lands wherever the scheduler likes and then stays Pending on a replica that cannot be placed. Labels seen: $($verifiedLabels -join ', ')"

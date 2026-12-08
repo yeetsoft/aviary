@@ -3,8 +3,8 @@
     Installs the third-party tooling the Aerie workflows expect to find on a
     self-hosted runner - the AWS CLI v2 and the Windows OpenSSH client for the
     provisioning scripts, and the build toolchain (pwsh, kubectl, helm, jq,
-    gh, the Android SDK) that ci.yml and publish.yml used to get free from
-    GitHub's ubuntu-latest image.
+    gh, the Android SDK) for a build workflow an installation runs on these
+    runners, which GitHub's ubuntu-latest image would have carried.
 
 .DESCRIPTION
     Every provisioning workflow runs this as its first step after checkout, so
@@ -53,7 +53,7 @@
     .\Install-RunnerDependencies.ps1 -Dependency OpenSshClient, HyperV
 
 .EXAMPLE
-    # What ci.yml's deploy-manifests job runs
+    # What a workflow that lints a Helm chart might ask for
     .\Install-RunnerDependencies.ps1 -Dependency PowerShell7, Kubectl, Helm, Jq
 
 .EXAMPLE

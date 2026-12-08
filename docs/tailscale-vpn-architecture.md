@@ -88,12 +88,12 @@ LAN, stay on the three hosts.
   tailnet path to a LAN it is physically on.
 - **Split DNS** — configured once in the [Tailscale admin console](https://login.tailscale.com/admin/dns)
   → DNS → Nameservers: a custom nameserver scoped to `${DOMAIN}`, pointing at
-  pfSense's LAN IP (its Unbound resolver). This reuses the `local-zone`/`local-data`
-  redirect described in `docs/reverse-proxy-architecture.md` — Tailscale just
-  forwards the one domain to it instead of the public resolver. Required because
-  these subdomains have **no public DNS records at all** (deliberate — see the
-  reverse-proxy doc); a tailnet client with no split DNS gets NXDOMAIN for
-  `home.${DOMAIN}`.
+  pfSense's LAN IP (its Unbound resolver). This reuses the redirect the LAN
+  already relies on: an Unbound `local-zone` that answers every name under the
+  domain with the ingress VIP. Tailscale just forwards the one domain to it
+  instead of the public resolver. Required because these subdomains have **no
+  public DNS records at all**, deliberately; a tailnet client with no split DNS
+  gets NXDOMAIN for `metrics.${DOMAIN}`.
 - **A second, host-scoped entry for `${HATCH_HOST}`.** The standalone Hatch is
   not under `${DOMAIN}`, and a nameserver scoped to one domain forwards nothing
   for another — so it needs an entry of its own, pointing at the same pfSense
@@ -369,7 +369,8 @@ machine leaves the console on its own. If **Share…** is not there, stop: see
    a router is approved on join. Save, let the editor run the tests, then use
    the Preview tab with a family member's login and confirm the only
    destinations are the VIP and the resolver. From a family member's phone off
-   Wi-Fi, a family app must load and pfSense's web interface must not.
+   Wi-Fi, an application behind the ingress must load and pfSense's web
+   interface must not.
 3. **Check the Users page**: everyone listed is family. Remove anyone else, and
    do not invite anyone else.
 4. **Add the split-DNS nameservers**: admin console → DNS → Nameservers → add a
@@ -416,8 +417,8 @@ machine leaves the console on its own. If **Share…** is not there, stop: see
 13. `https://${HATCH_HOST}` loads with a valid certificate. The recipient's
     machine list shows `hatch` and nothing else of the house's. A request for a
     house hostname sent to `hatch`'s address,
-    `curl --resolve home.${DOMAIN}:443:<hatch's address> https://home.${DOMAIN}/`,
-    answers `404` or fails: it must not answer what the family app would. And the
+    `curl --resolve metrics.${DOMAIN}:443:<hatch's address> https://metrics.${DOMAIN}/`,
+    answers `404` or fails: it must not answer what that host would. And the
     business tailnet's Billing page still shows one seat.
 
 ## Connecting a client
@@ -438,7 +439,7 @@ default; verify in the client's device settings if `*.${DOMAIN}` resolves to the
 VIP but the hostname itself doesn't load. Linux needs `--accept-routes` passed
 explicitly at `tailscale up`.
 
-Once connected with the route accepted, `https://home.${DOMAIN}` etc. load
+Once connected with the route accepted, `https://metrics.${DOMAIN}` etc. load
 exactly as they do on the LAN — the cluster's wildcard certificate is a real
 Let's Encrypt certificate (DNS-01 via Route53), so it validates identically
 regardless of where the client is.

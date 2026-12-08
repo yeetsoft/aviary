@@ -311,9 +311,9 @@ Same `-PreflightOnly` switch, same effect as the workflow's checkbox above.
    no way to redirect a COM port straight to a file) is also drained by a
    per-VM Scheduled Task (`Aerie-VMConsoleLog-<VMName>`, runs as SYSTEM,
    restarts on failure, survives host reboots) running
-   `console-log-shipper.ps1`, which POSTs each line to Aerie.Api's
+   `console-log-shipper.ps1`, which POSTs each line to the log receiver's
    `/api/vm-console-logs`. From there it flows through the same
-   `fluent-bit -> OpenSearch` pipeline as every other Aerie log line, visible
+   `fluent-bit -> OpenSearch` pipeline as other log lines, visible
    at `logs.<domain>` under service `vm-console.<VMName>`. `-RecreateVM`
    replaces this task along with the VM; there's no separate cleanup step for
    permanently decommissioning a node yet.
@@ -379,16 +379,9 @@ at all. Get the new hash with `Get-FileHash -Algorithm SHA256 <the zip>`.
 
 ## Phase-specific usage
 
-**Phase 0 — DR-restore scratch VM.** Historical: the Phase 0 restore gate
-built a throwaway Docker host with `-ExtraPackages docker.io -DataDiskSizeGB 0`
-and restored the Compose stack onto it. That stack no longer exists, and
-[`docs/disaster-recovery.md`](../../docs/disaster-recovery.md)'s recovery path
-is now the Provision sequence plus a CNPG restore — nothing this script needs a
-special invocation for.
-
 **Phase 1 — node VMs.** Size each node VM to what its host can spare with
-`-MemoryGB`, and set `-DataDiskSizeGB` to whatever you're carving out of the
-TB storage for Longhorn on that host.
+`-MemoryGB`, and set `-DataDiskSizeGB` to whatever you're carving out of that
+host's storage for Longhorn.
 Nothing k3s-specific goes in `-RunCmd` — that's a separate step, once this
 node answers SSH: see [`../k3s/README.md`](../k3s/README.md) or dispatch
 **Provision 1: Install k3s**.
@@ -448,7 +441,7 @@ removed, or renamed.
 | [`lib/New-NoCloudIso.ps1`](lib/New-NoCloudIso.ps1) | Builds the cloud-init seed ISO via Windows' built-in IMAPI2FS — no ADK or oscdimg needed. |
 | [`lib/AerieSsh.ps1`](lib/AerieSsh.ps1) | Post-boot verification over SSH. |
 | [`lib/Register-VmConsoleLogShipper.ps1`](lib/Register-VmConsoleLogShipper.ps1) | Registers the Scheduled Task that ships one VM's serial console to OpenSearch. |
-| [`lib/Send-VmConsoleLog.ps1`](lib/Send-VmConsoleLog.ps1) | Drains a VM's COM1 named pipe and POSTs lines to Aerie.Api. What that Scheduled Task actually runs. |
+| [`lib/Send-VmConsoleLog.ps1`](lib/Send-VmConsoleLog.ps1) | Drains a VM's COM1 named pipe and POSTs lines to the log receiver. What that Scheduled Task actually runs. |
 | [`cloud-init/`](cloud-init/) | `user-data` / `meta-data` templates. |
 
 ## Troubleshooting

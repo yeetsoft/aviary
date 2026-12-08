@@ -3,8 +3,8 @@
     Locates - and, when asked, installs - the third-party tooling an Aerie
     self-hosted runner needs: the AWS CLI v2 and the Windows OpenSSH client
     for the provisioning scripts, plus the build toolchain (pwsh, kubectl,
-    helm, jq, gh, the Android SDK) that ci.yml and publish.yml stopped getting
-    for free when they moved off GitHub's ubuntu-latest image.
+    helm, jq, gh, the Android SDK) for a build workflow an installation runs
+    on these runners, which GitHub's ubuntu-latest image would have carried.
 
 .DESCRIPTION
     Dot-source this from anything that needs one of those tools:
@@ -176,9 +176,9 @@ function Install-AerieAwsCli {
     $existingVersion = if ($existingPath) { Get-AerieAwsCliVersion -Path $existingPath } else { $null }
 
     # A floor rather than an exact match - see the awsCli note in
-    # scripts\versions.json. These runners are shared with cd.yml and whatever
-    # else the operator dispatches, so silently downgrading a newer CLI
-    # somebody else's job depends on would be the worse outcome.
+    # scripts\versions.json. These runners are shared with whatever else the
+    # operator dispatches, so silently downgrading a newer CLI somebody else's
+    # job depends on would be the worse outcome.
     if ($existingVersion -and ([version]$existingVersion -ge [version]$pinnedVersion)) {
         Write-Host "AWS CLI: $existingVersion at $existingPath (pin is $pinnedVersion) - nothing to do."
         Publish-AerieToolPath -Directory (Split-Path $existingPath -Parent)
@@ -460,8 +460,8 @@ Confirm the hardware supports it first if that fails - scripts/hyperv/README.md,
 # ---------------------------------------------------------------------------
 # CI tooling
 #
-# Everything below exists because ci.yml and publish.yml moved off
-# GitHub's ubuntu-latest image onto these runners. That image came with
+# Everything below exists for a build workflow an installation runs on these
+# runners. GitHub's ubuntu-latest image comes with
 # pwsh, kubectl, helm, jq, gh, Docker and a full Android SDK preinstalled;
 # a Windows runner comes with none of them, and a prerequisite that lives
 # only in a README is wrong on the next machine (see this file's header).
@@ -595,7 +595,7 @@ function Install-AeriePinnedTool {
         share:
 
           1. If the tool is already on PATH at or above the pin, use it. These
-             runners are shared with cd.yml and whatever else the operator
+             runners are shared with whatever else the operator
              dispatches, so downgrading a tool another job depends on is the
              worse failure - the same floor-not-exact-match rule the AWS CLI
              pin documents.
@@ -699,8 +699,8 @@ function Install-AeriePinnedTool {
 function Install-AerieKubectl {
     <#
     .SYNOPSIS
-        Ensures kubectl (which carries kustomize) is available. Used by
-        ci.yml's deploy-manifests job.
+        Ensures kubectl (which carries kustomize) is available, for a build
+        workflow an installation runs on these runners.
     #>
     [CmdletBinding()]
     param([switch]$CheckOnly)
@@ -715,8 +715,7 @@ function Install-AerieKubectl {
 function Install-AerieHelm {
     <#
     .SYNOPSIS
-        Ensures helm is available. Used by ci.yml to lint and render
-        charts/aerie.
+        Ensures helm is available, for a workflow that lints a Helm chart.
 
     .NOTES
         The Windows archive nests the binary under windows-amd64\.
@@ -734,8 +733,8 @@ function Install-AerieHelm {
 function Install-AerieJq {
     <#
     .SYNOPSIS
-        Ensures jq is available. Used by ci.yml and by both composite actions
-        under .github/actions/.
+        Ensures jq is available. Used by the detect-image-changes and
+        wait-for-ci composite actions under .github/actions/.
 
     .NOTES
         `jq --version` prints "jq-1.8.1", hence the dash in the pattern.
@@ -754,7 +753,7 @@ function Install-AerieGitHubCli {
     <#
     .SYNOPSIS
         Ensures gh is available. .github/actions/wait-for-ci calls it, which
-        is the gate every publish.yml image push waits on.
+        is the gate an image push can wait on.
 
     .NOTES
         The Windows archive nests the binary under bin\.
@@ -806,12 +805,12 @@ function Install-AeriePowerShell7 {
         returns the path to it.
 
     .DESCRIPTION
-        ci.yml's deploy-manifests job runs New-ExternalSecrets.ps1 through
-        `pwsh`. On GitHub's Ubuntu image that interpreter was free; here it
-        has to be installed. Note this does not replace Windows PowerShell
-        5.1 - it installs beside it, which is why the provisioning scripts'
-        5.1 compatibility (see this file's .NOTES) still matters and is
-        unaffected.
+        A build workflow an installation runs on these runners can run
+        New-ExternalSecrets.ps1 through `pwsh`. On GitHub's Ubuntu image that
+        interpreter is free; here it has to be installed. Note this does not
+        replace Windows PowerShell 5.1 - it installs beside it, which is why
+        the provisioning scripts' 5.1 compatibility (see this file's .NOTES)
+        still matters and is unaffected.
 
     .PARAMETER CheckOnly
         Report and fail rather than touching the machine.
@@ -1056,7 +1055,7 @@ function Install-AerieDocker {
         $identity = '<unknown>'
         try { $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name } catch { }
         throw @"
-docker.exe is neither on PATH nor at any location this script knows to look. Every publish.yml job builds an image, so this runner needs a Docker daemon that can build Linux containers, and this is the one dependency Install-RunnerDependencies.ps1 will not install for you (see Get-AerieDockerPath).
+docker.exe is neither on PATH nor at any location this script knows to look. A job that builds an image on this runner needs a Docker daemon that can build Linux containers, and this is the one dependency Install-RunnerDependencies.ps1 will not install for you (see Get-AerieDockerPath).
 
   This step ran as: $identity
   Searched PATH, then:
@@ -1115,8 +1114,9 @@ If Docker *is* on this machine, it is one of these three:
 function Install-AerieAndroidSdk {
     <#
     .SYNOPSIS
-        Ensures an Android SDK matching apps/kiosk's compileSdk is present,
-        and publishes ANDROID_HOME for the rest of the job.
+        Ensures the pinned Android SDK is present, for a workflow that builds
+        an Android app (the pins follow that app's compileSdk), and publishes
+        ANDROID_HOME for the rest of the job.
 
     .DESCRIPTION
         Two stages, because that is how Google ships it: a hash-pinned
@@ -1135,8 +1135,7 @@ function Install-AerieAndroidSdk {
 
     .NOTES
         Needs a JDK on PATH - sdkmanager is a Java program. In a workflow that
-        means this runs *after* actions/setup-java, which is the ordering
-        ci.yml and publish.yml use.
+        means this runs *after* actions/setup-java.
     #>
     [CmdletBinding()]
     param([switch]$CheckOnly)
@@ -1173,7 +1172,7 @@ function Install-AerieAndroidSdk {
     # Java program, and its failure without a JDK is a stack trace rather than
     # a sentence.
     if (-not (Get-Command java -CommandType Application -ErrorAction SilentlyContinue)) {
-        throw "No java on PATH, and sdkmanager needs a JDK to run. In a workflow, put actions/setup-java *before* the step that ensures this dependency - see ci.yml's kiosk job."
+        throw "No java on PATH, and sdkmanager needs a JDK to run. In a workflow, put actions/setup-java *before* the step that ensures this dependency."
     }
 
     if (-not (Test-Path $sdkManager -PathType Leaf)) {
@@ -1365,8 +1364,9 @@ function Install-AerieGitBash {
         the job. Never installs anything.
 
     .DESCRIPTION
-        Every `run:` block in ci.yml and publish.yml is bash, and those
-        workflows set a workflow-level `defaults.run.shell: bash`. The runner
+        A build workflow an installation runs on these runners may write its
+        `run:` blocks in bash and set a workflow-level
+        `defaults.run.shell: bash`. The runner
         resolves that shell from PATH per step, which means an entry added to
         $env:GITHUB_PATH here decides which bash every *later* step in the job
         gets - GITHUB_PATH prepends, so this wins over System32.
@@ -1402,9 +1402,9 @@ Two things break without it, and only one of them is obvious:
 
   2. actions/checkout. With no git it silently falls back to downloading a
      tarball through the REST API, so the workspace is NOT a git repository.
-     That is why this went unnoticed: checkout still 'succeeds'. But
-     ci.yml's detect-kiosk-changes, publish.yml's version stamp and the
-     detect-image-changes action all run git against history, and they fail.
+     That is why this goes unnoticed: checkout still 'succeeds'. But
+     anything that runs git against history, such as the
+     detect-image-changes action, fails.
 
 So this is a prerequisite the pipeline cannot install for itself: checkout
 runs before this step, and a git installed here would arrive too late to give

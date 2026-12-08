@@ -49,13 +49,11 @@ createdb -h "$SCRATCH" -p 5433 -U verify aerie_verify
 pg_restore --no-owner --no-privileges -h "$SCRATCH" -p 5433 -U verify -d aerie_verify "$DUMP_FILE"
 
 # Every non-system schema, and deliberately not a list of the ones that
-# existed when this was written. This check used to read
-# `table_schema IN ('public','storage')` - correct in August 2026, when
-# Storage was the only module context (src/Aerie.Api/Modules/README.md: one
-# schema per module). `gather` and `game` arrived days later and nothing told
-# this line, so for a while a dump that had lost both modules entirely would
-# have counted 27 tables and passed. The 8b.15 rehearsal found that; naming
-# schemas here is what made it possible, so no schema is named here now.
+# existed when this was written. This check used to name the schemas that
+# existed. Two more arrived days later and nothing told this line, so for a
+# while a dump that had lost both of them entirely would have passed. The
+# 8b.15 rehearsal found that; naming schemas here is what made it possible, so
+# no schema is named here now.
 TABLE_COUNT=$(psql -h "$SCRATCH" -p 5433 -U verify -d aerie_verify -tAc \
   "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")
 
@@ -64,7 +62,7 @@ TABLE_COUNT=$(psql -h "$SCRATCH" -p 5433 -U verify -d aerie_verify -tAc \
 # it RESTIC_PASSWORD and RESTIC_REPOSITORY_LOCAL and nothing else, on purpose.
 # So the weekly proof is "the dump restores and has tables", and "every schema
 # the live database has is in the dump" belongs to scripts/k3s/Invoke-DrRehearsal.ps1,
-# which does have both sides. Printed anyway: a module that stops appearing on
+# which does have both sides. Printed anyway: a schema that stops appearing on
 # this line week over week is visible to anyone reading the log, and costs one
 # query to make so.
 SCHEMA_BREAKDOWN=$(psql -h "$SCRATCH" -p 5433 -U verify -d aerie_verify -tAc \

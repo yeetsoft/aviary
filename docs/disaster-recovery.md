@@ -49,7 +49,7 @@ is more true than it used to be:
   them; nothing can read them back out. A rebuild that has lost both AWS and
   the offline password has lost the installation's secrets permanently, and
   every one of them has to be reissued from its source of truth (AWS, Route53,
-  the registry, the camera passwords, and so on).
+  the registry, application passwords, and so on).
 
 Because of this, prove the paper copy: read it off the paper and open a
 repository with it, on a machine that has never held it in an environment
@@ -66,15 +66,13 @@ Three destinations, deliberately not three copies of the same dependency:
   a machine in the house, reached over SMB by
   [`local-repo-volume.yaml`](../deploy/cluster/data/backup/local-repo-volume.yaml)'s
   statically-provisioned PV and mounted at `/mnt/restic-local` by the backup
-  and verify Jobs. **This copy is not in AWS.** It is the same repository the
-  pre-cluster Compose stack wrote to — moved onto the share, history and all
-  — so it holds both the current dailies and the `cutover-final` snapshot
-  from the Phase 7 cutover.
+  and verify Jobs. **This copy is not in AWS.** Beside the current dailies it
+  may hold snapshots tagged `cutover-final`, which are never pruned.
 
 The rule of three only holds because of the third one. If the AWS account is
 gone, the first two are gone together, and what remains is the share: both
-databases, the parameter tree, and the pre-cluster archive — encrypted with the
-password on the paper.
+databases, the parameter tree, and any `cutover-final` snapshot — encrypted with
+the password on the paper.
 
 ## How you find out something stopped
 
@@ -220,9 +218,9 @@ The base backup is the floor and the WAL is the resolution: PITR can reach any
 instant after the oldest surviving base backup, which is why the
 `CNPGBackupTooOld` alert is a critical and not a warning.
 
-### The same recipe, for any of the house's CNPG clusters
+### The same recipe, for any CNPG cluster
 
-There are three of them — `aerie-pg`, `immich-pg` and `hatch-pg` — and one
+The platform ships two — `aerie-pg` and `hatch-pg` — and one
 recipe. They write to the same bucket under prefixes barman-cloud
 derives from the server name, so nothing above changes but four values:
 
@@ -406,20 +404,13 @@ pre-cutover archive. Procedures 1 and 4 are the two that still work, and
 
 ## The pre-cutover archive
 
-Both restic repositories still carry a snapshot tagged **`cutover-final`** —
-the last complete image of the old Compose world, including Uptime Kuma's
-SQLite and a `pg_dumpall` that exists nowhere else. It is protected from the
-nightly `forget` by `--keep-tag cutover-final`, and
+A restic repository may carry a snapshot tagged **`cutover-final`**: a last
+complete copy of whatever an installation ran before this cluster. It is
+protected from the nightly `forget` by `--keep-tag cutover-final`, and
 [`cluster-backup.sh`](../containers/backup/scripts/cluster-backup.sh) asserts
 before and after every prune that the tagged set did not change — deliberately
 against the local repository *first*, so a retention change that would eat it
 aborts the run before the S3 copy is pruned too.
-
-Those snapshots are also permanently outside the retention policy for a second,
-accidental reason: they were written by the compose-era script, which staged
-into `mktemp -d`, so each has a unique path and lands in a `--group-by
-host,paths` group of one. Harmless, and worth knowing before someone
-investigates why they never expire.
 
 ## Known gaps
 

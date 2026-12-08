@@ -5,10 +5,9 @@ runner, installed by the pipeline itself rather than by hand.
 
 Two groups, for two reasons. The provisioning workflows have always needed the
 AWS CLI and an SSH client here. The build toolchain — pwsh, kubectl, helm, jq,
-gh, the Android SDK — is newer: `ci.yml` and `publish.yml` used to run on
-GitHub's `ubuntu-latest`, which came with all of it preinstalled, and they now
-run on the `builder` pool instead. Nothing on a Windows runner is
-preinstalled, so it is installed here.
+gh, the Android SDK — is for a build workflow an installation runs on these
+runners. GitHub's `ubuntu-latest` comes with all of it preinstalled. Nothing on
+a Windows runner is preinstalled, so it is installed here.
 
 | File | What |
 |---|---|
@@ -79,11 +78,11 @@ the management-tools feature, which needs no restart; it will **not** enable
 the hypervisor itself, which does, because a workflow that reboots somebody's
 desktop is a worse failure than the one it was fixing.
 
-Note `shell: powershell`. `ci.yml` and `publish.yml` set a workflow-level
-`defaults.run.shell: bash`, because a Windows runner defaults to PowerShell and
-every other `run:` block in them is bash. This step overrides it back: it is
-the step that installs the toolchain, so it is the one step that can't assume
-one.
+Note `shell: powershell`. A build workflow an installation runs on these
+runners may set a workflow-level `defaults.run.shell: bash`, because a Windows
+runner defaults to PowerShell and its other `run:` blocks are bash. This step
+overrides it back: it is the step that installs the toolchain, so it is the one
+step that can't assume one.
 
 Two things a job doing this must also get right:
 
@@ -103,23 +102,24 @@ resolved and reported, never reinstalled.
 | `AwsCli` | AWS CLI v2, from the version-specific MSI. Needed by [`Sync-AerieSecrets.ps1`](../secrets/Sync-AerieSecrets.ps1) to write the SSM parameter tree. | Yes — `awsCli` in [`scripts/versions.json`](../versions.json), URL *and* SHA256, verified before the MSI runs. |
 | `OpenSshClient` | The `OpenSSH.Client` Windows optional feature (`ssh.exe`, `ssh-keygen.exe`). Every provisioning script reaches the nodes over SSH. | No — it's an OS feature, so the build is whatever the host's Windows ships. There is nothing to download and nothing honest to pin. |
 | `GitBash` | **Checked, never installed.** Verifies Git for Windows is present and puts its `bash.exe` ahead of WSL's on `PATH` for the rest of the job. | n/a — see below. |
-| `PowerShell7` | `pwsh`, from the version-specific MSI. `ci.yml` runs [`New-ExternalSecrets.ps1`](../secrets/New-ExternalSecrets.ps1) with it. Installs *beside* Windows PowerShell 5.1, which the provisioning scripts still target. | Yes — `powerShell`, URL and SHA256 (Microsoft's own, from the release's `hashes.sha256`). |
-| `Kubectl` | `kubectl.exe`, which carries kustomize. `ci.yml` builds every kustomization under `deploy/` with it. | Yes — `kubectl`, URL and SHA256 (Kubernetes' own). Held to the same minor as the `k3s` pin; bump the two together. |
-| `Helm` | `helm.exe`. `ci.yml` lints and renders `charts/aerie`. | Yes — `helm`, URL and SHA256 (Helm's own). Held on the v3 line deliberately — see the note in `versions.json`. |
-| `Jq` | `jq.exe`. Used by `ci.yml`'s substitution-token check and by both composite actions under `.github/actions/`. A bash script run outside a workflow fetches the same pinned jq for itself through [`require-jq.sh`](../lib/require-jq.sh). | Yes — `jq`, URL and SHA256 (jq's own). |
-| `GitHubCli` | `gh.exe`. [`wait-for-ci`](../../.github/actions/wait-for-ci) polls the Actions API with it, which is the gate every image push waits on. | Yes — `githubCli`, URL and SHA256 (the cli project's own). |
-| `AndroidSdk` | Google's command-line tools, then `platform-tools`, `platforms;android-34` and `build-tools;34.0.0` fetched by `sdkmanager`. Builds the kiosk APK. | The bootstrap zip, yes — `androidSdk`, URL and SHA256. The packages `sdkmanager` then downloads are verified by `sdkmanager` against Google's own manifest, which is the only integrity story on offer for them. |
+| `PowerShell7` | `pwsh`, from the version-specific MSI. A build workflow an installation runs on these runners can run [`New-ExternalSecrets.ps1`](../secrets/New-ExternalSecrets.ps1) with it. Installs *beside* Windows PowerShell 5.1, which the provisioning scripts still target. | Yes — `powerShell`, URL and SHA256 (Microsoft's own, from the release's `hashes.sha256`). |
+| `Kubectl` | `kubectl.exe`, which carries kustomize. A build workflow an installation runs on these runners can build kustomizations with it. | Yes — `kubectl`, URL and SHA256 (Kubernetes' own). Held to the same minor as the `k3s` pin; bump the two together. |
+| `Helm` | `helm.exe`. For a workflow that lints a Helm chart. | Yes — `helm`, URL and SHA256 (Helm's own). Held on the v3 line deliberately — see the note in `versions.json`. |
+| `Jq` | `jq.exe`. Used by the [`detect-image-changes`](../../.github/actions/detect-image-changes) and [`wait-for-ci`](../../.github/actions/wait-for-ci) composite actions. A bash script run outside a workflow fetches the same pinned jq for itself through [`require-jq.sh`](../lib/require-jq.sh). | Yes — `jq`, URL and SHA256 (jq's own). |
+| `GitHubCli` | `gh.exe`. [`wait-for-ci`](../../.github/actions/wait-for-ci) polls the Actions API with it, which is the gate an image push can wait on. | Yes — `githubCli`, URL and SHA256 (the cli project's own). |
+| `AndroidSdk` | Google's command-line tools, then `platform-tools`, `platforms;android-34` and `build-tools;34.0.0` fetched by `sdkmanager`. For a workflow that builds an Android app; the pins follow that app's `compileSdk`. | The bootstrap zip, yes — `androidSdk`, URL and SHA256. The packages `sdkmanager` then downloads are verified by `sdkmanager` against Google's own manifest, which is the only integrity story on offer for them. |
 | `Docker` | **Checked, never installed.** Verifies `docker.exe` exists, the daemon answers, and it is in *Linux*-container mode. | n/a — see below. |
 
 `AndroidSdk` is the one dependency left out of the default set: it is ~700MB,
-and only the two kiosk jobs want it. Ask for it by name. It also has an
-ordering requirement the others don't — `sdkmanager` is a Java program, so
+and only a workflow that builds an Android app wants it. Ask for it by name.
+It also has an ordering requirement the others don't — `sdkmanager` is a Java program, so
 `actions/setup-java` has to run *before* it.
 
 ## The WSL bash trap
 
-`ci.yml` and `publish.yml` set a workflow-level `defaults.run.shell: bash`, and
-the runner resolves that shell from `PATH` — per step, not once per job.
+A build workflow an installation runs on these runners may set a
+workflow-level `defaults.run.shell: bash`, and the runner resolves that shell
+from `PATH` — per step, not once per job.
 
 On a Windows host with WSL enabled, `C:\Windows\System32\bash.exe` is the WSL
 launcher, and System32 almost always precedes Git's directory on the machine
@@ -147,9 +147,9 @@ cannot be: `actions/checkout` runs before any dependency step, and with no git
 on the machine it silently falls back to downloading a tarball through the REST
 API — the checkout "succeeds", but the workspace is not a git repository. A git
 installed mid-job would arrive too late to fix that, and would only turn a clear
-failure into a confusing one. Five steps depend on real history:
-`ci.yml`'s `detect-kiosk-changes`, `publish.yml`'s version stamp, and three in
-[`detect-image-changes`](../../.github/actions/detect-image-changes).
+failure into a confusing one. Anything that reads history depends on it: a
+version stamp, say, or the
+[`detect-image-changes`](../../.github/actions/detect-image-changes) action.
 
 So Git belongs with Docker in *What stays manual* below. Installing it needs a
 runner service restart to take effect, for the reason [The PATH problem it
@@ -165,8 +165,7 @@ Two consequences for anyone editing a workflow:
 
 - **Any job with a `run:` bash step needs `GitBash`**, and the step that
   ensures it must come *first* — it cannot fix a step that already ran. That
-  includes jobs that need nothing else installed, which is why `ci.yml`'s
-  `api`, `web` and `detect-kiosk-changes` jobs each carry one.
+  includes jobs that need nothing else installed.
 - Composite actions (`.github/actions/*`) declare `shell: bash` too, but they
   inherit the job's `PATH`, so they're covered by the job's own step.
 
@@ -176,9 +175,9 @@ making.
 
 ## Why Docker isn't installed
 
-Every `publish.yml` job builds a Linux image, so those runners need a Docker
-daemon — but a Linux-container daemon on a Windows host is Docker Desktop with
-a WSL2 backend, or a daemon in a VM. Neither is a hash-pinned MSI that can be
+A build workflow an installation runs on these runners may build Linux images,
+which needs a Docker daemon — but a Linux-container daemon on a Windows host is
+Docker Desktop with a WSL2 backend, or a daemon in a VM. Neither is a hash-pinned MSI that can be
 dropped on a machine unattended, and a half-working silent install of the thing
 every image build depends on is worse than a clear message saying it's missing.
 
@@ -243,7 +242,7 @@ replaced — the same floor-not-exact-match rule the AWS CLI has always used.
 
 The AWS CLI pin is a **floor, not an exact match**: a runner already carrying a
 newer `aws.exe` keeps it, with a warning. These runners are shared with
-`cd.yml` and anything else the operator dispatches, so downgrading a CLI
+anything else the operator dispatches, so downgrading a CLI
 another job depends on would be a worse failure than running one release
 ahead. Missing or older installs are brought up to the pinned version exactly.
 

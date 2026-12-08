@@ -1,7 +1,7 @@
-# The cluster plan Phase 3b.11 - the explicit Longhorn StorageClasses. Two of
-# them until the photos plan's Phase 1.5 appended a third; the header below
-# describes the original pair, and longhorn-bulk carries its own argument at
-# the bottom of the file because it is not chosen on the same axis.
+# The cluster plan Phase 3b.11 - the explicit Longhorn StorageClasses. There
+# are three; the header below describes the original pair, and longhorn-bulk
+# carries its own argument at the bottom of the file because it is not chosen
+# on the same axis.
 #
 # The storage split in the cluster plan asks for per-volume replica counts rather
 # than one global default: 3 for the tiny critical volumes (Grafana, Kuma) and 2
@@ -139,17 +139,17 @@ parameters:
 # ---------------------------------------------------------------------------
 # Why one replica is the right number here and not a compromise
 #
-# A ~1 TB photo library at two replicas costs 2 TB of raw disk to protect data
-# whose actual protection is the offsite copy in Phase 4. Losing a replica of
-# Prometheus means losing metrics that nothing can reconstruct; losing this one
-# means restoring from S3, which is the recovery path that has to work anyway
-# and gets rehearsed. Paying twice for local redundancy on the largest volume in
-# the house, on top of an archive copy, is the expensive half of a
-# belt-and-braces the braces alone already cover.
+# A bulk volume (a photo library, say) at two replicas costs twice its size in
+# raw disk to protect data whose actual protection is its offsite copy. Losing
+# a replica of Prometheus means losing metrics that nothing can reconstruct;
+# losing this one means restoring from S3, which is the recovery path that has
+# to work anyway and gets rehearsed. Paying twice for local redundancy on what
+# is likely the largest volume in the cluster, on top of an archive copy, is the
+# expensive half of a belt-and-braces the braces alone already cover.
 #
 # The consequence is worth stating rather than discovering: a volume in this
 # class is Degraded-to-Faulted, not Degraded-then-rebuilt, if its one replica is
-# lost. That is by design, and it is why Phase 4 is not optional.
+# lost. That is by design, and it is why the offsite copy is not optional.
 # ---------------------------------------------------------------------------
 apiVersion: storage.k8s.io/v1
 kind: StorageClass
@@ -175,7 +175,7 @@ volumeBindingMode: WaitForFirstConsumer
 parameters:
   # One. See the block comment above.
   numberOfReplicas: "1"
-  # Keeps the replica and its consumer on the same node, so the library is read
+  # Keeps the replica and its consumer on the same node, so the volume is read
   # off a local disk rather than over iSCSI.
   #
   # ⚠ What it does **not** do - measured 2026-08-25, and this file said the

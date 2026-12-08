@@ -82,9 +82,9 @@
 
   "powerShell": {
     "_comment": [
-      "PowerShell 7 for Windows, as the version-specific MSI. ci.yml's",
-      "deploy-manifests job runs New-ExternalSecrets.ps1 with `pwsh`, which is",
-      "preinstalled on GitHub's Ubuntu image and on nothing else - the runners",
+      "PowerShell 7 for Windows, as the version-specific MSI. A build workflow",
+      "an installation runs on these runners can run New-ExternalSecrets.ps1",
+      "with `pwsh`, which is preinstalled on GitHub's Ubuntu image - the runners",
       "carry Windows PowerShell 5.1 only (see the note in lib/AerieVersions.ps1).",
       "Rather than audit that 550-line script for 5.1 compatibility and keep it",
       "that way forever, the runner gets the interpreter the script says it",
@@ -104,15 +104,15 @@
 
   "kubectl": {
     "_comment": [
-      "kubectl for Windows, used by ci.yml's deploy-manifests job to build",
-      "every kustomization under deploy/. Deliberately the same minor as the",
+      "kubectl for Windows, for a build workflow an installation runs on these",
+      "runners to build kustomizations with. Deliberately the same minor as the",
       "k3s pin above - kustomize is built into kubectl, and a client several",
       "minors from the cluster's own renders resources the cluster wouldn't.",
       "Bump alongside k3s.version.",
       "",
-      "Note this contradicts the older comment in ci.yml calling `kubectl",
-      "kustomize` 'deliberately unpinned'. That was true of GitHub's runner",
-      "image, whose kubectl nobody chose; once the tool is installed by us it",
+      "Note the Makefile calls `kubectl kustomize` 'deliberately unpinned'.",
+      "That holds on GitHub's runner image, whose kubectl nobody chose; once",
+      "the tool is installed by us it",
       "has to be some version, and tracking k3s is the only defensible one.",
       "",
       "SHA256 is Kubernetes' own, from the .sha256 published beside the binary:",
@@ -125,10 +125,10 @@
 
   "helm": {
     "_comment": [
-      "Helm for Windows, used by ci.yml to lint and render charts/aerie.",
+      "Helm for Windows, for a workflow that lints a Helm chart.",
       "",
-      "Held on the v3 line on purpose. charts/aerie is an apiVersion v2 chart,",
-      "and Helm 4's lint is stricter in ways that would fail this build for",
+      "Held on the v3 line on purpose. Helm 4's lint of an apiVersion v2 chart",
+      "is stricter in ways that would fail a build for",
       "reasons the cluster does not share. Worth revisiting: flux's",
       "helm-controller has moved to helm.sh/helm/v4 on main, so if the",
       "installed Flux renders with Helm 4 semantics, a chart that lints clean",
@@ -146,9 +146,9 @@
 
   "jq": {
     "_comment": [
-      "jq for Windows. Needed in three places that all used to get it free",
-      "from GitHub's Ubuntu image: ci.yml's substitution-token check, and both",
-      "composite actions under .github/actions/.",
+      "jq for Windows. The detect-image-changes and wait-for-ci composite",
+      "actions under .github/actions/ need it; GitHub's Ubuntu image carries",
+      "it, a Windows runner does not.",
       "",
       "Shipped as a bare .exe, so there is nothing to extract - it is",
       "downloaded straight to the tool directory under its final name.",
@@ -178,9 +178,9 @@
   "githubCli": {
     "_comment": [
       "The GitHub CLI for Windows. .github/actions/wait-for-ci calls `gh run",
-      "list`, which is the gate every publish.yml image push waits on - and gh",
-      "is preinstalled on GitHub's runners and absent from ours, so without",
-      "this every push job fails at the last step, after doing all the work.",
+      "list`, which is the gate an image push can wait on - and gh is",
+      "preinstalled on GitHub's runners and absent from a Windows one, so",
+      "without this a push job fails at the last step, after doing all the work.",
       "",
       "SHA256 is the cli project's own, from the checksums.txt attached to the",
       "release:",
@@ -193,19 +193,17 @@
 
   "androidSdk": {
     "_comment": [
-      "The Android SDK the kiosk APK is built against - ci.yml's lint job and",
-      "publish.yml's signed-release job.",
+      "The Android SDK, for a workflow that builds an Android app.",
       "",
       "Three pins, because the SDK arrives in two stages. cmdlineTools is the",
       "bootstrap zip containing sdkmanager; platform and buildTools are what",
-      "sdkmanager is then told to fetch, and they must match apps/kiosk:",
-      "compileSdk/targetSdk are 34 (app/build.gradle.kts, held there",
-      "deliberately - see its comment about AGP 8.5.2), so android-34 and",
-      "build-tools 34.0.0 it is. Bump these only alongside that file.",
+      "sdkmanager is then told to fetch, and they follow that app's",
+      "compileSdk: android-34 and build-tools 34.0.0 suit compileSdk 34. Bump",
+      "these only alongside the app.",
       "",
       "cmdlineTools is held at the 19.0 line rather than latest: sdkmanager",
-      "runs on the JDK the job sets up, which setup-java pins to 17 to match",
-      "the app's jvmTarget, and the 21.0+ command-line tools want a newer JVM.",
+      "runs on the JDK the job sets up, and the 21.0+ command-line tools want a",
+      "newer JVM than the 17 an Android build commonly pins.",
       "",
       "Google publishes no SHA256 for this artifact - only a SHA-1, inside",
       "https://dl.google.com/android/repository/repository2-3.xml. So the",

@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Drains a Hyper-V VM's COM1 named pipe and ships each line to Aerie.Api's
-    /api/vm-console-logs, so it flows into the existing fluent-bit ->
-    OpenSearch pipeline instead of (or in addition to) vmconnect.
+    Drains a Hyper-V VM's COM1 named pipe and ships each line to the log
+    receiver's /api/vm-console-logs, so it flows into the existing
+    fluent-bit -> OpenSearch pipeline instead of (or in addition to) vmconnect.
 
 .DESCRIPTION
     Registered as a per-VM Scheduled Task by Register-VmConsoleLogShipper.ps1

@@ -39,10 +39,9 @@ trap 'rm -rf "$STAGING"' EXIT
 # Custom format (-Fc), not plain SQL, so the restore side can
 # `pg_restore --no-owner --no-privileges` these onto whatever role CNPG
 # generated rather than requiring the dump's own owner to exist - which is
-# exactly what deploy/cluster/data/schema/restore.sh and ./cluster-verify.sh
-# both do. PGHOST/PGPORT/PGUSER/PGPASSWORD come from the aerie-pg-app Secret,
-# not from a hostname baked in here: CNPG owns that name and rotates that
-# password.
+# exactly what ./cluster-verify.sh does. PGHOST/PGPORT/PGUSER/PGPASSWORD come
+# from the aerie-pg-app Secret, not from a hostname baked in here: CNPG owns
+# that name and rotates that password.
 echo "[backup] dumping aerie (custom format)"
 pg_dump -Fc -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" aerie > "$STAGING/aerie.dump"
 echo "[backup] dumping quartz (custom format)"

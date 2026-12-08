@@ -1,8 +1,9 @@
-# Step 7 of the provisioning pipeline: prepare the dedicated bulk disk the
-# photo library lives on, and register it with Longhorn under the `bulk` tag.
+# Step 7 of the provisioning pipeline: prepare the dedicated disk the bulk
+# volume lives on (a photo library, say), and register it with Longhorn under
+# the `bulk` tag.
 #
-# **Once, on one node**, unlike Provision 5's once-per-node. The library is a
-# single volume with a single replica, so the disk exists on exactly one
+# **Once, on one node**, unlike Provision 5's once-per-node. The bulk volume is
+# a single volume with a single replica, so the disk exists on exactly one
 # machine - whichever one the operator physically attached it to. Which
 # machine that is stays out of this repo entirely: it is an input here, and
 # everything downstream derives placement from the disk tag and

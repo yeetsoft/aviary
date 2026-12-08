@@ -66,7 +66,7 @@ name describing the provider would make the swap a rename across the tree.
 | Segment | Rule |
 |---|---|
 | `prefix` | `/aerie` by default. The one part that is an operator value: two installations sharing an AWS account give each its own, via `-ParameterPrefix` / the workflow's `parameter_prefix` input. The ESO IAM policy and the `ClusterSecretStore` must agree with whatever is chosen. |
-| `component` | The **consumer** in the cluster — a Helm release or operator (`cert-manager`, `postgres`, `alerts`, `backup`, `smb`, `logging`, `kiosk`). Not the producer: scoping by consumer means the blast radius of a wrong value is legible from the path alone. |
+| `component` | The **consumer** in the cluster — a Helm release or operator (`cert-manager`, `postgres`, `alerts`, `backup`, `smb`, `logging`). Not the producer: scoping by consumer means the blast radius of a wrong value is legible from the path alone. |
 | `key` | What the credential *is* (`route53-access-key-id`, `token`, `restic-password`), not whose it is. Lowercase kebab-case, no environment segment — one cluster per prefix. |
 
 Everything is stored as `SecureString` with the default `aws/ssm` KMS key. Even
@@ -100,7 +100,7 @@ and [`docs/seam.md`](seam.md).
 | `/aerie/hatch/google-client-id` | the hatch host's Google sign-in | - |
 | `/aerie/hatch/google-client-secret` | the hatch host's Google sign-in | - |
 | `/aerie/hatch/secret-key` | the hatch host's sealed secrets (Settings credentials, chat tokens) | - |
-| `/aerie/logging/vm-log-shipper-token` | node console-log shipper → API | 3 |
+| `/aerie/logging/vm-log-shipper-token` | node console-log shipper → the log receiver | 3 |
 | `/aerie/alerts/webhook-token` | Uptime Kuma → the alert webhook (optional) | - |
 | `/aerie/smb/username` | SMB CSI driver, the backup's share | 5 |
 | `/aerie/smb/password` | SMB CSI driver, the backup's share | 5 |
@@ -111,7 +111,6 @@ and [`docs/seam.md`](seam.md).
 | `/aerie/backup/s3-secret-access-key` | restic CronJob | 8 |
 | `/aerie/longhorn/backup-s3-access-key-id` | Longhorn backup target | 8 |
 | `/aerie/longhorn/backup-s3-secret-access-key` | Longhorn backup target | 8 |
-| `/aerie/kiosk/wifi-password` | kiosk provisioning QR | 3 |
 | `/aerie/tailscale-operator/client-id` | Tailscale Kubernetes operator, business tailnet | - |
 | `/aerie/tailscale-operator/client-secret` | Tailscale Kubernetes operator, business tailnet | - |
 
@@ -125,7 +124,7 @@ Most of these values have an issuer you fetch them from: the alert webhook's
 receiver mints `alerts/webhook-token`, IAM mints every key pair, `ssh-keygen`
 mints the node key.
 `logging/vm-log-shipper-token` has none — it is a shared secret the shipper and
-the API compare, so the operator mints it, with
+the log receiver compare, so the operator mints it, with
 [`scripts/secrets/new-shared-secret.sh`](../scripts/secrets/new-shared-secret.sh).
 It is required rather than optional because the alternative — an installation
 where the console-log path silently does nothing — hides exactly the failure it
@@ -152,7 +151,7 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `logging/vm-log-shipper-token` | `vm-log-shipper` in `aerie`, key `token` | Phase 3b.6 |
 | `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
-| `backup/*`, `postgres/wal-s3-*`, `kiosk/wifi-password` | none yet | the phase that creates the workload reading them |
+| `backup/*`, `postgres/wal-s3-*` | none yet | the phase that creates the workload reading them |
 | `tailscale-operator/client-id`, `tailscale-operator/client-secret` | `operator-oauth` in `tailscale`, keys `client_id` / `client_secret` — rendered into that layer, not here, via `path` (below) | AE-65 |
 
 A credential *pair* is one Secret with two keys, not two Secrets: the two halves
@@ -195,16 +194,11 @@ the platform verify warns instead of failing. A layer that waits, like
   trust: a backup password that only exists in the account you're trying to
   recover from is not a recovery plan. Phase 8 closes the loop from the other
   direction by exporting the `/aerie/*` tree *into* the restic repos.
-- **The Google OAuth client secret, the calendar refresh tokens behind it, and
-  every camera's RTSP password** — they are rows in Postgres, protected at rest
-  and redacted on read, alongside `KioskWifiPassword`. Said explicitly here
-  so nobody goes looking for a
-  `/aerie/google/*` or `/aerie/cameras/*` path that was never meant to exist.
-  Two of them could not live in the tree in any case: the refresh tokens are
-  minted at runtime by an admin completing a consent screen, and a camera
-  password is typed into the devices admin UI by whoever set the camera up — a
-  store an operator seeds by hand is the wrong shape for both, and the client
-  secret follows the credential it belongs with.
+- **An application's runtime credentials** — an OAuth refresh token minted by a
+  consent screen, a device password typed into an admin page — live in that
+  application's own database. A store an operator seeds by hand is the wrong
+  shape for them, so nobody should go looking for a parameter path that was
+  never meant to exist.
 - **The ESO bootstrap credential** — it is the key to the store, so it cannot
   live in the store.
 

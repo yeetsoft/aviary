@@ -45,9 +45,8 @@
     restored table count gets something to be compared to.
 
     **The restore-to-live path is not here either, and that is a decision.**
-    deploy/cluster/data/schema/restore-job.yaml is the object that replays
-    these same dumps over the running databases; it stays a suspended Job that
-    a person un-suspends deliberately. A rehearsal that could restore over
+    Aviary ships no restore-to-live job, and replaying these dumps over a live
+    database stays a manual act. A rehearsal that could restore over
     production by getting an argument wrong is a worse risk than the one it
     retires.
 
@@ -245,7 +244,7 @@ function Get-SectionValue {
 function ConvertFrom-SchemaBreakdown {
     <#
     .SYNOPSIS
-        `game:3,gather:3,public:23,storage:4` as an ordered hashtable of
+        `alpha:3,public:23` as an ordered hashtable of
         schema name to table count.
 
     .DESCRIPTION
@@ -253,7 +252,7 @@ function ConvertFrom-SchemaBreakdown {
         interesting cases apart. A restored database with fewer tables than
         the live one is usually a migration that landed after the snapshot -
         ordinary, and self-correcting by tomorrow. A restored database missing
-        a whole schema is a module whose tables the backup is not carrying,
+        a whole schema is a schema whose tables the backup is not carrying,
         which is silent, permanent, and the thing a rehearsal exists to find.
     #>
     param([Parameter(Mandatory)][AllowNull()][string]$Text)
@@ -412,10 +411,10 @@ WANT_HASH=$(printf '%s' "$RESTIC_PASSWORD" | sha256sum | cut -d" " -f1)
 # the reason a schema migration does not turn into a failing rehearsal three
 # months later. Read-only: one count over information_schema.
 # Every non-system schema, not a list of the ones that existed when this was
-# written. src/Aerie.Api/Modules/ grew `gather` and `game` after the
-# public+storage rule was set down, and nothing told the rule - which is the
-# finding this rehearsal produced on its first run, and the reason no schema
-# is named here.
+# written. The check once named the schemas that existed; two more arrived and
+# nothing told the rule, so a dump missing both would have passed - which is
+# the finding this rehearsal produced on its first run, and the reason no
+# schema is named here.
 NONSYSTEM="table_schema NOT IN ('pg_catalog','information_schema')"
 SCHEMA_BREAKDOWN="SELECT string_agg(s || ':' || c, ',' ORDER BY s) FROM (SELECT table_schema s, count(*) c FROM information_schema.tables WHERE $NONSYSTEM GROUP BY 1) t"
 
@@ -505,7 +504,7 @@ rehearse() {
         # Counted the same way on both sides, and broken down per schema
         # beside it. The breakdown is the assertion that matters: a total that
         # is merely smaller reads as a migration, while a schema that is
-        # present live and absent from the restore is a module whose tables
+        # present live and absent from the restore is a schema whose tables
         # the backup is not carrying, and only the per-schema line can tell
         # those two apart.
         echo "${NAME}_tables=$(psql -h "$SCRATCH" -p 5433 -U rehearsal -d "${NAME}_rehearsal" -tAc \
@@ -739,7 +738,7 @@ rehearse() {
             $liveSummary = (($liveSchemas.Keys | ForEach-Object { "$_ $($liveSchemas[$_])" }) -join ', ')
 
             if ($absentSchemas.Count -gt 0) {
-                Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Fail' -Detail "the backup carries no tables at all for: $($absentSchemas -join ', ') - a module's data is not being backed up, and a table count would not have shown it"
+                Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Fail' -Detail "the backup carries no tables at all for: $($absentSchemas -join ', ') - a schema's data is not being backed up, and a table count would not have shown it"
             }
             elseif ($newSchemas.Count -gt 0) {
                 Add-Check -Scope $repository -Name 'Every live schema is in the restore' -Status 'Warn' -Detail "restored $($newSchemas -join ', ') which the live database no longer has - a schema dropped since the snapshot"

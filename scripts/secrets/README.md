@@ -208,7 +208,7 @@ compare, so you mint it:
 ```
 
 Hex, not base64, because the value ends up as an HTTP header, a Windows
-Scheduled Task argument, and a compose environment variable, and hex is the
+Scheduled Task argument, and an environment variable, and hex is the
 one encoding none of the three quote or wrap.
 
 **Three consumers must hold the same value**, so rotating it is three re-runs,
@@ -216,11 +216,11 @@ not one:
 
 | Consumer | Gets it from | After a change |
 |---|---|---|
-| `Aerie.Api` (`VmConsoleLogsController`) | the `vm-log-shipper` Secret in `aerie`, synced from SSM by ESO | nothing to run — ESO picks it up within its `refreshInterval` (1h) |
+| The log receiver (an application the installation runs) | the `vm-log-shipper` Secret in `aerie`, synced from SSM by ESO | nothing to run — ESO picks it up within its `refreshInterval` (1h) |
 | The per-VM console-log Scheduled Task on each Hyper-V host | `provision-0-new-node.yml` | applied on that VM's next build / `recreate_vm` |
 | `/aerie/logging/vm-log-shipper-token` in SSM, for Phase 3 | this workflow | re-run Provision 2 |
 
-Until the API and the shippers agree, every shipper POST is a `401` and the
+Until the receiver and the shippers agree, every shipper POST is a `401` and the
 console lines are dropped — the shipper's local copy on the host keeps them.
 
 ### Which tab: ids are variables, everything else is a secret
