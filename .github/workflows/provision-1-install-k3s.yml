@@ -37,8 +37,7 @@
 # Dispatch it once per node, one at a time, waiting for `kubectl get nodes` to
 # show every node Ready before reconfiguring the next - a restart takes that
 # node's etcd member down for its duration, and three members survive one.
-# See docs/plans/swarm/phase-6-observability.md (6b.1) and
-# scripts/k3s/README.md for why each setting is what it is.
+# See scripts/k3s/README.md for why each setting is what it is.
 #
 # An agent reconciles three of those four: etcd-expose-metrics is a
 # server-only key, and `k3s agent` exits at start on it rather than ignoring
