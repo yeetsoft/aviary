@@ -65,6 +65,14 @@ jobs:
       - name: Platform workflows are dispatchable and callable
         run: make workflows-callable
 
+      # A relative link in the docs that leads nowhere fails here, before
+      # anyone reads the page - see the top of scripts/check-links.sh.
+      - name: The link check refuses the seeded fixture
+        run: make links-fixture
+
+      - name: Links in the docs resolve
+        run: make links
+
   # AE-81's scan: refuses a platform path that carries a value belonging to
   # one installation - an address, a domain, this repository's own image
   # under a literal namespace, or a secret-shaped string. The fixture step

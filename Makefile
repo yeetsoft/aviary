@@ -254,6 +254,50 @@ values-tree-fixture:
 	done; \
 	echo "Fixtures refused for every seeded defect and every empty tree, as expected."
 
-check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets
+# Every relative link in the tracked markdown leads to something tracked - see
+# the top of scripts/check-links.sh for what counts as a link.
+links:
+	bash scripts/check-links.sh
 
-.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets check
+# scripts/fixtures/links/seeded/ seeds one dead inline link and one dead
+# reference definition, plus link syntax in a fence and a code span that must
+# not be flagged. scripts/fixtures/links/no-links/ has no relative link at all,
+# so the check refuses it - a guard that looked at nothing does not pass.
+links-fixture:
+	set -euo pipefail; \
+	out=$$(mktemp); \
+	trap 'rm -f "$$out"' EXIT; \
+	if bash scripts/check-links.sh -- scripts/fixtures/links/seeded 2> "$$out"; then \
+		echo "check-links.sh passed on scripts/fixtures/links/seeded/, which seeds dead links - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	for expected in \
+		"gone.md -> gone.md" \
+		"gone-too.md -> gone-too.md"; do \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "The seeded fixture was refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	for excused in "in-a-fence" "in-a-code-span"; do \
+		if grep -qF -- "$$excused" "$$out"; then \
+			echo "The seeded fixture was refused for $$excused, which is not a link." >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	if bash scripts/check-links.sh -- scripts/fixtures/links/no-links 2> "$$out"; then \
+		echo "check-links.sh passed on scripts/fixtures/links/no-links/, which looks at nothing - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	if ! grep -qF -- "no relative links were found" "$$out"; then \
+		echo "scripts/fixtures/links/no-links/ was refused, but not for: no relative links were found" >&2; \
+		cat "$$out" >&2; \
+		exit 1; \
+	fi; \
+	echo "Fixtures refused for every seeded dead link and the tree with no links, as expected."
+
+check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links
+
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links check
