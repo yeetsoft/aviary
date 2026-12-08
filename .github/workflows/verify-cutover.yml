@@ -1,8 +1,7 @@
 # The cluster plan Phase 7c.11 - the Phase 7 gate, as something that exits 0.
-# The same thin-wrapper shape verify-cluster-platform.yml, verify-data-tier.yml,
-# verify-app-tier.yml and verify-observability.yml established for 3b.13,
-# 4b.11, 5b.14 and 6b.15: it checks out the repo and hands every decision to
-# scripts/k3s/Test-Cutover.ps1.
+# The same thin-wrapper shape verify-cluster-platform.yml, verify-data-tier.yml
+# and verify-observability.yml established for 3b.13, 4b.11 and 6b.15: it
+# checks out the repo and hands every decision to scripts/k3s/Test-Cutover.ps1.
 #
 # Not "Provision 6": read-only, the same reason none of the other verify-*.yml
 # workflows are numbered into that sequence either.
@@ -84,7 +83,7 @@ jobs:
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # One SSH round trip for the cluster objects, one more per node for etcd,
-    # then fourteen DNS queries and seven TLS handshakes. Nothing here waits
+    # then six DNS queries and three TLS handshakes. Nothing here waits
     # on a reconciliation. A hang is most likely a resolver accepting a query
     # and never answering, which the script reports per name.
     # Five minutes is ceil(2x the slowest green run) with a floor of 5, per

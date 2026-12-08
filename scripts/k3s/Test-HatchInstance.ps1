@@ -10,9 +10,9 @@
     parameters are the point of it.
 
     Two gates already exist next door and neither is this one.
-    Test-DataTier.ps1 asserts "every Exit criterion of the cluster plan Phase
-    4b" and takes its expected instance count from POSTGRES_INSTANCES, which
-    is Aerie's own knob and moves with LONGHORN_REPLICA_COUNT - borrowing it
+    Test-DataTier.ps1 asserts the data tier of the cluster plan Phase 4b and
+    takes its expected instance count from POSTGRES_INSTANCES, which is
+    Aerie's own knob and moves with LONGHORN_REPLICA_COUNT - borrowing it
     for a tenant would couple two unrelated clusters' sizes to one operator
     key. Test-Backup.ps1 is Phase 8b, and most of it is restic and Longhorn.
     Neither is a database-agnostic gate, so a tenant that brings its own CNPG
@@ -51,8 +51,8 @@
       4. Report    - one table, one exit code.
 
     Nothing this script runs writes to the cluster. There is no exec into a
-    pod here at all - unlike Test-DataTier.ps1, every question this gate asks
-    is answered by the Kubernetes API.
+    pod here at all - every question this gate asks is answered by the
+    Kubernetes API.
 
 .PARAMETER IPAddress
     A k3s server's LAN address. Any server: everything read here is cluster
@@ -232,14 +232,13 @@ function ConvertTo-UtcDateTime {
         timestamp at all.
 
     .DESCRIPTION
-        Test-DataTier.ps1's helper verbatim, and its header has the long
-        account of why a [string] cast is neither an instant nor a sort key.
-        The short version: ConvertFrom-Json deserializes an RFC 3339 string
-        into a [DateTime], casting that to [string] renders it in the current
-        culture with no zone, and on a runner four hours behind UTC that
-        turned a backup taken four hours ago into one taken now. This gate's
-        whole backup check is an age comparison, so it is the one helper here
-        that cannot be simplified.
+        A [string] cast is neither an instant nor a sort key:
+        ConvertFrom-Json deserializes an RFC 3339 string into a [DateTime],
+        casting that to [string] renders it in the current culture with no
+        zone, and on a runner four hours behind UTC that turned a backup taken
+        four hours ago into one taken now. This gate's whole backup check is
+        an age comparison, so it is the one helper here that cannot be
+        simplified.
 
         Kind is handled rather than assumed: PowerShell 7 returns Kind=Utc
         for a 'Z' input, Windows PowerShell 5.1 has historically returned the

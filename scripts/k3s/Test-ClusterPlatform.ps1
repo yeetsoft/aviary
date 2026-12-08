@@ -444,7 +444,7 @@ function Invoke-TlsProbe {
     .DESCRIPTION
         3b.9 and 3b.10's exit criteria are `curl -k https://${INGRESS_VIP}` and
         `openssl s_client -connect ${INGRESS_VIP}:443 -servername
-        home.${DOMAIN}`. Neither binary is on a Windows runner by default, and
+        status.${DOMAIN}`. Neither binary is on a Windows runner by default, and
         the interesting half of both is one connection's worth of information,
         so both are done here over one socket.
 
@@ -1392,7 +1392,7 @@ try {
             Add-Check -Step '3b.9' -Name 'Traefik answers on the VIP' -Status 'Fail' -Detail 'DOMAIN is not in the ConfigMap, so there is no name to send as SNI'
         }
         else {
-            $serverName = "home.$domain"
+            $serverName = "status.$domain"
             $tls = Invoke-TlsProbe -IPAddress $ingressVip -ServerName $serverName
 
             if (-not $tls.Connected) {
@@ -1464,9 +1464,9 @@ try {
     # Which keys this can honestly grep for is decided from the *values*, not
     # from a list of key names kept here. A value that is nothing but letters
     # cannot be told apart from the same word in prose, and this tree is
-    # mostly prose: a share named 'public' is also the Postgres schema in
-    # ../data/schema/restore.sh, "a public image" in a comment, and every
-    # "public-facing hostname" in ../observability. Grepping for it produces a
+    # mostly prose: a share named 'public' is also a Postgres schema name,
+    # "a public image" in a comment, and every "public-facing hostname" in
+    # ../observability. Grepping for it produces a
     # permanent wall of false positives, which is how a check gets turned off.
     #
     # Deciding that per value rather than per key is the whole point. SHARE_NAME
@@ -1482,16 +1482,10 @@ try {
     # about with the reason, because a check that quietly shrinks is worse than
     # one that fails.
     #
-    # The grep covers deploy/cluster/, the subtree Flux reconciles, and not
-    # deploy/local/. That one is the product's publishing address rather than
-    # this installation's: .github/workflows/publish.yml publishes it, writing
-    # the same owner onto every image it pushes, so the oci:// reference and the
-    # image names in compose.yaml name where Aerie is published and are meant to
-    # be the same for every operator - they hit only when the installation is
-    # also the publishing fork. ../../deploy/cluster/hatch/app/image-automation.yaml
-    # writes a product registry literally for the same reason. 5b.14 in
-    # Test-AppTier.ps1 is the precedent for a portability grep scoped to the
-    # subtree it is about.
+    # The grep covers deploy/cluster/, the subtree Flux reconciles. A product
+    # registry written literally there, as
+    # ../../deploy/cluster/hatch/app/image-automation.yaml does, is the same
+    # for every operator and carries a `# portable:` marker.
     #
     # A line can carry `# portable: <reason>` instead of being a leak, when
     # the value it matches is structural rather than this installation's own

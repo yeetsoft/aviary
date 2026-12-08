@@ -113,7 +113,7 @@ jobs:
       # comments. The runner writes it to a temp .ps1 as UTF-8 with no BOM and
       # Windows PowerShell 5.1 decodes that as CP1252, where an em dash's third
       # byte is a curly closing quote and PowerShell treats curly quotes as real
-      # string delimiters. See cutover-tag-snapshot.yml for the full account.
+      # string delimiters.
       - name: Assert hatch-pg is sized, spread, backed up and archiving
         shell: powershell
         env:

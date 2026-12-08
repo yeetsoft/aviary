@@ -209,8 +209,8 @@ function ConvertTo-UtcDateTime {
     .SYNOPSIS
         One Kubernetes timestamp as a UTC [DateTime], whatever shape
         ConvertFrom-Json handed it back in - or $null if it is not a timestamp
-        at all. See Test-DataTier.ps1's copy for the four-hour bug that made
-        this a function rather than a cast.
+        at all. A function rather than a cast because a [string] cast drops
+        the zone, so a four-hour-old backup read as new west of UTC.
     #>
     param([Parameter(Mandatory)][AllowNull()]$Value)
 

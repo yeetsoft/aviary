@@ -3,9 +3,9 @@
 # 3b.13.
 #
 # Steps 4b.1-4b.10 each carry an *Exit* line; this dispatches the one script
-# that asserts the ones a live cluster can still prove. Not "Provision 7":
-# read-only, the same reason verify-cluster-platform.yml isn't numbered into
-# that sequence either.
+# that asserts those of 4b.3-4b.6, plus the WAL_BUCKET grep. Not "Provision
+# 7": read-only, the same reason verify-cluster-platform.yml isn't numbered
+# into that sequence either.
 #
 # Same thin-wrapper rule as every other workflow here: this checks out the
 # repo and hands every decision to scripts/k3s/Test-DataTier.ps1, which also
@@ -67,8 +67,7 @@ jobs:
     name: Phase 4 gate
     runs-on: [self-hosted, '${{ inputs.host }}']
 
-    # One SSH round trip, including one local psql exec inside the primary
-    # pod. Nothing here waits on a reconciliation.
+    # One SSH round trip. Nothing here waits on a reconciliation.
     # Five minutes is ceil(2x the slowest green run) with a floor of 5, per
     # AE-70. History is thin, so the floor applies.
     timeout-minutes: 5
@@ -113,7 +112,7 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
 
-      - name: Assert every provable Phase 4b exit criterion
+      - name: Assert the Phase 4b data tier
         shell: powershell
         env:
           IP_ADDRESS: ${{ inputs.ip_address }}

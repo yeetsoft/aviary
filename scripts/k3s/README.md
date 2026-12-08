@@ -492,9 +492,8 @@ each key up by the `githubSource` the map gives it.
 webhook every alert goes to (`ALERT_WEBHOOK_URL`), the registry the platform's
 own images are pulled from (`PLATFORM_IMAGE_REGISTRY`) and the SMB share the
 backup mounts (`SHARE_HOST`, `SHARE_NAME`); every installation sets all four.
-This installation's own keys — `IMMICH_POSTGRES_INSTANCES`, the media subpath
-and the auth and admin flags — sit in the sibling `cluster-config.house.json`,
-same shape. `Set-ClusterConfig.ps1` and every other reader go through
+An installation's own keys sit in the sibling `cluster-config.house.json`, same
+shape. `Set-ClusterConfig.ps1` and every other reader go through
 `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's
 checkout, with no house file, reads the platform keys unchanged.
 
@@ -843,7 +842,7 @@ must match what Provision 5 was given.
 - **Where a check is made from is part of the check.** The VIP answering,
   Traefik answering and the certificate being the production wildcard are all
   evaluated **from the runner, over the LAN** — a raw TLS handshake against
-  `${INGRESS_VIP}:443` with `home.${DOMAIN}` as SNI, which is what
+  `${INGRESS_VIP}:443` with `status.${DOMAIN}` as SNI, which is what
   `openssl s_client -servername` does and what no DNS record yet resolves. A
   node asked the same question can answer yes about its own loopback while
   every client on the LAN sees nothing, which is exactly the kube-vip failure
@@ -884,4 +883,4 @@ else. That splits in two, because the two halves need different things:
 |---|---|---|
 | No address literal anywhere under `deploy/` | [`ci.yml`](../../.github/workflows/ci.yml) | Needs no per-installation value, so it runs on every PR |
 | Every `${TOKEN}` in the built output is a declared key | [`ci.yml`](../../.github/workflows/ci.yml) | Flux expands an undefined token to the empty string, so `${DOMIAN}` is not a failed reconciliation — it is an Ingress with no host |
-| The base domain and VIP appear in no file under `deploy/cluster/` | this script | Needs the actual values, which [`docs/ethos.md`](../../docs/ethos.md) keeps out of the repository — the cluster's ConfigMap is the only place both halves exist at once. `deploy/cluster/` is the subtree Flux reconciles; `deploy/local/` is out because its `oci://` reference and image names are the product's publishing address, the same for every operator |
+| The base domain and VIP appear in no file under `deploy/cluster/` | this script | Needs the actual values, which [`docs/ethos.md`](../../docs/ethos.md) keeps out of the repository — the cluster's ConfigMap is the only place both halves exist at once. `deploy/cluster/` is the subtree Flux reconciles |

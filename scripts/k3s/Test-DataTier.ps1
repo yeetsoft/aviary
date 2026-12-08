@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    Asserts every *Exit* criterion of the cluster plan Phase 4b in one run,
-    the same shape scripts/k3s/Test-ClusterPlatform.ps1 established for Phase
-    3b.13. "Phase 4 is done" as a command rather than as a memory.
+    Asserts the data tier of the cluster plan Phase 4b in one run, the same
+    shape scripts/k3s/Test-ClusterPlatform.ps1 established for Phase 3b.13.
+    "The data tier is up" as a command rather than as a memory.
 
 .DESCRIPTION
-    Phase 4b.11. Steps 4b.1-4b.10 each carry an *Exit* line. This runs the
-    ones a live cluster can still prove - 4b.1's backup-cycle exit and 4b.9's
-    restore/hand-comparison are one-time proofs a re-run cannot repeat
-    honestly, so they are out of scope here - and reports one table.
+    Phase 4b.11. Steps 4b.1-4b.10 each carry an *Exit* line. This runs those
+    of 4b.3-4b.6 - the WAL credential, the backup plugin, the ObjectStore and
+    the Cluster - plus a grep of deploy/ for a literal WAL_BUCKET, and reports
+    one table.
 
     Same three properties Test-ClusterPlatform.ps1 states and relies on:
 
@@ -23,21 +23,19 @@
     **Expectations come from the cluster and the repository, not from
     parameters.** POSTGRES_INSTANCES comes from the live aerie-cluster-config
     ConfigMap; the expected ExternalSecret set comes from
-    scripts/secrets/parameters.json; dataDurability and the backup schedule
-    come from the committed manifests. Nothing here is a number to remember
-    to pass, so a run months from now checks the same things this one does
-    even after those files change.
+    scripts/secrets/parameters.json; dataDurability comes from the committed
+    manifest. Nothing here is a number to remember to pass, so a run months
+    from now checks the same things this one does even after those files
+    change.
 
     Stages:
       1. Preflight - the SSH key resolves, the client is present, the node
-                      answers 22, and the committed maps and manifests parse.
+                      answers 22, and the committed maps and manifest parse.
       2. Probe      - one round trip collects every object the checks below
-                      reason about, including a local psql exec inside the
-                      primary pod for the two things only SQL can answer:
-                      the qrtz_* table count and the aerie-table sanity
-                      counts.
-      3. Checks     - 4b.2-4b.10, evaluated against that snapshot.
-      4. Report     - one table, one exit code.
+                      reason about.
+      3. Checks     - 4b.3-4b.6, evaluated against that snapshot.
+      4. Portability - no literal WAL_BUCKET under deploy/.
+      5. Report     - one table, one exit code.
 
 .PARAMETER IPAddress
     A k3s server's LAN address. Any server: everything read here is cluster
@@ -65,7 +63,6 @@ param(
     [string]$HouseDirectory,
     [string]$DeployPath = (Join-Path $PSScriptRoot '..\..\deploy'),
     [string]$ClusterManifestPath = (Join-Path $PSScriptRoot '..\..\deploy\cluster\data\cluster\cluster.yaml'),
-    [string]$ScheduledBackupManifestPath = (Join-Path $PSScriptRoot '..\..\deploy\cluster\data\schema\scheduledbackup.yaml'),
 
     [string]$Username = 'aerie',
 
@@ -78,10 +75,6 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
-
-# What 4b.8's DDL guarantees: eleven qrtz_* tables, named once so the check
-# and the message can't drift apart.
-$ExpectedQuartzTables = 11
 
 $script:StageNumber = 0
 function Write-Stage {
@@ -241,52 +234,6 @@ function Add-ObjectReadyCheck {
     return $false
 }
 
-function ConvertTo-UtcDateTime {
-    <#
-    .SYNOPSIS
-        One Kubernetes timestamp as a UTC [DateTime], whatever shape
-        ConvertFrom-Json handed it back in - or $null if it is not a
-        timestamp at all.
-
-    .DESCRIPTION
-        ConvertFrom-Json does not leave an RFC 3339 string as a string: it
-        deserializes it into a [DateTime]. Casting that back to [string] -
-        the obvious way to read `status.startedAt` - renders it in the
-        *current culture's* format with no zone at all ('08/23/2026
-        02:00:02'), and re-parsing that assumes local time. On a runner four
-        hours behind UTC that turned a backup taken four hours ago into one
-        taken now, so 4b.10's age check could not see a stale backup within a
-        whole UTC offset of its threshold. The same cast also mis-sorts:
-        'MM/dd/yyyy' orders by month before year, so "the newest Backup"
-        chosen by string comparison is only correct within one December.
-        Found while building scripts/k3s/Test-Cutover.ps1 (7c.11), which
-        carries the same helper.
-
-        Kind is handled rather than assumed: PowerShell 7 returns Kind=Utc
-        for a 'Z' input, Windows PowerShell 5.1 has historically returned the
-        same instant as Kind=Local, and the workflow wrapper runs 5.1.
-        Unspecified is read as UTC - every timestamp this script reads comes
-        from the Kubernetes API server, which emits nothing else.
-    #>
-    param([Parameter(Mandatory)][AllowNull()]$Value)
-
-    if ($null -eq $Value) { return $null }
-    if ($Value -is [DateTime]) {
-        if ($Value.Kind -eq [DateTimeKind]::Local) { return $Value.ToUniversalTime() }
-        if ($Value.Kind -eq [DateTimeKind]::Unspecified) { return [DateTime]::SpecifyKind($Value, [DateTimeKind]::Utc) }
-        return $Value
-    }
-
-    $text = [string]$Value
-    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
-    [DateTimeOffset]$parsed = [DateTimeOffset]::MinValue
-    $styles = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
-    if ([DateTimeOffset]::TryParse($text, [Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) {
-        return $parsed.UtcDateTime
-    }
-    return $null
-}
-
 function Get-YamlScalar {
     <#
     .SYNOPSIS
@@ -294,13 +241,13 @@ function Get-YamlScalar {
         line-matching, not a YAML parser.
 
     .DESCRIPTION
-        This script has exactly two things to read out of a manifest -
-        dataDurability and a cron schedule - both single quoted or bare
-        scalars on their own line. A real YAML parser is not part of Windows
-        PowerShell 5.1's base install, and the manifests it reads are this
-        repository's own, committed, and covered by ci.yml's kustomize build
-        - so a line match is proportionate here in a way it would not be
-        against arbitrary input.
+        This script has exactly one thing to read out of a manifest -
+        dataDurability - a single quoted or bare scalar on its own line. A
+        real YAML parser is not part of Windows PowerShell 5.1's base
+        install, and the manifest it reads is this repository's own,
+        committed, and covered by ci.yml's kustomize build - so a line match
+        is proportionate here in a way it would not be against arbitrary
+        input.
     #>
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -329,8 +276,8 @@ try {
     if (-not (Test-Path $DeployPath -PathType Container)) {
         $failures.Add("Not found: '$DeployPath'.")
     }
-    foreach ($path in @($ClusterManifestPath, $ScheduledBackupManifestPath)) {
-        if (-not (Test-Path $path -PathType Leaf)) { $failures.Add("Not found: '$path'. The dataDurability and schedule checks read their expectation from this committed file rather than hardcoding it.") }
+    if (-not (Test-Path $ClusterManifestPath -PathType Leaf)) {
+        $failures.Add("Not found: '$ClusterManifestPath'. The dataDurability check reads its expectation from this committed file rather than hardcoding it.")
     }
 
     if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
@@ -366,12 +313,11 @@ try {
 
     $parameters = Get-AerieParameterMap -Path $ParametersPath -HouseDirectory $HouseDirectory
     $expectedDurability = Get-YamlScalar -Path $ClusterManifestPath -Key 'dataDurability'
-    $scheduleExpression = Get-YamlScalar -Path $ScheduledBackupManifestPath -Key 'schedule'
 
     Write-Host "Cluster:  $IPAddress"
     Write-Host "Repo:     $((Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path)"
     if ($keyFingerprint) { Write-Host "SSH key:  $keyFingerprint" }
-    Write-Host 'Preflight OK. Nothing below writes to the cluster - the psql query in the probe is read-only.'
+    Write-Host 'Preflight OK. Nothing below writes to the cluster.'
 
     $knownHostsFile = Join-Path ([IO.Path]::GetTempPath()) "aerie-data-tier-gate-$([Guid]::NewGuid().ToString('N')).known_hosts"
     $ssh = @{ IPAddress = $IPAddress; User = $Username; KeyPath = $privateKeyPath; KnownHostsFile = $knownHostsFile }
@@ -388,18 +334,6 @@ try {
     # $probeScript - Invoke-NodeSsh refuses a command containing one, because
     # Windows PowerShell 5.1 lets ssh.exe strip it and run a subtly different
     # script on the node.
-    #
-    # The qrtz_* count is the one thing that needs two dependent reads in one
-    # trip: the primary's pod name isn't known until the Cluster is read, so
-    # the shell captures it and execs psql against whatever it got - see the
-    # quartztables line below for what an empty $PRIMARY does instead of the
-    # `[ -n ... ]` guard that would need a forbidden character to write.
-    # psql runs as the `postgres` role over the pod's local unix socket -
-    # available for local, read-only exec regardless of
-    # spec.enableSuperuserAccess, which only gates a *remote* superuser
-    # credential (cluster.yaml leaves it at its default, false, on purpose -
-    # see that file). Nothing here writes, and nothing prints a credential:
-    # only counts leave the pod.
     $probeScript = @(
         'printf ''\n--- clusterconfig\n'''
         'sudo k3s kubectl -n flux-system get configmap aerie-cluster-config -o json 2>/dev/null || echo {}'
@@ -407,12 +341,6 @@ try {
         'sudo k3s kubectl -n aerie get cluster aerie-pg -o json 2>/dev/null || echo {}'
         'printf ''\n--- pods\n'''
         'sudo k3s kubectl -n aerie get pods -l cnpg.io/cluster=aerie-pg -o json 2>/dev/null || echo {}'
-        'printf ''\n--- database\n'''
-        'sudo k3s kubectl -n aerie get databases.postgresql.cnpg.io aerie-pg-quartz -o json 2>/dev/null || echo {}'
-        'printf ''\n--- ddljob\n'''
-        'sudo k3s kubectl -n aerie get job aerie-quartz-ddl -o json 2>/dev/null || echo {}'
-        'printf ''\n--- backups\n'''
-        'sudo k3s kubectl -n aerie get backups.postgresql.cnpg.io -o json 2>/dev/null || echo {}'
         'printf ''\n--- objectstore\n'''
         'sudo k3s kubectl -n aerie get objectstores.barmancloud.cnpg.io aerie-pg-wal -o json 2>/dev/null || echo {}'
         'printf ''\n--- plugindeploy\n'''
@@ -435,20 +363,6 @@ try {
         'printf ''access-key-id ''; sudo k3s kubectl -n aerie get secret cnpg-wal-s3 -o jsonpath={.data.access-key-id} 2>/dev/null | wc -c'
         'printf ''secret-access-key ''; sudo k3s kubectl -n aerie get secret cnpg-wal-s3 -o jsonpath={.data.secret-access-key} 2>/dev/null | wc -c'
         'printf ''region ''; sudo k3s kubectl -n aerie get secret cnpg-wal-s3 -o jsonpath={.data.region} 2>/dev/null | wc -c'
-        'printf ''\n--- quartztables\n'''
-        # No double quotes anywhere in this line - see the note above this
-        # probe script. The SQL string's own embedded quotes use the standard POSIX sh
-        # trick (close, escaped literal quote, reopen) rather than double
-        # quotes - verified by hand against a real `sh` before landing here,
-        # since a subtly wrong escape here fails silently as an empty count
-        # rather than a script error. No `[ -n ... ]` guard on $PRIMARY
-        # either, for the same reason: an unquoted empty-string test is a
-        # classic footgun ([ -n ] alone is always true), and quoting it needs
-        # the same forbidden character. An empty $PRIMARY just makes the
-        # exec argument list malformed, which kubectl reports as an error
-        # this line's trailing `|| true` and the empty-result check below
-        # both already handle.
-        'PRIMARY=$(sudo k3s kubectl -n aerie get cluster aerie-pg -o jsonpath={.status.currentPrimary} 2>/dev/null || true); sudo k3s kubectl -n aerie exec $PRIMARY -c postgres -- psql -U postgres -d quartz -Atc ''select count(*) from information_schema.tables where table_schema=''\''''public''\'''' and table_name like ''\''''qrtz\_%''\'''''' 2>/dev/null | tail -1 || true'
         'printf ''\n--- end\n'''
     ) -join '; '
 
@@ -465,9 +379,6 @@ try {
     $clusterConfig = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'clusterconfig'
     $cluster = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'cluster'
     $pods = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'pods'))
-    $database = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'database'
-    $ddlJob = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'ddljob'
-    $backups = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'backups'))
     $objectStore = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'objectstore'
     $pluginDeploy = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'plugindeploy'
     $pluginCerts = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'plugincerts'))
@@ -479,7 +390,6 @@ try {
     $secretKeys = @((Get-ProbeSection -Output $probe.StdOut -Name 'secretkeys') -split "`n" | ForEach-Object {
             if ($_ -match '^(\S+)\s+(\d+)\s*$' -and [int]$Matches[2] -gt 0) { $Matches[1] }
         } | Where-Object { $_ })
-    $quartzTableCountRaw = (Get-ProbeSection -Output $probe.StdOut -Name 'quartztables').Trim()
 
     $configData = Get-Field $clusterConfig 'data'
     $expectedInstances = if ($configData) { [string](Get-Field $configData 'POSTGRES_INSTANCES') } else { $null }
@@ -566,90 +476,6 @@ try {
     }
     else {
         Add-Check -Step '4b.6' -Name 'Continuous archiving' -Status 'Fail' -Detail (Format-Condition $archivingCondition)
-    }
-
-    # --- 4b.10: newest Backup completed and recent ---------------------
-    if ($backups.Count -eq 0) {
-        Add-Check -Step '4b.10' -Name 'Newest Backup' -Status 'Fail' -Detail 'no Backup objects found - the ScheduledBackup has not produced one yet'
-    }
-    else {
-        # Sorted and aged on the real instant - see ConvertTo-UtcDateTime
-        # above for why a [string] cast of status.startedAt is neither.
-        $newest = $backups |
-            Sort-Object { $moment = ConvertTo-UtcDateTime (Get-Path $_ 'status.startedAt'); if ($null -eq $moment) { [DateTime]::MinValue } else { $moment } } -Descending |
-            Select-Object -First 1
-        $phase = [string](Get-Path $newest 'status.phase')
-        $startedAtRaw = Get-Path $newest 'status.startedAt'
-        $started = ConvertTo-UtcDateTime $startedAtRaw
-        if ($phase -ne 'completed') {
-            Add-Check -Step '4b.10' -Name 'Newest Backup' -Status 'Fail' -Detail "phase is '$phase', not completed - $(Get-Path $newest 'metadata.name')"
-        }
-        elseif ($null -eq $started) {
-            Add-Check -Step '4b.10' -Name 'Newest Backup' -Status 'Fail' -Detail "completed, but status.startedAt ('$startedAtRaw') isn't a timestamp"
-        }
-        else {
-            $age = (Get-Date).ToUniversalTime() - $started
-            # "Younger than the schedule interval" per 4b.11 - derived from
-            # the committed six-field cron rather than a parameter. This gate
-            # only recognises the shape 4b.10 actually uses (a fixed daily
-            # time: day-of-month, month and day-of-week all `*`); anything
-            # else is reported as unproven rather than guessed at.
-            $cronFields = @($scheduleExpression -split '\s+' | Where-Object { $_ })
-            if ($cronFields.Count -eq 6 -and $cronFields[3] -eq '*' -and $cronFields[4] -eq '*' -and $cronFields[5] -eq '*') {
-                if ($age.TotalHours -le 25) {
-                    Add-Check -Step '4b.10' -Name 'Newest Backup' -Status 'Pass' -Detail "completed $([math]::Round($age.TotalHours, 1))h ago (daily schedule)"
-                }
-                else {
-                    Add-Check -Step '4b.10' -Name 'Newest Backup' -Status 'Fail' -Detail "completed, but $([math]::Round($age.TotalHours, 1))h old against a daily ('$scheduleExpression') schedule"
-                }
-            }
-            else {
-                Add-Check -Step '4b.10' -Name 'Newest Backup' -Status 'Warn' -Detail "completed $([math]::Round($age.TotalHours, 1))h ago; schedule '$scheduleExpression' isn't a plain daily expression this gate knows how to age-check"
-            }
-        }
-    }
-
-    # --- 4b.8: quartz Database ready and eleven tables ------------------
-    # CNPG's Database CRD carries status.applied, not a Ready condition - its
-    # status is only ever { applied, observedGeneration, message } - so this
-    # normalises into the same shape Add-ObjectReadyCheck expects rather than
-    # duplicating its missing/suspend logic for one CRD.
-    $databaseNormalized = $null
-    if ($database -and (Get-Path $database 'status.applied') -eq $true) {
-        $databaseNormalized = [pscustomobject]@{ status = [pscustomobject]@{ conditions = @([pscustomobject]@{ type = 'Ready'; status = 'True'; reason = 'Applied' }) } }
-    }
-    $databaseMissingDetail = if ($database) { "not applied - status.applied=$(Get-Path $database 'status.applied'), message=$(Get-Path $database 'status.message')" } else { 'not found' }
-    [void](Add-ObjectReadyCheck -Step '4b.8' -Name 'Database aerie-pg-quartz' -Object $databaseNormalized -MissingDetail $databaseMissingDetail)
-
-    # Jobs carry a Complete condition, not Ready - normalised into the same
-    # shape Add-ObjectReadyCheck expects so this reuses it rather than
-    # duplicating its suspend/condition logic.
-    #
-    # The condition itself must be a [pscustomobject], not a bare hashtable:
-    # Get-Field reads via .PSObject.Properties[$Name], and a [hashtable]'s
-    # dictionary keys never show up there - only the Hashtable type's own
-    # members do (Keys, Values, Count...). A bare @{ type = 'Ready'; ... }
-    # here makes Get-ReadyCondition's `type -eq 'Ready'` filter silently miss
-    # every time, which is what produced "no Ready condition" for a Job that
-    # had, in fact, completed.
-    $ddlJobNormalized = $null
-    if ($ddlJob -and [int](Get-Path $ddlJob 'status.succeeded') -ge 1) {
-        $ddlJobNormalized = [pscustomobject]@{ status = [pscustomobject]@{ conditions = @([pscustomobject]@{ type = 'Ready'; status = 'True'; reason = 'Complete' }) } }
-    }
-    $ddlJobMissingDetail = if ($ddlJob) { "not complete - succeeded=$(Get-Path $ddlJob 'status.succeeded'), failed=$(Get-Path $ddlJob 'status.failed')" } else { 'not found' }
-    [void](Add-ObjectReadyCheck -Step '4b.8' -Name 'Job aerie-quartz-ddl' -Object $ddlJobNormalized -MissingDetail $ddlJobMissingDetail)
-
-    if ([string]::IsNullOrWhiteSpace($quartzTableCountRaw)) {
-        Add-Check -Step '4b.8' -Name 'qrtz_* table count' -Status 'Fail' -Detail 'no primary reported, or the exec failed - see status.currentPrimary on the Cluster'
-    }
-    else {
-        $count = 0
-        if ([int]::TryParse($quartzTableCountRaw, [ref]$count) -and $count -eq $ExpectedQuartzTables) {
-            Add-Check -Step '4b.8' -Name 'qrtz_* table count' -Status 'Pass' -Detail "$count of $ExpectedQuartzTables"
-        }
-        else {
-            Add-Check -Step '4b.8' -Name 'qrtz_* table count' -Status 'Fail' -Detail "found $quartzTableCountRaw, expected $ExpectedQuartzTables"
-        }
     }
 
     # --- 4b.4: plugin Deployment rolled out and both certificates Ready -
@@ -792,7 +618,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The cluster plan, Phase 4b.11. Read-only except for one local psql SELECT inside the primary pod._'
+        '_The cluster plan, Phase 4b.11. Read-only._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
@@ -811,5 +637,5 @@ if ($warned -gt 0) {
 Write-Host ''
 Write-Host 'This does not replace 4b.1s one-time backup-cycle exit or 4b.9s hand-verified restore -'
 Write-Host 'both are proofs a re-run cannot repeat honestly. Re-run this after a node rebuild or a'
-Write-Host 'restore; it is read-only (bar one local SELECT) and safe at any time.'
+Write-Host 'restore; it is read-only and safe at any time.'
 exit 0
