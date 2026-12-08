@@ -1,0 +1,6 @@
+{
+  "comment": ["Fixture for scripts/check-values-tree.sh. Invented names only."],
+  "keys": [
+    { "key": "A_KEY", "env": "A_KEY", "githubSource": "A_KEY", "githubKind": "variable" }
+  ]
+}

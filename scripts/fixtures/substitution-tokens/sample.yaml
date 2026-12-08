@@ -1,0 +1,16 @@
+# Every spelling of a substitution token the lister must tell apart. Invented
+# names only. The lister's self-test runs this file through the same function
+# it uses on deploy/ and compares the names it prints with the six below.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sample
+data:
+  plain: ${SAMPLE_PLAIN}
+  withDash: ${SAMPLE_DASH:-fallback}
+  withAssign: ${SAMPLE_ASSIGN:=unset}
+  withPlus: ${SAMPLE_PLUS:+alternate}
+  withQuestion: ${SAMPLE_QUESTION?required}
+  escaped: $${SAMPLE_ESCAPED}
+  bare: $SAMPLE_BARE
+  lowerStart: ${_sample_lower_1}

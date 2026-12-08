@@ -1,0 +1,8 @@
+{
+  "comment": ["Fixture for scripts/check-values-tree.sh. Invented names only."],
+  "values": [
+    { "name": "READ_OTHER", "kind": "variable" },
+    { "name": "ORPHAN_OTHER", "kind": "variable" },
+    { "name": "SEEDED_SITE_TAG", "kind": "site-configmap" }
+  ]
+}

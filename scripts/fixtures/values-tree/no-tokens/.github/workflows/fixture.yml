@@ -1,0 +1,11 @@
+# Fixture for scripts/check-values-tree.sh.
+name: 'Fixture: no tokens'
+on:
+  workflow_call:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hello
+        env:
+          A_VALUE: ${{ vars.A_VALUE }}

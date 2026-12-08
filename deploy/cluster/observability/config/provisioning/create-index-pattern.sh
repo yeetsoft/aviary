@@ -23,7 +23,7 @@
 # "time" field is actually discoverable.
 set -eu
 
-# No `${DASHBOARDS_URL:-...}` fallback - Flux's postBuild envsubst rewrites
+# No `$${DASHBOARDS_URL:-...}` fallback - Flux's postBuild envsubst rewrites
 # that form inside a configMapGenerator body, as ./apply-ism-policy.sh explains
 # at length. This one was only ever harmless by luck: the default it collapsed
 # to, `http://opensearch-dashboards:5601`, happens to be the right Service
