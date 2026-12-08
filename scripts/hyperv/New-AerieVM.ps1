@@ -30,9 +30,9 @@
         can't fight the in-guest chrony/pfSense NTP config
       - starts the VM
       - if -LogIngestUrl/-LogIngestToken are supplied, registers a Scheduled
-        Task that ships this VM's serial console to Aerie.Api's
+        Task that ships this VM's serial console to the log receiver's
         /api/vm-console-logs, from where it flows into OpenSearch alongside
-        every other Aerie log line (see lib/Send-VmConsoleLog.ps1)
+        other log lines (see lib/Send-VmConsoleLog.ps1)
 
     Where those two disks land is two arguments, not one: -OsDiskPath for the
     host's fastest volume and -DataDiskPath for its largest, both defaulting

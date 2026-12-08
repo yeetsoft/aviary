@@ -23,21 +23,17 @@ up to, written for somebody who was not there when they were made.
 ## The three layers
 
 [`deploy/cluster/hatch.yaml`](../deploy/cluster/hatch.yaml) is a **top-level
-layer**, beside `photos.yaml` and deliberately not a directory inside
-`apps/`. Two reasons, and the second is the one that decides
-it:
+layer** of its own, deliberately not nested inside another. Two reasons:
 
-- `apps.yaml` carries `wait: true` and holds the family's own site tier. A
-  Hatch that will not converge — a migration that fails, an image tag upstream
-  has not published yet — must not be able to hold the household's
-  `HelmRelease` `NotReady`. Inside `apps/` it would be exactly that.
-- **The source is another repository.** Everything under `apps/` is built from
-  this tree. This silo tracks somebody else's `main` and follows somebody
-  else's image tags, so its failure modes are not in this repository's hands at
-  all.
+- **Containment.** A Hatch that will not converge — a migration that fails, an
+  image tag upstream has not published yet — must not be able to hold another
+  layer `NotReady`.
+- **The source is another repository.** This silo tracks upstream's `main` and
+  follows upstream's image tags, so its failure modes are not in this
+  repository's hands at all.
 
-Inside that file, three `Kustomization`s chained by `dependsOn` + `wait: true`.
-`photos.yaml` has two; the middle one is what this instance adds.
+Inside that file, three `Kustomization`s chained by `dependsOn` + `wait: true`:
+the data half, a one-shot migration, and the application half.
 
 ### 1. `hatch-database` — the data half
 
@@ -104,11 +100,10 @@ Upstream serves the board at the origin's root and permanently redirects
 `/apps/hatch/*` there, so the path-rewrite `Middleware` and the second
 `Ingress` that once kept `/apps` and `/api` off the rewrite are gone; with both
 in place every page answered a 301 to itself. There is also **no auth
-middleware**, which is the one place this silo parts company with every other
-hostname in the house: the wall is Hatch's own, enforced in process (see
-[Who may reach it](#who-may-reach-it-and-with-what)), and the house's
-forward-auth would be a second wall whose cookie Hatch cannot read and whose
-challenge a runner carrying only a key cannot answer.
+middleware**: the wall is Hatch's own, enforced in process (see
+[Who may reach it](#who-may-reach-it-and-with-what)), and a forward-auth would
+be a second wall whose cookie Hatch cannot read and whose challenge a runner
+carrying only a key cannot answer.
 
 The `Ingress` names three entrypoints,
 `traefik.ingress.kubernetes.io/router.entrypoints: web,websecure,hatch-tailnet`.
@@ -133,7 +128,7 @@ registry is written literally because it is the **product's** registry rather
 than this operator's — the same way the CloudNativePG operand image's own
 registry is, in
 [`cluster.yaml`](../deploy/cluster/hatch/database/cluster.yaml).
-`${IMAGE_REGISTRY}` is Aerie's own and is the wrong key for it.
+`${IMAGE_REGISTRY}` is the platform's own and is the wrong key for it.
 
 So this instance updates itself when upstream publishes, with no commit here.
 Which means the only thing in the house that says *which* build is live is the
@@ -174,13 +169,13 @@ constraint and does not apply here.
 carry a second `dns01` solver, selected by
 `selector.dnsZones: ["${HATCH_HOST}"]` and naming
 `hostedZoneID: ${HATCH_ROUTE53_HOSTED_ZONE_ID}` — its own cluster-config key,
-because the zone holding this host is not the zone holding `${DOMAIN}`. In this
-installation that zone is not even in the same **AWS account**, and an IAM
+because the zone holding this host is not the zone holding `${DOMAIN}`. An
+installation may keep that zone in a different **AWS account**, and an IAM
 policy grants access to resources in its own account: there is nothing to
 widen, so the solver names `hatch-route53-credentials`, synced from a parameter
-pair of its own, while the first solver keeps `route53-credentials`. Neither
-account's key can touch the other's zone. An installation whose hatch host sits
-in the same account as its domain seeds the same key into both pairs and is
+pair of its own, while the first solver keeps `route53-credentials`. Then
+neither account's key can touch the other's zone. An installation whose hatch
+host sits in the same account as its domain seeds the same key into both pairs and is
 correct — which is why this is a second credential rather than a cross-account
 `role:` on the solver ([`ethos.md`](ethos.md)).
 
@@ -190,8 +185,8 @@ the credential and not the ACME identity. The first solver keeps no selector
 and stays the fallback everything else takes.
 
 The selector names the **host**, not the domain above it. A zone match is a
-suffix match rooted at the value, and this installation owns one name in that
-domain.
+suffix match rooted at the value, and an installation may own just the one name
+in that domain.
 
 **Two resolver entries, for the host alone.** Inside the house, pfSense Unbound
 gets a `local-zone: "<host>." redirect` / `local-data` pair beside the
@@ -201,7 +196,8 @@ pfSense resolver ([`tailscale-vpn-architecture.md`](tailscale-vpn-architecture.m
 Both are scoped to the host and **not** to the domain above it: a `redirect`
 zone permits one `local-data` at its apex, so a zone for the parent would
 answer the VIP for that apex and hide every other name under it from inside the
-house. Those names are not this installation's to shadow.
+house. An installation may not own those names, and they are not its to
+shadow.
 
 **One public record, which is the one exception.** The host has a public `A`
 record whose value is a tailnet address, not the house's, and there is no
@@ -215,8 +211,8 @@ certificate or OAuth redirect URI.
 `HATCH_HOST` — the fully qualified host, no scheme and no port
 ([`cluster-config.json`](../scripts/k3s/cluster-config.json)). A host rather
 than a subdomain of `DOMAIN`, because the instance *is* its subdomain: a second
-instance is a second host, possibly in a zone — and in an AWS account — this
-installation has nothing else in.
+instance is a second host, and an installation may put it in a zone — and in an
+AWS account — that it uses for nothing else.
 
 It is **required**, and that is deliberate. An unset optional key would fail
 the layer's strict substitution permanently, somewhere downstream, instead of
@@ -297,9 +293,9 @@ no forwarded port, and the one public record holds a tailnet address that routes
 nowhere for anybody not on the share
 (see [the host, and the three things that are different about it](#the-host-and-the-three-things-that-are-different-about-it)).
 
-**No `Auth__LocalPerson__Name`, deliberately.** The compose stack sets it
-because that stack has one person in it. Here it would name every browser the
-same, and with the wall up it is moot anyway. It stays unset so that lowering the
+**No `Auth__LocalPerson__Name`, deliberately.** Hatch's shipped compose stack
+sets it because that stack has one person in it. Here it would name every
+browser the same, and with the wall up it is moot anyway. It stays unset so that lowering the
 wall lands back where it was.
 
 **No runner runs in the cluster.** The `hatch-runner` image is not deployed.
@@ -363,10 +359,10 @@ HATCH_BASE=https://${HATCH_HOST} hatch board
 | WAL + base backups | `s3://${WAL_BUCKET}/`, under barman-cloud's own `hatch-pg` prefix |
 | Base backup | nightly at 02:30 UTC, [`scheduledbackup.yaml`](../deploy/cluster/hatch/database/scheduledbackup.yaml) |
 
-Four CNPG clusters share that bucket. barman-cloud namespaces everything it
-writes under the *server name*, which is the cluster's own name, so they land
+The platform ships two CNPG clusters, and both share that bucket.
+barman-cloud namespaces everything it writes under the *server name*, which is the cluster's own name, so they land
 in disjoint prefixes and cannot collide — and one credential already reaches
-all of them, so a second bucket would buy no isolation that matters.
+both, so a second bucket would buy no isolation that matters.
 
 **Both databases come back together.** They share one instance, so a physical
 restore is not per-database and cannot be: what comes back is the whole
@@ -375,7 +371,7 @@ recovered instance may fire triggers it has already fired — a thing to expect
 rather than a thing to fix.
 
 The restore procedure is not repeated here.
-[`disaster-recovery.md`](disaster-recovery.md#the-same-recipe-for-any-of-the-houses-cnpg-clusters)
+[`disaster-recovery.md`](disaster-recovery.md#the-same-recipe-for-any-cnpg-cluster)
 carries the inventory row, the point-in-time recipe and the four values that
 change for `hatch-pg`.
 
@@ -384,10 +380,11 @@ change for `hatch-pg`.
 No dashboard was written for this instance, and that is the point: it joins the
 views the house already has.
 
-- **Metrics.** `hatch` is a namespace on the CNPG
-  [`PodMonitor`](../deploy/cluster/observability/config/scrape/cloudnative-pg.yaml)'s
-  selector, so Grafana's existing CloudNativePG dashboard offers it in its
-  namespace picker and draws hatch-pg's three instances. The api Deployment's
+- **Metrics.** The CNPG
+  [`PodMonitor`](../deploy/cluster/observability/config/scrape/cloudnative-pg.yaml)
+  selects pods in every namespace by the `cnpg.io/cluster` label, so Grafana's
+  existing CloudNativePG dashboard offers `hatch` in its namespace picker and
+  draws hatch-pg's three instances. The api Deployment's
   replicas and restarts are already in the Kubernetes views, through
   kube-state-metrics, with nothing to add.
 - **Logs.** fluent-bit tails every container on every node, so api pod lines
@@ -397,10 +394,10 @@ views the house already has.
   [`service_tag.lua`](../deploy/cluster/observability/controllers/fluent-bit/service_tag.lua)
   reads, an `aerie_revision` naming the *upstream* commit that built them. On
   an instance that follows upstream automatically, that field is the only
-  thing in the house that says which build is live. Both api Deployments in
-  the house name their container `api`, so the field that separates these
-  lines from Aerie's own is `kubernetes.namespace_name: hatch` — that is the
-  query, and it needs no new index, template or saved search.
+  thing in the house that says which build is live. Another application may
+  name its container `api` too, so filter on namespace `hatch`:
+  `kubernetes.namespace_name: hatch` is the query, and it needs no new index,
+  template or saved search.
 - **Uptime.** A monitor in
   [`static-monitors-configmap.yaml`](../deploy/cluster/observability/controllers/static-monitors-configmap.yaml),
   synced into Uptime Kuma by AutoKuma, probing the api Service's readiness
@@ -435,8 +432,6 @@ how a base ends up shaped like the one thing that was in it.
 
 ## What is deliberately not here
 
-- **Nothing moves off the module.** `hatch.${DOMAIN}` keeps every issue it has.
-  Moving work between the two boards is by hand, over time, and is not planned.
 - **No runner in the cluster.**
 - **No second bucket, no second S3 credential, no second Route53 IAM user.**
   Each of those is a thing to create, scope and pay for, and none of them buys

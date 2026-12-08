@@ -7,9 +7,8 @@
 # instance for restore verification, entirely inside this container.
 FROM postgres:18.4-alpine
 
-# One image, both directions: this is also the image
-# deploy/cluster/data/schema/restore-job.yaml pulls, which is what keeps
-# pg_dump and pg_restore version-matched to each other as well as to the
+# One image, both directions: the same image serves a restore, which is what
+# keeps pg_dump and pg_restore version-matched to each other as well as to the
 # cluster. Four packages, one reason each:
 #   restic    - the backup and verify jobs themselves
 #   sqlite    - provides the sqlite3 binary. Nothing dumps SQLite on a

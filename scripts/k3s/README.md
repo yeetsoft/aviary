@@ -732,16 +732,15 @@ the reverse of something Provision 5 depends on:
 ### Why LVM, when its sibling does without
 
 Provision 5's disk is a fixed 200 GB VHDX that will never change size. This one
-is sized against whatever free space the chosen host actually had — no host in
-this cluster had a contiguous 2 TB — so growing it later must not mean
-rebuilding it.
+is sized against whatever free space the chosen host actually had, so growing
+it later must not mean rebuilding it.
 
 With `vg_bulk` holding one physical volume today, adding a second disk later is
 `-ExtendVolumeGroup`: `pvcreate`, `vgextend`, `lvextend -l +100%FREE`,
 `resize2fs`, all online, with the volume never detaching and Longhorn never
 seeing the disk go away. Without LVM the same operation is: create a bigger
-disk, copy a terabyte of replica data, re-register. One indirection buys a
-growth path that never takes the library offline.
+disk, copy all of the replica data, re-register. One indirection buys a growth
+path that never takes the bulk volume offline.
 
 ### The tag is the entire safety mechanism
 
@@ -769,7 +768,7 @@ node with it.
 ### No node name reaches the repo
 
 Which node holds the disk is an input to the workflow and a fact about where
-someone physically attached hardware. It is deliberately *not* a `PHOTOS_NODE`
+someone physically attached hardware. It is deliberately *not* a node-name
 variable, a `nodeSelector`, or a line in any manifest.
 `longhorn-bulk`'s `dataLocality: strict-local` ties the volume to the node
 holding its one replica and forces the consumer pod there *through the volume*,

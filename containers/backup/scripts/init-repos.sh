@@ -1,11 +1,11 @@
 #!/bin/sh
-# Idempotently initializes both restic repositories. Lives in the image (not
-# inlined into cd.yml) so no shell source ever crosses the Windows runner ->
-# Linux container boundary, where PowerShell's stdin encoding (UTF-8 BOM) and
-# CRLF line endings corrupt it. CI invokes this by path, as a fixed argv.
+# Idempotently initializes both restic repositories. Lives in the image, not
+# inlined into a caller, so no shell source ever crosses a Windows -> Linux
+# container boundary, where PowerShell's stdin encoding (UTF-8 BOM) and CRLF
+# line endings corrupt it. The backup scripts call it by path.
 #
 # `restic init` errors against an already-initialized repo, so this checks
-# first — every deploy after the first is a no-op. `cat config` is the precise
+# first — every run after the first is a no-op. `cat config` is the precise
 # "is this repo initialized" probe and, unlike `snapshots`, doesn't list the
 # whole index just to answer it.
 set -eu

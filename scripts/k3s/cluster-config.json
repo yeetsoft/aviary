@@ -309,7 +309,7 @@
       "githubKind": "variable",
       "required": true,
       "pattern": "^(?!.*\\.\\.)[^/\\\\\\x00][^\\x00]*$",
-      "hint": "A relative path under the share, no leading slash and no '..' segment - the same shape MEDIA_LIBRARY_SUBPATH takes. Forward slashes if it is nested: it is joined into an SMB source of the form //host/share/subpath.",
+      "hint": "A relative path under the share, no leading slash and no '..' segment. Forward slashes if it is nested: it is joined into an SMB source of the form //host/share/subpath.",
       "example": "restic-repo",
       "consumedBy": "8b.4 local-repo-volume.yaml PersistentVolume volumeAttributes.source",
       "description": "Directory on the share (SHARE_HOST, SHARE_NAME) holding the local half of the restic repository pair. Required: an unset backup subpath would make the entire share the restic repository."
@@ -337,7 +337,7 @@
       "hint": "A fully qualified host - no scheme, no port, no path, no trailing dot, and never a bare single label. Case is folded for you. DOMAIN's own pattern, because this is the same kind of value; unlike DOMAIN it is a host rather than a base domain, so it may sit under any zone - including one this installation's DOMAIN has nothing to do with.",
       "example": "board.example.net",
       "consumedBy": "the hatch silo's Ingress host and its Certificate dnsNames (deploy/cluster/hatch/app/)",
-      "description": "Host the standalone Hatch answers on - the instance the hatch silo stands up, not the hatch.${DOMAIN} module inside Aerie.Api, which needs no key. Required rather than optional: a hostname has no sensible default, so there is no ':=' fallback a manifest could carry, and an unset optional key would fail the layer's strict substitution permanently instead of failing this workflow's preflight with a message naming the variable. An installation that wants no standalone Hatch still sets it; the silo is in the tree for every installation. Per-installation, so it stays out of git per docs/ethos.md - and deliberately its own key rather than a subdomain of DOMAIN, since the certificate for it is issued on its own and the zone may not be the same one."
+      "description": "Host the standalone Hatch answers on - the instance the hatch silo stands up. Required rather than optional: a hostname has no sensible default, so there is no ':=' fallback a manifest could carry, and an unset optional key would fail the layer's strict substitution permanently instead of failing this workflow's preflight with a message naming the variable. An installation that wants no standalone Hatch still sets it; the silo is in the tree for every installation. Per-installation, so it stays out of git per docs/ethos.md - and deliberately its own key rather than a subdomain of DOMAIN, since the certificate for it is issued on its own and the zone may not be the same one."
     },
     {
       "key": "HATCH_ROUTE53_HOSTED_ZONE_ID",

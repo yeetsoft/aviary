@@ -70,7 +70,7 @@ if [ "$bytes" -lt 16 ]; then
 fi
 
 # Hex rather than base64: this value ends up as an HTTP header, as a Scheduled
-# Task argument on a Windows host, and in a compose environment variable. Hex
+# Task argument on a Windows host, and in an environment variable. Hex
 # has no characters any of those three quote, escape, or line-wrap. The cost is
 # length, which nothing here reads by hand.
 if command -v openssl >/dev/null 2>&1; then
@@ -124,7 +124,8 @@ not printed - GitHub cannot show it back to you either, so re-run this to
 replace it if you need a copy.
 
 This is a shared secret: every consumer has to be handed the new value before
-it works end to end. For VM_LOG_SHIPPER_TOKEN that means re-running the deploy
-(cd.yml) so Aerie.Api picks it up, and Provision 2 so the parameter tree does.
-Hyper-V hosts get it on the next Provision 0 run for a given VM.
+it works end to end. For VM_LOG_SHIPPER_TOKEN that means re-running Provision 2
+so the parameter tree has it; the log receiver picks it up from the
+vm-log-shipper Secret. Hyper-V hosts get it on the next Provision 0 run for a
+given VM.
 EOF
