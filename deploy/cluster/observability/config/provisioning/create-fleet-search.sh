@@ -27,7 +27,7 @@
 # the E2BIG cliff the inline form walked into.
 set -eu
 
-# No `${DASHBOARDS_URL:-...}` fallback: Flux's postBuild envsubst rewrites that
+# No `$${DASHBOARDS_URL:-...}` fallback: Flux's postBuild envsubst rewrites that
 # form inside a configMapGenerator body. ./apply-ism-policy.sh has the full
 # account.
 SEARCH_ID="aerie-fleet-revisions"

@@ -1,0 +1,7 @@
+# Fixture for scripts/check-values-tree.sh.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fixture
+data:
+  a: ${A_KEY}

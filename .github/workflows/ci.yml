@@ -36,6 +36,16 @@ jobs:
       - name: Portability - addresses and substitution tokens
         run: make portability
 
+      # Every value a token, a workflow or a script reads is declared by one
+      # of the three maps, and every value a map declares is read by one of
+      # them - see the top of scripts/check-values-tree.sh. The fixture step
+      # proves the refusal fires on every message before the live check runs.
+      - name: The values-tree check refuses the seeded fixture
+        run: make values-tree-fixture
+
+      - name: Values read by the tree match the maps that declare them
+        run: make values-tree
+
       # The value files may live in another checkout, and the scripts read them
       # from there. The tests run the libraries and New-ExternalSecrets.ps1
       # against invented fixtures, with no cluster.

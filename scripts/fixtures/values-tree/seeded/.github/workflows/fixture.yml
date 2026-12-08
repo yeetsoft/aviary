@@ -1,0 +1,16 @@
+# Fixture for scripts/check-values-tree.sh.
+name: 'Fixture: values tree'
+on:
+  workflow_call:
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo seeded
+        env:
+          READ_OTHER: ${{ vars.READ_OTHER }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UNDECLARED_VAR: ${{ vars.UNDECLARED_VAR }}
+          UNDECLARED_SECRET: ${{ secrets.UNDECLARED_SECRET }}
+      - run: |
+          echo "prose only - mentions vars.PROSE_ONLY and secrets.PROSE_ONLY with no \${{ }} around either, so neither is a read"

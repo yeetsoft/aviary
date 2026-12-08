@@ -47,10 +47,18 @@ kustomize-build:
 # below because it is not an operator value and so does not belong in
 # cluster-config.json: it comes from the image-tags ConfigMap the site
 # repository carries, which image automation rewrites.
+#
+# The token listing is scripts/list-substitution-tokens.sh, the same piece of
+# code scripts/check-values-tree.sh uses, so the two cannot drift apart - and
+# it gives the same answer with BSD and GNU tools, which a raw `grep -oP`
+# does not (AV-14). The word boundary around an address is written as a
+# character class for the same reason: BSD grep's `\b` is not portable.
 portability:
 	set -euo pipefail; \
-	hits=$$(grep -rnE '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' deploy \
-		| grep -vE '\b(1\.1\.1\.1|8\.8\.8\.8)\b' || true); \
+	bound_pre='(^|[^0-9A-Za-z_])'; \
+	bound_post='([^0-9A-Za-z_]|$$)'; \
+	hits=$$(grep -rnE "$${bound_pre}([0-9]{1,3}\.){3}[0-9]{1,3}$${bound_post}" deploy \
+		| grep -vE "$${bound_pre}(1\.1\.1\.1|8\.8\.8\.8)$${bound_post}" || true); \
 	if [ -n "$$hits" ]; then \
 		echo "Address literals under deploy/ - these belong in the aerie-cluster-config ConfigMap and reach the tree as \$${...} substitutions (docs/ethos.md):" >&2; \
 		echo "$$hits" >&2; \
@@ -62,10 +70,7 @@ portability:
 	export LC_ALL=C; \
 	declared=$$(cat <(jq -r '.keys[].key' scripts/k3s/cluster-config.json) \
 		<(jq -r '.values[]|select(.kind=="site-configmap").name' scripts/values/other-values.json) | sort -u); \
-	used=$$(find deploy -name kustomization.yaml -exec dirname {} \; | sort \
-		| while IFS= read -r dir; do kubectl kustomize "$$dir"; done \
-		| grep -oP '(?<!\$$)\$${[A-Za-z_][A-Za-z0-9_]*}' \
-		| tr -d '$${}' | sort -u || true); \
+	used=$$(bash scripts/list-substitution-tokens.sh | cut -f1 | sort -u); \
 	undeclared=$$(comm -13 <(echo "$$declared") <(echo "$$used") | grep . || true); \
 	if [ -n "$$undeclared" ]; then \
 		echo "Tokens substituted under deploy/ that scripts/k3s/cluster-config.json does not declare:" >&2; \
@@ -185,6 +190,68 @@ seed-secrets-fixture:
 	done; \
 	echo "Fixtures refused for every seeded defect, as expected."
 
-check: external-secrets-check values-document-check kustomize-build portability script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets
+# Every value a token, a workflow or a script reads is declared by a map, and
+# every value a map declares is read by one of them - see the top of
+# scripts/check-values-tree.sh for the two directions and the exceptions.
+# Needs yq and jq, like the checks above.
+values-tree:
+	bash scripts/check-values-tree.sh
 
-.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets check
+# scripts/fixtures/values-tree/seeded/ seeds one defect per message the check
+# refuses, plus the two exceptions and the prose-only mention that must not be
+# flagged. scripts/fixtures/values-tree/no-tokens, no-workflows and
+# no-map-entries each hold a tree missing the one thing their name says, so
+# the check refuses before any comparison - a guard that looked at nothing
+# does not pass.
+values-tree-fixture:
+	set -euo pipefail; \
+	out=$$(mktemp); \
+	trap 'rm -f "$$out"' EXIT; \
+	if bash scripts/check-values-tree.sh -- scripts/fixtures/values-tree/seeded 2> "$$out"; then \
+		echo "check-values-tree.sh passed on scripts/fixtures/values-tree/seeded/, which seeds one defect per message it refuses - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	for expected in \
+		"token UNDECLARED_TOKEN is neither a declared key nor the image tag" \
+		"vars.UNDECLARED_VAR is read but no map declares it" \
+		"secrets.UNDECLARED_SECRET is read but no map declares it" \
+		"lookup UNDECLARED_LOOKUP is read but no map declares it" \
+		"scripts/k3s/cluster-config.json: key ORPHAN_CLUSTER_KEY is declared but no token reads it" \
+		"scripts/secrets/parameters.json: parameter core/orphan-param is declared but no ExternalSecret names it" \
+		"scripts/secrets/parameters.json: bootstrap key orphan-boot-key is declared but no manifest reads it" \
+		"scripts/values/other-values.json: ORPHAN_OTHER is declared but nothing reads it" \
+		"scripts/values/other-values.json: key SEEDED_SITE_TAG is declared but no token reads it"; do \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "The seeded fixture was refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	for excused in "GITHUB_TOKEN is read" "PROSE_ONLY" "TEST_ONLY_LOOKUP"; do \
+		if grep -qF -- "$$excused" "$$out"; then \
+			echo "The seeded fixture was refused for $$excused, which the check's own exceptions must excuse." >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	for pair in \
+		"no-tokens:no tokens were found" \
+		"no-workflows:no workflows were found" \
+		"no-map-entries:scripts/k3s/cluster-config.json has no entries"; do \
+		fixture="$${pair%%:*}"; \
+		expected="$${pair#*:}"; \
+		if bash scripts/check-values-tree.sh -- "scripts/fixtures/values-tree/$$fixture" 2> "$$out"; then \
+			echo "check-values-tree.sh passed on scripts/fixtures/values-tree/$$fixture/, which looks at nothing - the guard is not refusing anything." >&2; \
+			exit 1; \
+		fi; \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "scripts/fixtures/values-tree/$$fixture/ was refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	echo "Fixtures refused for every seeded defect and every empty tree, as expected."
+
+check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets
+
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets check

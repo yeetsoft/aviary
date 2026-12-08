@@ -20,12 +20,12 @@
 # index usually already holds, so re-runs are no-ops either way.
 set -eu
 
-# No `${OPENSEARCH_URL:-http://opensearch:9200}` fallback here, and this is
+# No `$${OPENSEARCH_URL:-http://opensearch:9200}` fallback here, and this is
 # the one edit that separates this copy from the compose original. That
 # fallback is not shell syntax by the time this script runs: ../../../..
 # /observability.yaml gives this Kustomization a postBuild.substituteFrom, and
 # Flux runs envsubst over everything it renders - including the body of a
-# configMapGenerator file. `${VAR:-default}` is envsubst's *own* default-value
+# configMapGenerator file. `$${VAR:-default}` is envsubst's *own* default-value
 # syntax, so with no OPENSEARCH_URL key in aerie-cluster-config it collapsed
 # the whole expression to the literal `http://opensearch:9200` before this
 # ever reached the cluster. That is compose's Service name; here the Service
