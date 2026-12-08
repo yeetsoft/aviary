@@ -936,7 +936,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 Write-Host ''
 if ($failed -gt 0) {
     Write-Host "Phase 7b.6 name resolution FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host 'Nothing was changed. Every failure above names its check; docs/plans/swarm/phase-7-cutover.md 7b.6 has the reasoning.'
+    Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 

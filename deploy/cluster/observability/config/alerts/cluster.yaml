@@ -1,5 +1,5 @@
-# The cluster plan Phase 6b.8, half 2 of 2 - the cluster alerts goal 6.4
-# (design.md) asks for, beyond kube-prometheus-stack's own default rule
+# The cluster plan Phase 6b.8, half 2 of 2 - the cluster alerts beyond
+# kube-prometheus-stack's own default rule
 # groups, which already cover pod crash-looping, PVC filling and kubelet
 # health - do not re-implement any of that here.
 #

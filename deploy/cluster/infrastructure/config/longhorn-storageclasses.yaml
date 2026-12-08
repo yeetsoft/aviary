@@ -127,8 +127,8 @@ parameters:
   disableRevisionCounter: "true"
   dataLocality: "disabled"
 ---
-# The photos plan (docs/plans/immich.md) Phase 1.5 - the third class, and the
-# one that does not fit the axis the other two are named on.
+# The third class, and the one that does not fit the axis the other two are
+# named on.
 #
 # longhorn-r3 and longhorn-r2 are replica counts, chosen per volume by how much
 # the data's loss would cost. This one is a *placement*: one replica, on one
@@ -195,8 +195,7 @@ parameters:
   # scripts/k3s/Add-BulkDisk.ps1 writes beside the disk tag, selected on by
   # deploy/cluster/photos/app/helmrelease.yaml. Still no node name in this
   # repo - a label is the same structural fact the tag is - but it is a second
-  # object, and anything that mounts a longhorn-bulk volume needs it. See
-  # docs/plans/immich.md Phase 3.0.
+  # object, and anything that mounts a longhorn-bulk volume needs it.
   dataLocality: "strict-local"
   # The other half of the same contract, and the entire safety mechanism for
   # the disk itself. Longhorn schedules replicas onto any disk with capacity,

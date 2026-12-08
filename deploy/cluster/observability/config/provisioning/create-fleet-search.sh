@@ -3,7 +3,7 @@
 # Dashboards - every log line that names the build that produced it, newest
 # first, with `service` and `aerie_revision` as its columns.
 #
-# This is docs/plans/version.md's SRE story, and it is a saved object rather
+# It is a saved object rather
 # than a query written down in a runbook for one reason: a query nobody saved
 # is a query nobody runs. "How up to date is my system" should be something an
 # operator opens, not something they reconstruct from a document while

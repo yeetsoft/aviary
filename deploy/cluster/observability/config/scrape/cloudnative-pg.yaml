@@ -25,7 +25,7 @@
 # second Cluster in a second namespace with no edit here.
 #
 # It was `matchLabels: {cnpg.io/cluster: aerie-pg}` over namespace `aerie`
-# alone until the photos plan (docs/plans/immich.md) Phase 3 added immich-pg
+# alone until a second cluster, immich-pg, arrived
 # in `immich` (deploy/cluster/photos/database/cluster.yaml), whose own
 # `monitoring.enablePodMonitor: false` points here exactly as aerie-pg's
 # does. Widening the selector rather than copying this file is the choice

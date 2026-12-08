@@ -4,7 +4,6 @@
 #
 # Source:    scripts/secrets/parameters.json
 # Generator: scripts/secrets/New-ExternalSecrets.ps1
-# Step:      docs/plans/swarm/phase-3-platform-services.md 3b.6
 #
 # Regenerate:  pwsh ./scripts/secrets/New-ExternalSecrets.ps1
 # Verify:      pwsh ./scripts/secrets/New-ExternalSecrets.ps1 -Check   (ci.yml runs this)
@@ -43,7 +42,7 @@ spec:
     deletionPolicy: Retain
   data:
     # Fine-grained PAT scoped to this repository alone, actions:read + contents:read and nothing else. Read-only and cluster -> GitHub: it grants nothing inbound. 'env' is deliberately not GITHUB_READ_TOKEN - GitHub refuses to store a repository secret whose name starts with GITHUB_, the same collision the Route53 pair is renamed around.
-    # Consumed by: docs/plans/deploy-observability.md 1.1 - the grafana-github-datasource plugin, reached as the GITHUB_DATASOURCE_TOKEN env var that 6b.5's grafana.envValueFrom binds and the provisioned datasource reads through Grafana's own __env interpolation
+    # Consumed by: Delivery dashboard CI row - the grafana-github-datasource plugin, reached as the GITHUB_DATASOURCE_TOKEN env var that grafana.envValueFrom binds and the provisioned datasource reads through Grafana's own __env interpolation
     - secretKey: token
       remoteRef:
         key: /aerie/github/read-token

@@ -245,7 +245,7 @@ finally {
 # What a stranger opens: no plan phase, no workflow the tree lacks, no first
 # installation's setup, and no row for the run's own token.
 $document = [IO.File]::ReadAllText((Join-Path $realRoot 'docs/values.md'))
-foreach ($stale in '[Pp]hase \d', '\b\d[ab]\.\d', 'cd\.yml', 'compose\.[a-z.]*yml', 'docs/plans', 'cluster plan', 'pfSense') {
+foreach ($stale in '[Pp]hase \d', '\b\d[ab]\.\d', 'cd\.yml', 'compose\.[a-z.]*yml', 'docs[/]plans', 'cluster plan', 'pfSense') {
     Assert-True ($document -notmatch $stale) "docs/values.md matches none of: $stale"
 }
 Assert-True ($document -notmatch '(?m)^\| `GITHUB_TOKEN` \|') 'docs/values.md has no GITHUB_TOKEN row'

@@ -26,9 +26,8 @@ spec:
   storage:
     storageClass: local-path
     # Sized from the current pgdata volume with room to grow. Postgres does
-    # not go on Longhorn - see docs/plans/swarm/design.md#storage-split -
-    # replicating Postgres's own replication on top of distributed block
-    # storage is wasteful and slow.
+    # not go on Longhorn - replicating Postgres's own replication on top of
+    # distributed block storage is wasteful and slow.
     size: 20Gi
 
   # A separate PVC from pgdata, same class. WAL and data sharing one volume
@@ -76,8 +75,7 @@ spec:
     enablePodAntiAffinity: true
     podAntiAffinityType: required
 
-  # Goal 2 does not work without requests - the scheduler cannot place or
-  # rebalance what it cannot size (design.md#how-goal-2-actually-works). Sized
+  # The scheduler cannot place or rebalance what it cannot size. Sized
   # for a database this small; revisit once real usage is observed.
   resources:
     requests:
@@ -93,8 +91,7 @@ spec:
       owner: aerie
       # CNPG generates the password and publishes it as the aerie-pg-app
       # Secret - what Phase 5's connection strings read, and what finally
-      # retires appsettings.Docker.json's hardcoded user/password
-      # (design.md Finding 2).
+      # retires appsettings.Docker.json's hardcoded user/password.
 
   # The WAL archiver. This one block enables both continuous WAL archiving and
   # ScheduledBackup base backups (../schema/scheduledbackup.yaml, 4b.10)

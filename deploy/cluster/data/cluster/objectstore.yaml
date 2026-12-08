@@ -11,8 +11,7 @@
 # Namespace aerie, not cnpg-system - this is an instance the Cluster
 # references by bare name (barmanObjectName in 4b.6), which resolves in the
 # Cluster's own namespace, and it sits beside the object that uses it the same
-# way every Phase 4 data object does (see "Where these files live" at the
-# bottom of the phase doc).
+# way every Phase 4 data object does.
 apiVersion: barmancloud.cnpg.io/v1
 kind: ObjectStore
 metadata:

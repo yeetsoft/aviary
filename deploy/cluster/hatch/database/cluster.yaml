@@ -42,9 +42,8 @@ spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:18.4
 
   storage:
-    # Not Longhorn - docs/plans/swarm/design.md#storage-split. Replicating
-    # Postgres's own replication on top of distributed block storage is
-    # wasteful and slow.
+    # Not Longhorn. Replicating Postgres's own replication on top of
+    # distributed block storage is wasteful and slow.
     storageClass: local-path
     # Smaller than aerie-pg's 20Gi: what lands here is one tracker's issues,
     # comments, events and its Quartz scheduler state - rows, not blobs.
@@ -105,7 +104,7 @@ spec:
   # keeps a drain from taking two of the three at once.
   enablePDB: true
 
-  # Goal 2 of design.md: the scheduler cannot place what it cannot size.
+  # The scheduler cannot place what it cannot size.
   #
   # The memory lines are a measurement. This cluster started on a 256Mi/512Mi
   # placeholder, and under a tracker's load the primary was OOM-killed at it -

@@ -1,6 +1,5 @@
-# The cluster plan Phase 4 - the two-layer split described at the bottom of
-# docs/plans/swarm/phase-4-data-tier.md ("Where these files live"), the data
-# equivalent of ./infrastructure.yaml's infra-controllers/infra-config split.
+# The data tier's two-layer split, the data equivalent of
+# ./infrastructure.yaml's infra-controllers/infra-config split.
 #
 # data-cluster: the database and its WAL destination (data/cluster/) -
 # nothing that assumes the database already answers queries.

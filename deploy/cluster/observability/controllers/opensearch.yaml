@@ -1,14 +1,14 @@
 # The cluster plan Phase 6b.9 - OpenSearch and OpenSearch Dashboards,
-# single-node, plus the NetworkPolicy that answers the re-scope preamble's
-# fifth bullet.
+# single-node, plus the NetworkPolicy that keeps an OpenSearch with no
+# authentication from being reachable by every pod.
 #
 # Single-node is a decision, not a limitation: observability is explicitly
-# scoped out of HA (design.md#decisions) and this is the single biggest
-# memory consumer in the cluster (see the sizing section's "3.2 GiB on one
-# node" figure). `singleNode: true` forces `replicas: 1` and implies
+# scoped out of HA and this is the single biggest memory consumer in the
+# cluster (3.2 GiB on one node). `singleNode: true` forces `replicas: 1`
+# and implies
 # `discovery.type: single-node` in the rendered opensearch.yml - verified by
 # rendering the pinned chart below rather than assumed, since that is exactly
-# the kind of detail this phase's own preamble says gets found in a rebuild
+# the kind of detail that otherwise gets found in a rebuild
 # instead of here. The corollary this step does NOT act on -
 # `number_of_replicas: 0` on every index template, because a one-node cluster
 # can never allocate a replica shard and would otherwise sit permanently
@@ -80,7 +80,7 @@ spec:
     # ../../../../docs/monitoring-alerting-architecture.md was written about
     # the humans on this network, not pod-to-pod reachability - the
     # NetworkPolicy below is the mitigation, and this comment is the other
-    # half the re-scope preamble asks for: turning the security plugin on
+    # half, the reason for accepting that: turning the security plugin on
     # instead would buy a certificate lifecycle this phase should not own.
     extraEnvs:
       - name: DISABLE_SECURITY_PLUGIN
@@ -181,7 +181,7 @@ spec:
       - name: DISABLE_SECURITY_DASHBOARDS_PLUGIN
         value: "true"
 
-    # No `ingress.enabled: true` here - the re-scope preamble's rule is about
+    # No `ingress.enabled: true` here - the ban on layer-1 chart flags covers
     # monitoring.coreos.com objects specifically, and a plain Ingress carries
     # no such risk, but ../../config/ingress-logs.yaml is where every other
     # hostname in this tree lives (5b.9's own shape) and there is no reason
@@ -214,7 +214,7 @@ spec:
 
     priorityClassName: aerie-observability
 ---
-# The re-scope preamble's mitigation for DISABLE_SECURITY_PLUGIN: only
+# The mitigation for DISABLE_SECURITY_PLUGIN: only
 # fluent-bit (6b.10, shipping logs in) and Dashboards (reading them back out)
 # may reach OpenSearch's REST port. Everything else in every namespace -
 # every pod this phase did not name - is denied by the implicit default-deny

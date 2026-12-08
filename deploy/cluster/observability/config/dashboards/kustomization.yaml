@@ -46,7 +46,7 @@
 #     charts/cluster/grafana-dashboard.json - the project's own maintained
 #     dashboard, replication lag and instance count among its panels.
 #   - delivery.json: not upstream's - written for this repository
-#     (docs/plans/deploy-observability.md 1.2) and the only dashboard here
+#     and the only dashboard here
 #     that is not a copy of somebody else's. Four rows answering one question:
 #     the commit on main, the tag the ImagePolicy selected, the tag the pods
 #     are running, the CI runs behind them, the Flux objects in between, and

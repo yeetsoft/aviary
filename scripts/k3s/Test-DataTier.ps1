@@ -684,8 +684,8 @@ try {
         Add-Check -Step '4b.5' -Name 'ObjectStore aerie-pg-wal' -Status 'Fail' -Detail 'not found in namespace aerie'
     }
     else {
-        # No meaningful status of its own until a Cluster uses it - per the
-        # phase doc, the archiving check above is what actually proves the
+        # No meaningful status of its own until a Cluster uses it, so the
+        # archiving check above is what actually proves the
         # credential. This only proves the object exists.
         Add-Check -Step '4b.5' -Name 'ObjectStore aerie-pg-wal' -Status 'Pass'
     }
@@ -800,7 +800,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 Write-Host ''
 if ($failed -gt 0) {
     Write-Host "Phase 4 data tier gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host 'Nothing was changed. Every failure above names the step it belongs to; docs/plans/swarm/phase-4-data-tier.md 4b has the reasoning for each.'
+    Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 

@@ -3,8 +3,8 @@
     Asserts 6b.15's checklist in one run, the same shape
     scripts/k3s/Test-ClusterPlatform.ps1 (3b.13), scripts/k3s/Test-DataTier.ps1
     (4b.11) and scripts/k3s/Test-AppTier.ps1 (5b.14) established. "Phase 6 is
-    done" as a command rather than as a memory. The D1.x checks are
-    docs/plans/deploy-observability.md Phase 1's, which builds on this
+    done" as a command rather than as a memory. The D1.x checks cover the
+    Delivery dashboard, which builds on this
     phase's Grafana and lands in the same tree.
 
 .DESCRIPTION
@@ -1071,7 +1071,7 @@ try {
     Write-Stage 'Delivery'
     # ---------------------------------------------------------------- #
 
-    # docs/plans/deploy-observability.md Phase 1 - the Delivery dashboard and
+    # The D1.x rows cover the Delivery dashboard and
     # the three pieces it cannot work without. Its own round trip rather than
     # extra sections on the Probe above, for the same reason the Series stage
     # takes one: this stage belongs to a later plan than 6b, and keeping the
@@ -1308,7 +1308,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The cluster plan, Phase 6b.15, plus the D1.x rows from docs/plans/deploy-observability.md Phase 1. Read-only: `kubectl get` and `kubectl get --raw` GETs proxied to in-cluster services, plus direct TLS handshakes against the VIP._'
+        '_The observability gate, plus the D1.x rows, which cover the Delivery dashboard. Read-only: `kubectl get` and `kubectl get --raw` GETs proxied to in-cluster services, plus direct TLS handshakes against the VIP._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
@@ -1316,7 +1316,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 Write-Host ''
 if ($failed -gt 0) {
     Write-Host "Phase 6 observability gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host 'Nothing was changed. Every failure above names its check; docs/plans/swarm/phase-6-observability.md 6b.15 has the reasoning for each, and the D1.x rows are docs/plans/deploy-observability.md Phase 1.'
+    Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 

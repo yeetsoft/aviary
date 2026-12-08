@@ -13,7 +13,7 @@
 # compose originals - ./apply-index-template.sh and ./apply-ism-policy.sh
 # each carry one edit of their own, documented in their own header comments.
 # ./create-fleet-search.sh has no compose ancestor at all; it arrived with
-# docs/plans/version.md.
+# build revisions in the logs.
 #
 # disableNameSuffixHash: true, the same reason ../dashboards/kustomization.yaml
 # gives for its own generators: ./opensearch-provision.yaml's

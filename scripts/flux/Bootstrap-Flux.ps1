@@ -345,8 +345,8 @@ try {
     # and image-automation-controller (the cluster plan Phase 5b.12's write
     # path). Neither touches this repository - image-automation-controller's
     # only write credential is aerie-site-git, scoped to the private
-    # per-installation site repo (docs/plans/swarm/phase-5-app-tier.md 5a.3) -
-    # so this still needs no credential of any kind.
+    # per-installation site repo - so this still needs no credential of any
+    # kind.
     $installArgs = @(
         'install'
         "--version=$FluxVersion"

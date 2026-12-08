@@ -605,7 +605,7 @@ try {
         Write-Host "  ssh $Username@$ExpectedIPAddress"
     }
     Write-Host ''
-    Write-Host 'Phase 1 checklist for this node - confirm and tick off in docs/plans/swarm/phase-1-node-substrate.md:'
+    Write-Host 'Checklist for this node - confirm each:'
     Write-Host '  - external switch, DHCP-reserved LAN address    (verified above)'
     Write-Host '  - MAC spoofing on the vNIC                      (set by New-AerieVM.ps1)'
     Write-Host '  - second fixed VHDX for Longhorn                ' -NoNewline

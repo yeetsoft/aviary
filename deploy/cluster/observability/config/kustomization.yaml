@@ -31,7 +31,7 @@
 # this layer applies once ../controllers has registered what it needs to,
 # not plumbing a HelmRelease mounts.
 #
-# notification/ (docs/plans/deploy-observability.md 1.3) is the sixth tenant
+# notification/ is the sixth tenant
 # and the one exception to the sentence this file opens with: its Provider and
 # Alert are instances of CRDs *scripts/flux/Bootstrap-Flux.ps1* registered at
 # Provision 3, not of anything ../controllers installs, so `wait: true` on
