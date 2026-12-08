@@ -1,8 +1,7 @@
 <#
 .SYNOPSIS
-    Drains a Hyper-V VM's COM1 named pipe and ships each line to the log
-    receiver's /api/vm-console-logs, so it flows into the existing
-    fluent-bit -> OpenSearch pipeline instead of (or in addition to) vmconnect.
+    Drains a Hyper-V VM's COM1 named pipe and ships each line to the receiver
+    at -IngestUrl, so it can be read without vmconnect.
 
 .DESCRIPTION
     Registered as a per-VM Scheduled Task by Register-VmConsoleLogShipper.ps1
@@ -14,13 +13,12 @@
     this reconnects in a loop rather than treating a connect failure or a
     mid-stream disconnect (VM stopped/recreated) as fatal.
 
-    Lines are also written to -LogFilePath on the host. OpenSearch is the
-    better place to read them from, but it's reachable only once the rest of
-    Aviary is up and the VM has a working network - and the boots worth
-    reading are exactly the ones where neither is true. cloud-init prints its
-    datasource, the host key fingerprints, and the authorized-keys
-    fingerprints to this console, which makes a local copy the one diagnostic
-    that survives a node that never reaches the LAN at all.
+    Lines are also written to -LogFilePath on the host. The receiver at
+    -IngestUrl may be down, or may be something that is not up yet while
+    nodes are still being built - and those are the boots worth reading.
+    cloud-init prints its datasource, the host key fingerprints, and the
+    authorized-keys fingerprints to this console, which makes a local copy
+    the one diagnostic that does not depend on any network.
 #>
 param(
     [Parameter(Mandatory)][string]$VMName,
@@ -51,8 +49,8 @@ function Write-ConsoleLine {
         Add-Content -Path $LogFilePath -Value ('{0} {1}' -f (Get-Date).ToUniversalTime().ToString('o'), $Line)
     }
     catch {
-        # Never let the local copy take down the shipper - OpenSearch is
-        # still the primary sink.
+        # Never let the local copy take down the shipper - lines still go to
+        # the receiver at -IngestUrl.
         Write-Warning "console log write to '$LogFilePath' failed: $($_.Exception.Message)"
     }
 }
@@ -85,11 +83,11 @@ function Send-LineBatch {
         $content = [System.Net.Http.StringContent]::new($json, [System.Text.Encoding]::UTF8, 'application/json')
         $response = $httpClient.PostAsync($IngestUrl, $content).GetAwaiter().GetResult()
         if (-not $response.IsSuccessStatusCode) {
-            Write-Warning "vm-console-logs POST returned $($response.StatusCode)"
+            Write-Warning "console log POST returned $($response.StatusCode)"
         }
     }
     catch {
-        Write-Warning "vm-console-logs POST failed: $($_.Exception.Message)"
+        Write-Warning "console log POST failed: $($_.Exception.Message)"
     }
 }
 

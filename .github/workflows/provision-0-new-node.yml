@@ -484,15 +484,14 @@ jobs:
           NODE_SSH_PUBLIC_KEY: ${{ vars.NODE_SSH_PUBLIC_KEY }}
           NTP_SERVER: ${{ vars.NTP_SERVER }}
           DOMAIN: ${{ vars.DOMAIN }}
-          # Shared secret the VM's console-log Scheduled Task sends as
-          # X-Vm-Log-Token to the log receiver's /api/vm-console-logs. Nothing
-          # issues it - mint one with scripts/secrets/new-shared-secret.sh.
-          #
-          # This workflow degrades rather than fails if it's unset (the VM
-          # builds, it just ships no console lines) because a node that won't
-          # boot is a worse outcome than a node with no console log. That is
-          # not a licence to leave it unset: parameters.json marks the same
-          # value required, so Provision 2 refuses to seed without it.
+          # Console-log shipping, both optional. The URL is the whole address
+          # of a receiver you run. The token goes to the node's shipper, which
+          # sends it as X-Vm-Log-Token: give the receiver the same value.
+          # Nothing issues it - mint one with
+          # scripts/secrets/new-shared-secret.sh. With either unset the node
+          # ships nothing, because a node that does not build is worse than
+          # one with no console log.
+          VM_LOG_SHIPPER_URL: ${{ vars.VM_LOG_SHIPPER_URL }}
           VM_LOG_SHIPPER_TOKEN: ${{ secrets.VM_LOG_SHIPPER_TOKEN }}
           # No QEMU_IMG_SHA256 here on purpose: the qemu-img URL and its hash
           # are committed together in scripts/versions.json, so the golden
@@ -533,9 +532,13 @@ jobs:
 
           if ($env:DOMAIN) { $params.Domain = $env:DOMAIN }
 
-          if ($env:DOMAIN -and $env:VM_LOG_SHIPPER_TOKEN) {
-            $params.LogIngestUrl = "https://home.$($env:DOMAIN)/api/vm-console-logs"
+          if ($env:VM_LOG_SHIPPER_URL -and $env:VM_LOG_SHIPPER_TOKEN) {
+            $params.LogIngestUrl = $env:VM_LOG_SHIPPER_URL
             $params.LogIngestToken = $env:VM_LOG_SHIPPER_TOKEN
+          }
+          else {
+            $missing = @('VM_LOG_SHIPPER_URL', 'VM_LOG_SHIPPER_TOKEN' | Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+            Write-Host "Console log not shipped: $($missing -join ' and ') not set."
           }
 
           if ($env:EXTRA_PACKAGES -and $env:EXTRA_PACKAGES.Trim()) {

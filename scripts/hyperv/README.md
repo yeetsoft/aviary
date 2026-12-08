@@ -118,11 +118,13 @@ now converged by the workflows themselves as far as it is safe to — see items
 
    This step needs `NODE_SSH_PUBLIC_KEY`, `NTP_SERVER` and
    `NODE_SSH_PRIVATE_KEY` (not needed with `skip_wait`), and optionally
-   `DOMAIN` and `VM_LOG_SHIPPER_TOKEN`. What each one is, and which tab it goes
-   on, is in [the values document](../../docs/values.md). `VM_LOG_SHIPPER_TOKEN`
-   is the shared secret for console-log shipping (below); nothing issues it, so
-   mint one with [`scripts/secrets/new-shared-secret.sh`](../secrets/new-shared-secret.sh).
-   Without it this step skips shipping for the VM.
+   `DOMAIN`, `VM_LOG_SHIPPER_URL` and `VM_LOG_SHIPPER_TOKEN`. What each one is,
+   and which tab it goes on, is in [the values document](../../docs/values.md).
+   The last two turn on console-log shipping (below): the address of a receiver
+   you run, and the secret it shares with the node. Nothing issues the secret,
+   so mint one with
+   [`scripts/secrets/new-shared-secret.sh`](../secrets/new-shared-secret.sh).
+   Without both, this step skips shipping for the VM.
 
    The qemu-img download is pinned in
    [`scripts/versions.json`](../versions.json), not by a variable — see
@@ -304,19 +306,31 @@ Same `-PreflightOnly` switch, same effect as the workflow's checkbox above.
    photographs of console scrollback become the only diagnostic. Pass
    `-ConsolePassword ''` to opt out and accept that.
 
-   If `-LogIngestUrl`/`-LogIngestToken` are supplied (flow B sets these
-   automatically from the `VM_LOG_SHIPPER_TOKEN` secret, which the table above
-   requires; a VM built before it was set ships nothing until it's rebuilt or
-   `-RecreateVM`'d), the VM's serial console (COM1, wired to a named pipe — Hyper-V has
-   no way to redirect a COM port straight to a file) is also drained by a
-   per-VM Scheduled Task (`Aerie-VMConsoleLog-<VMName>`, runs as SYSTEM,
+   If `-LogIngestUrl`/`-LogIngestToken` are supplied (flow B passes the
+   `VM_LOG_SHIPPER_URL` variable and the `VM_LOG_SHIPPER_TOKEN` secret; a VM
+   built before they were set ships nothing until it's rebuilt or
+   `-RecreateVM`'d), the VM's serial console (COM1, wired to a named pipe —
+   Hyper-V has no way to redirect a COM port straight to a file) is also drained
+   by a per-VM Scheduled Task (`Aerie-VMConsoleLog-<VMName>`, runs as SYSTEM,
    restarts on failure, survives host reboots) running
-   `console-log-shipper.ps1`, which POSTs each line to the log receiver's
-   `/api/vm-console-logs`. From there it flows through the same
-   `fluent-bit -> OpenSearch` pipeline as other log lines, visible
-   at `logs.<domain>` under service `vm-console.<VMName>`. `-RecreateVM`
-   replaces this task along with the VM; there's no separate cleanup step for
-   permanently decommissioning a node yet.
+   `console-log-shipper.ps1`.
+
+   **The platform ships no receiver.** The one at that address is yours to run,
+   and this is what it is sent:
+
+   - a `POST` to the address exactly as given
+   - `Content-Type: application/json`
+   - the token in the `X-Vm-Log-Token` header
+   - a JSON array of `{ "vmName", "line", "hostName" }` objects, up to 20 per
+     request
+
+   A failed batch is not resent. When shipping is on, the host also keeps its
+   own copy, `console.log` in the VM's directory beside `os-disk.vhdx`, rolled
+   to `console.log.1` at 32 MB.
+
+   A registered task keeps the address and token it was given. A rebuild with
+   both values set replaces it, and `Remove-K3sNode.ps1` unregisters it when a
+   node is decommissioned.
 
 4. **Verify.** Waits out cloud-init *and the reboot cloud-init triggers on
    itself* — see below — then prints the node's identity, addresses, disks,
@@ -440,7 +454,7 @@ removed, or renamed.
 | [`Move-NodeOsDisk.ps1`](Move-NodeOsDisk.ps1) | Moves a live node's OS disk to the host's fastest volume as a fixed, larger VHDX, one node at a time. Also `-Rollback` and `-RemoveSourceDisk`. For a node built before the layout rule above; new nodes never need it. |
 | [`lib/New-NoCloudIso.ps1`](lib/New-NoCloudIso.ps1) | Builds the cloud-init seed ISO via Windows' built-in IMAPI2FS — no ADK or oscdimg needed. |
 | [`lib/AerieSsh.ps1`](lib/AerieSsh.ps1) | Post-boot verification over SSH. |
-| [`lib/Register-VmConsoleLogShipper.ps1`](lib/Register-VmConsoleLogShipper.ps1) | Registers the Scheduled Task that ships one VM's serial console to OpenSearch. |
+| [`lib/Register-VmConsoleLogShipper.ps1`](lib/Register-VmConsoleLogShipper.ps1) | Registers the Scheduled Task that ships one VM's serial console to the receiver. |
 | [`lib/Send-VmConsoleLog.ps1`](lib/Send-VmConsoleLog.ps1) | Drains a VM's COM1 named pipe and POSTs lines to the log receiver. What that Scheduled Task actually runs. |
 | [`cloud-init/`](cloud-init/) | `user-data` / `meta-data` templates. |
 

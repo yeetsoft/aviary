@@ -30,9 +30,8 @@
         can't fight the in-guest chrony/pfSense NTP config
       - starts the VM
       - if -LogIngestUrl/-LogIngestToken are supplied, registers a Scheduled
-        Task that ships this VM's serial console to the log receiver's
-        /api/vm-console-logs, from where it flows into OpenSearch alongside
-        other log lines (see lib/Send-VmConsoleLog.ps1)
+        Task that ships this VM's serial console to the receiver at
+        -LogIngestUrl (see lib/Send-VmConsoleLog.ps1)
 
     Where those two disks land is two arguments, not one: -OsDiskPath for the
     host's fastest volume and -DataDiskPath for its largest, both defaulting
@@ -155,9 +154,9 @@ param(
     # password-locked and give up console access.
     [string]$ConsolePassword = 'password',
 
-    # Both required together to ship this VM's serial console to OpenSearch
-    # (see the Set-VMComPort block below) - omit either to skip it, e.g. for
-    # the Phase 0 scratch VM.
+    # Both required together to ship this VM's serial console to the receiver
+    # at -LogIngestUrl (see the Set-VMComPort block below) - omit either to
+    # skip it, e.g. for the Phase 0 scratch VM.
     [string]$LogIngestUrl,
     [string]$LogIngestToken,
 

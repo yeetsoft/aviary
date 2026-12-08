@@ -62,6 +62,16 @@
       "example": "192.0.2.0/24"
     },
     {
+      "name": "VM_LOG_SHIPPER_URL",
+      "kind": "variable",
+      "required": false,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
+      ],
+      "description": "The whole address of a console-log receiver you run (the platform ships none). A new node's shipper POSTs its serial console there; scripts/hyperv/README.md says what is sent. It goes with the secret VM_LOG_SHIPPER_TOKEN. Unless both are set, the node is built and its console log is not shipped.",
+      "example": "https://receiver.example.com/console-lines"
+    },
+    {
       "name": "PROVISION_AWS_ACCESS_KEY_ID",
       "kind": "variable",
       "required": true,
@@ -127,7 +137,7 @@
         { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" },
         { "kind": "script", "path": "scripts/secrets/new-shared-secret.sh" }
       ],
-      "description": "A shared secret a new node's console-log shipper and the log receiver both hold. Nothing issues it: mint one with scripts/secrets/new-shared-secret.sh. Without it, or without DOMAIN, the node is built and its console log is not shipped."
+      "description": "A shared secret a new node's console-log shipper and the receiver at VM_LOG_SHIPPER_URL both hold. Nothing issues it: mint one with scripts/secrets/new-shared-secret.sh. Unless both are set, the node is built and its console log is not shipped."
     },
     {
       "name": "PROVISION_AWS_SECRET_ACCESS_KEY",
