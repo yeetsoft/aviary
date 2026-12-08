@@ -1,9 +1,9 @@
 # The cluster plan Phase 6b's last step: the phase gate, as something that
-# exits 0 - the same shape verify-cluster-platform.yml, verify-data-tier.yml
-# and verify-app-tier.yml established for Phases 3b.13, 4b.11 and 5b.14.
+# exits 0 - the same shape verify-cluster-platform.yml and verify-data-tier.yml
+# established for Phases 3b.13 and 4b.11.
 #
 # 6b.15 is the gate itself, not a re-check of everything 6b.1-6b.14 already
-# proved. Not "Provision 6": read-only, the same reason the other three
+# proved. Not "Provision 6": read-only, the same reason the other
 # verify-*.yml workflows aren't numbered into that sequence either.
 #
 # Same thin-wrapper rule as every other workflow here: this checks out the
@@ -112,7 +112,7 @@ jobs:
             -IPAddress $env:IP_ADDRESS `
             -SshPrivateKey $env:NODE_SSH_PRIVATE_KEY
 
-          # Same reason verify-cluster-platform.yml, verify-data-tier.yml and
-          # verify-app-tier.yml propagate this explicitly: `exit` inside a
-          # script invoked with & sets $LASTEXITCODE without ending the caller.
+          # Same reason verify-cluster-platform.yml and verify-data-tier.yml
+          # propagate this explicitly: `exit` inside a script invoked with &
+          # sets $LASTEXITCODE without ending the caller.
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

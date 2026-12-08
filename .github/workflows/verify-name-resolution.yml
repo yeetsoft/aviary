@@ -1,7 +1,7 @@
 # The cluster plan Phase 7b.6, as something that exits 0 - the same thin
-# wrapper shape verify-cluster-platform.yml, verify-data-tier.yml,
-# verify-app-tier.yml and verify-observability.yml established. It checks out
-# the repo and hands every decision to scripts/k3s/Test-NameResolution.ps1.
+# wrapper shape verify-cluster-platform.yml, verify-data-tier.yml and
+# verify-observability.yml established. It checks out the repo and hands every
+# decision to scripts/k3s/Test-NameResolution.ps1.
 #
 # Not a phase gate, and deliberately not named like one: 7c.11's
 # verify-cutover.yml is Phase 7's gate, and it re-asserts this property among
@@ -73,7 +73,7 @@ jobs:
     name: 7b.6 name resolution (LAN half)
     runs-on: [self-hosted, '${{ inputs.host }}']
 
-    # Nine DNS queries per resolver plus nine TLS handshakes, none of which
+    # Four DNS queries per resolver plus four TLS handshakes, none of which
     # waits on a reconciliation. A hang is most likely a resolver that is
     # accepting the query and never answering, which the script reports
     # per name.
@@ -104,9 +104,8 @@ jobs:
       # in comments. The runner writes it to a temp .ps1 as UTF-8 with no BOM
       # and Windows PowerShell 5.1 decodes that as CP1252, where an em dash's
       # third byte is a curly closing quote and PowerShell treats curly quotes
-      # as real string delimiters. See cutover-tag-snapshot.yml for the full
-      # account. Test-NameResolution.ps1 itself is ASCII throughout for the
-      # same reason.
+      # as real string delimiters. Test-NameResolution.ps1 itself is ASCII
+      # throughout for the same reason.
       - name: Assert 7b.6 from the LAN
         shell: powershell
         env:

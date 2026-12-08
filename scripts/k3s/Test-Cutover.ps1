@@ -5,10 +5,10 @@
 
 .DESCRIPTION
     The same shape scripts/k3s/Test-ClusterPlatform.ps1 (3b.13),
-    Test-DataTier.ps1 (4b.11), Test-AppTier.ps1 (5b.14) and
-    Test-Observability.ps1 (6b.15) established: read-only, not numbered into
-    the Provision sequence, does not stop at the first failure, and a check it
-    cannot evaluate is a failure rather than a skip.
+    Test-DataTier.ps1 (4b.11) and Test-Observability.ps1 (6b.15) established:
+    read-only, not numbered into the Provision sequence, does not stop at the
+    first failure, and a check it cannot evaluate is a failure rather than a
+    skip.
 
     One thing distinguishes it from every gate before it, and it is the reason
     it exists as its own script rather than as more assertions bolted onto the
@@ -47,17 +47,15 @@
                       property of each machine, not of the control plane, and
                       Test-ClusterPlatform.ps1's Nodes stage is the precedent.
       4. Checks     - 7c.11's cluster-side checklist, against those snapshots.
-      5. Resolution - the seven hostnames, resolved by this client and by the
+      5. Resolution - the three hostnames, resolved by this client and by the
                       resolver it is configured to use. No --resolve, no
                       hosts file, and the address asserted as an exact set.
       6. Fetch      - one TLS connection per hostname, opened *by name*, and
                       the address the socket actually reached read back off
                       it. That read is curl's %{remote_ip} and it is the only
                       value here that proves the cluster answered.
-      7. Tree       - the compose path is gone, the local-dev path survives,
-                      and the old Docker host's address appears nowhere. A
-                      half-finished deletion is this phase's characteristic
-                      failure and it is a file check, not a cluster one.
+      7. Tree       - the old Docker host's address appears nowhere in the
+                      committed tree. It is a file check, not a cluster one.
       8. Report     - one table, one exit code.
 
     **This run is the LAN half.** A self-hosted runner is a client on the
@@ -91,13 +89,6 @@
     The checkout the Tree stage reads. Defaults to this script's own
     repository, which is the only thing that makes sense on a runner.
 
-.PARAMETER ScheduledBackupManifestPath
-    Where the backup schedule is read from, so that "younger than the
-    interval" has an interval that comes from the repository rather than
-    from a number typed here. Repository-relative and spelled with forward
-    slashes, because it is read out of the commit (`git show HEAD:<path>`)
-    before it is looked for on disk.
-
 .PARAMETER Resolver
     One or more resolver addresses to query directly, in addition to this
     client's own stack. Defaults to whatever this client is configured to
@@ -120,8 +111,6 @@ param(
     [string]$LegacyHostAddress = $env:LEGACY_HOST_ADDRESS,
 
     [string]$RepositoryRoot = (Join-Path $PSScriptRoot '..\..'),
-
-    [string]$ScheduledBackupManifestPath = 'deploy/cluster/data/schema/scheduledbackup.yaml',
 
     [string[]]$Resolver,
 
@@ -287,74 +276,6 @@ function ConvertTo-FlatArray {
         foreach ($inner in $item) { if ($null -ne $inner) { $items.Add($inner) } }
     }
     return $items.ToArray()
-}
-
-function ConvertTo-UtcDateTime {
-    <#
-    .SYNOPSIS
-        One Kubernetes timestamp as a UTC [DateTime], whatever shape
-        ConvertFrom-Json handed it back in - or $null if it is not a
-        timestamp at all.
-
-    .DESCRIPTION
-        ConvertFrom-Json does not leave an RFC 3339 string as a string: it
-        deserializes it into a [DateTime]. Casting that back to [string] -
-        the obvious way to read `status.startedAt` - renders it in the
-        *current culture's* format with no zone at all ('08/23/2026
-        02:00:02'), and re-parsing that assumes local time. On a machine four
-        hours behind UTC that turns a backup taken four hours ago into one
-        taken now, and the age check silently stops being able to see a stale
-        backup within a whole UTC offset of the threshold. Found while
-        building 7c.11's gate; scripts/k3s/Test-DataTier.ps1's 4b.10 check
-        had the same trap and is fixed alongside.
-
-        The same cast also breaks *sorting*: 'MM/dd/yyyy' orders by month
-        before year, so "the newest Backup" picked by string comparison is
-        only correct within one December.
-
-        Kind is handled rather than assumed, because the two editions differ:
-        PowerShell 7 returns Kind=Utc for a 'Z' input, Windows PowerShell 5.1
-        has historically returned the same instant as Kind=Local, and the
-        workflow wrapper runs 5.1. Unspecified is read as UTC - every
-        timestamp this script reads comes from the Kubernetes API server,
-        which emits nothing else.
-    #>
-    param([Parameter(Mandatory)][AllowNull()]$Value)
-
-    if ($null -eq $Value) { return $null }
-    if ($Value -is [DateTime]) {
-        if ($Value.Kind -eq [DateTimeKind]::Local) { return $Value.ToUniversalTime() }
-        if ($Value.Kind -eq [DateTimeKind]::Unspecified) { return [DateTime]::SpecifyKind($Value, [DateTimeKind]::Utc) }
-        return $Value
-    }
-
-    $text = [string]$Value
-    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
-    [DateTimeOffset]$parsed = [DateTimeOffset]::MinValue
-    $styles = [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
-    if ([DateTimeOffset]::TryParse($text, [Globalization.CultureInfo]::InvariantCulture, $styles, [ref]$parsed)) {
-        return $parsed.UtcDateTime
-    }
-    return $null
-}
-
-function Get-YamlScalar {
-    <#
-    .SYNOPSIS
-        Pulls a single `key: value` scalar out of a manifest's text by
-        line-matching, not a YAML parser. Test-DataTier.ps1's copy has the
-        argument for why that is proportionate here: one cron expression,
-        out of this repository's own committed file.
-    #>
-    param(
-        [Parameter(Mandatory)][AllowNull()][string]$Text,
-        [Parameter(Mandatory)][string]$Key
-    )
-    if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
-    foreach ($line in ($Text -split "`r?`n")) {
-        if ($line -match "^\s*${Key}:\s*(.+?)\s*$") { return $Matches[1].Trim('"', "'") }
-    }
-    return $null
 }
 
 function Invoke-Git {
@@ -588,7 +509,7 @@ function Resolve-ViaServer {
             $result.Error = "the resolver answered $meaning"
             return $result
         }
-        if (($response[2] -band 0x02) -ne 0) { $result.Error = 'the reply was truncated (TC set), which seven A records should never be'; return $result }
+        if (($response[2] -band 0x02) -ne 0) { $result.Error = 'the reply was truncated (TC set), which a handful of A records should never be'; return $result }
 
         $answerCount = (([int]$response[6]) -shl 8) -bor $response[7]
         $offset = 12
@@ -849,21 +770,20 @@ try {
     }
 
     # The Tree stage reads a checkout rather than the cluster, and a wrong
-    # root would pass every deletion check by looking at a directory that
-    # never held the files. Anchored on two things this repository always
-    # has, so a stale or half-copied tree is a usage error here rather than
-    # a green table later.
+    # root would pass its grep by searching a tree that never held the value.
+    # So a stale or half-copied tree is a usage error here rather than a
+    # green table later.
     # The Tree stage reads the *commit*, not the working tree - see its own
     # comment for why. All this has to establish is that there is a commit to
     # read: a git that runs, a repository under -RepositoryRoot, and a HEAD
-    # that carries the four directories 7c.11's last two bullets are about.
+    # that carries the three directories the grep searches.
     $repositoryRootPath = $null
     $treeFiles = @()
     if (Test-Path $RepositoryRoot -PathType Container) {
         $repositoryRootPath = (Resolve-Path $RepositoryRoot).Path
 
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-            $failures.Add('git is not on PATH. The tree checks read the committed tree rather than the working directory, so they cannot run without it.')
+            $failures.Add('git is not on PATH. The tree check reads the committed tree rather than the working directory, so it cannot run without it.')
         }
         else {
             $listing = Invoke-Git -RepositoryRoot $repositoryRootPath -Arguments @('ls-tree', '-r', '--name-only', 'HEAD')
@@ -872,7 +792,7 @@ try {
             }
             else {
                 $treeFiles = @($listing.StdOut -split "`r?`n" | Where-Object { $_ })
-                $missingAnchors = @(@('deploy/', 'charts/', 'scripts/', '.github/') | Where-Object { $anchor = $_; -not ($treeFiles | Where-Object { $_.StartsWith($anchor) } | Select-Object -First 1) })
+                $missingAnchors = @(@('deploy/', 'scripts/', '.github/') | Where-Object { $anchor = $_; -not ($treeFiles | Where-Object { $_.StartsWith($anchor) } | Select-Object -First 1) })
                 if ($missingAnchors.Count -gt 0) {
                     $failures.Add("HEAD under '$repositoryRootPath' contains no $($missingAnchors -join ', ') - $($treeFiles.Count) file(s) in the commit, so this is not an Aerie checkout.")
                 }
@@ -925,12 +845,6 @@ try {
         'sudo k3s kubectl -n aerie get cluster.postgresql.cnpg.io aerie-pg -o json 2>/dev/null || echo {}'
         'printf ''\n--- pgpods\n'''
         'sudo k3s kubectl -n aerie get pods -l cnpg.io/cluster=aerie-pg -o json 2>/dev/null || echo {}'
-        'printf ''\n--- pgbackups\n'''
-        'sudo k3s kubectl -n aerie get backups.postgresql.cnpg.io -o json 2>/dev/null || echo {}'
-        'printf ''\n--- apideploy\n'''
-        'sudo k3s kubectl -n aerie get deployment api -o json 2>/dev/null || echo {}'
-        'printf ''\n--- apipods\n'''
-        'sudo k3s kubectl -n aerie get pods -l app.kubernetes.io/component=api -o json 2>/dev/null || echo {}'
         'printf ''\n--- promtargets\n'''
         "sudo k3s kubectl get --raw '/api/v1/namespaces/observability/services/prometheus-operated:9090/proxy/api/v1/targets?state=active' 2>/dev/null || echo {}"
         'printf ''\n--- end\n'''
@@ -953,9 +867,6 @@ try {
     $longhornReplicas = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'lhreplicas'))
     $pgCluster = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'pgcluster'
     $pgPods = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'pgpods'))
-    $pgBackups = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'pgbackups'))
-    $apiDeployment = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'apideploy'
-    $apiPods = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'apipods'))
     $promTargets = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'promtargets'
     $activeTargets = @(Get-Path $promTargets 'data.activeTargets' | Where-Object { $_ })
 
@@ -1110,7 +1021,7 @@ try {
             Add-Check -Step $step -Name 'Three nodes Ready (7c.7)' -Status 'Pass' -Detail (($nodeAddresses | ForEach-Object { "$($_.Name) ($($_.Address))" }) -join ', ')
         }
         if ($cordoned.Count -gt 0) {
-            Add-Check -Step $step -Name 'No node is cordoned' -Status 'Fail' -Detail "$($cordoned -join ', ') - Ready but unschedulable, which the pod-spread checks below would pass anyway on pods placed before it"
+            Add-Check -Step $step -Name 'No node is cordoned' -Status 'Fail' -Detail "$($cordoned -join ', ') - Ready but unschedulable, which the pod-spread check below would pass anyway on pods placed before it"
         }
     }
 
@@ -1209,66 +1120,6 @@ try {
         }
     }
 
-    # --- 4b.10 through 7b.2: the newest Backup, which is now the only one
-    # The schedule comes from the committed manifest rather than a
-    # parameter, the same source Test-DataTier.ps1 reads it from.
-    # Out of the commit, like the Tree stage and for the same reason: the
-    # runner's workspace may hold a sparse index in which deploy/ was never
-    # materialised, and a schedule read as absent would turn "younger than
-    # the interval" into an unprovable check on a cluster that is fine. The
-    # working copy is the fallback for a caller running from an export
-    # rather than a checkout.
-    $scheduleText = $null
-    $scheduleFromCommit = Invoke-Git -RepositoryRoot $repositoryRootPath -Arguments @('show', "HEAD:$ScheduledBackupManifestPath")
-    if ($scheduleFromCommit.ExitCode -eq 0) {
-        $scheduleText = $scheduleFromCommit.StdOut
-    }
-    else {
-        $onDisk = Join-Path $repositoryRootPath $ScheduledBackupManifestPath
-        if (Test-Path $onDisk -PathType Leaf) { $scheduleText = (Get-Content -Raw -Path $onDisk) }
-    }
-    $scheduleExpression = Get-YamlScalar -Text $scheduleText -Key 'schedule'
-    if ($pgBackups.Count -eq 0) {
-        Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Fail' -Detail 'no Backup objects in namespace aerie - after 7b.2 this is the only backup the system has'
-    }
-    elseif (-not $scheduleExpression) {
-        Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Fail' -Detail "could not read a schedule out of $ScheduledBackupManifestPath, so 'younger than the interval' has no interval to test against"
-    }
-    else {
-        # Sorted on the real instant, not on its rendering - see
-        # ConvertTo-UtcDateTime for what a [string] cast does to both the
-        # order and the age. A Backup that never started sorts as MinValue,
-        # which puts it last descending: correct, since it is not a candidate
-        # for "the newest completed one".
-        $newest = $pgBackups |
-            Sort-Object { $moment = ConvertTo-UtcDateTime (Get-Path $_ 'status.startedAt'); if ($null -eq $moment) { [DateTime]::MinValue } else { $moment } } -Descending |
-            Select-Object -First 1
-        $backupPhase = [string](Get-Path $newest 'status.phase')
-        $startedAtRaw = Get-Path $newest 'status.startedAt'
-        $started = ConvertTo-UtcDateTime $startedAtRaw
-        if ($backupPhase -ne 'completed') {
-            Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Fail' -Detail "phase is '$backupPhase', not completed - $(Get-Path $newest 'metadata.name')"
-        }
-        elseif ($null -eq $started) {
-            Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Fail' -Detail "completed, but status.startedAt ('$startedAtRaw') is not a timestamp"
-        }
-        else {
-            $age = (Get-Date).ToUniversalTime() - $started
-            $cronFields = @($scheduleExpression -split '\s+' | Where-Object { $_ })
-            if ($cronFields.Count -eq 6 -and $cronFields[3] -eq '*' -and $cronFields[4] -eq '*' -and $cronFields[5] -eq '*') {
-                if ($age.TotalHours -le 25) {
-                    Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Pass' -Detail "$(Get-Path $newest 'metadata.name') completed $([math]::Round($age.TotalHours, 1))h ago (daily schedule)"
-                }
-                else {
-                    Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Fail' -Detail "completed, but $([math]::Round($age.TotalHours, 1))h old against a daily ('$scheduleExpression') schedule"
-                }
-            }
-            else {
-                Add-Check -Step $step -Name 'Newest CNPG Backup completed and recent (7b.2)' -Status 'Warn' -Detail "completed $([math]::Round($age.TotalHours, 1))h ago; schedule '$scheduleExpression' is not a plain daily expression this gate knows how to age-check"
-            }
-        }
-    }
-
     # --- 7c.8: Longhorn --------------------------------------------------
     # Two separate questions. "Nothing is Degraded" is the whole cluster's
     # storage health. "Every longhorn-r3 volume has three replicas on three
@@ -1338,59 +1189,6 @@ try {
         }
     }
 
-    # --- 7c.9: the api Deployment's spread and its rollout strategy -----
-    # Both, in one place, because they are one decision: DoNotSchedule at
-    # 3 replicas over 3 nodes is what makes maxSurge: 0 mandatory, and the
-    # deadlock a missing strategy causes surfaces at the *next* image bump
-    # rather than at the commit - which is what makes it worth a gate.
-    if ($null -eq $apiDeployment -or -not (Get-Path $apiDeployment 'metadata.name')) {
-        Add-Check -Step $step -Name 'api spread is DoNotSchedule (7c.9)' -Status 'Fail' -Detail 'Deployment api not found in namespace aerie'
-        Add-Check -Step $step -Name 'api rollout strategy is maxSurge 0 (7c.9)' -Status 'Fail' -Detail 'Deployment api not found in namespace aerie'
-    }
-    else {
-        $constraints = @(Get-Path $apiDeployment 'spec.template.spec.topologySpreadConstraints' | Where-Object { $_ })
-        $hostnameConstraint = $constraints | Where-Object { [string](Get-Field $_ 'topologyKey') -eq 'kubernetes.io/hostname' } | Select-Object -First 1
-        if ($null -eq $hostnameConstraint) {
-            Add-Check -Step $step -Name 'api spread is DoNotSchedule (7c.9)' -Status 'Fail' -Detail "no topologySpreadConstraint on kubernetes.io/hostname at all ($($constraints.Count) constraint(s) present)"
-        }
-        elseif ([string](Get-Field $hostnameConstraint 'whenUnsatisfiable') -eq 'DoNotSchedule') {
-            Add-Check -Step $step -Name 'api spread is DoNotSchedule (7c.9)' -Status 'Pass' -Detail "maxSkew $([string](Get-Field $hostnameConstraint 'maxSkew')), DoNotSchedule"
-        }
-        else {
-            Add-Check -Step $step -Name 'api spread is DoNotSchedule (7c.9)' -Status 'Fail' -Detail "whenUnsatisfiable is '$([string](Get-Field $hostnameConstraint 'whenUnsatisfiable'))' - charts/aerie/templates/api-deployment.yaml still carries the two-node compromise"
-        }
-
-        $maxSurge = [string](Get-Path $apiDeployment 'spec.strategy.rollingUpdate.maxSurge')
-        $maxUnavailable = [string](Get-Path $apiDeployment 'spec.strategy.rollingUpdate.maxUnavailable')
-        if ($maxSurge -eq '0' -and $maxUnavailable -ne '0') {
-            Add-Check -Step $step -Name 'api rollout strategy is maxSurge 0 (7c.9)' -Status 'Pass' -Detail "maxSurge 0, maxUnavailable $maxUnavailable"
-        }
-        else {
-            Add-Check -Step $step -Name 'api rollout strategy is maxSurge 0 (7c.9)' -Status 'Fail' `
-                -Detail "maxSurge '$maxSurge', maxUnavailable '$maxUnavailable' - with DoNotSchedule at 3 replicas over 3 nodes a surge pod is skew 2 wherever it lands, so the next image bump would wait forever for a pod that can never schedule"
-        }
-    }
-
-    # --- 7c.9: one api pod per node -------------------------------------
-    if ($apiPods.Count -eq 0) {
-        Add-Check -Step $step -Name 'api pods are one per node (7c.9)' -Status 'Fail' -Detail 'no pods found (label app.kubernetes.io/component=api)'
-    }
-    else {
-        $runningApiPods = @($apiPods | Where-Object { [string](Get-Path $_ 'status.phase') -eq 'Running' })
-        $apiNodes = @($runningApiPods | ForEach-Object { [string](Get-Path $_ 'spec.nodeName') } | Where-Object { $_ })
-        $apiDistinct = @($apiNodes | Select-Object -Unique)
-        if ($runningApiPods.Count -ne $apiPods.Count) {
-            $notRunning = @($apiPods | Where-Object { [string](Get-Path $_ 'status.phase') -ne 'Running' } | ForEach-Object { "$(Get-Path $_ 'metadata.name'): $(Get-Path $_ 'status.phase')" })
-            Add-Check -Step $step -Name 'api pods are one per node (7c.9)' -Status 'Fail' -Detail ($notRunning -join '; ')
-        }
-        elseif ($apiDistinct.Count -eq $apiNodes.Count -and $apiDistinct.Count -eq $nodes.Count) {
-            Add-Check -Step $step -Name 'api pods are one per node (7c.9)' -Status 'Pass' -Detail "$($apiNodes.Count) pod(s) on $($apiDistinct -join ', ')"
-        }
-        else {
-            Add-Check -Step $step -Name 'api pods are one per node (7c.9)' -Status 'Fail' -Detail "$($apiNodes.Count) running pod(s) across $($apiDistinct.Count) node(s) of $($nodes.Count): $($apiNodes -join ', ')"
-        }
-    }
-
     # --- Finding 3: every Windows host is up, including the rebuilt one --
     # The check that catches 7c.4's omission. The pfSense reservation was
     # made against the old physical NIC's MAC; New-VMSwitch -AllowManagementOS
@@ -1440,31 +1238,15 @@ try {
     Write-Stage 'Resolution'
     # ---------------------------------------------------------------- #
 
-    # The seven, in the order 7b.6's own loop names them, each with the path
+    # The three, in the order 7b.6's own loop names them, each with the path
     # that gives a deterministic answer and the codes that count as "the
-    # cluster answered". Three of the seven bounce an anonymous caller to a
-    # login page; the status code is the weaker half of every row anyway -
-    # the address is what is being proven, and the code is only here so that
-    # a 502 from a healthy-looking Traefik is not read as a pass.
-    # kiosk is the one row whose expected code depends on the installation
-    # rather than on the cluster being healthy. At auth.mode full the wall
-    # joins that route (charts/aerie/templates/ingress.yaml), so an anonymous
-    # GET is refused - 401 to a plain client, 302 to a browser being sent to
-    # the sign-in shell - and a 200 there would be the finding rather than
-    # the pass. At none it is an ordinary 200. Read from the same ConfigMap
-    # the chart's own auth.mode is rendered from, so this cannot disagree
-    # with what is deployed.
-    $authMode = [string](Get-MapValue $clusterConfig 'AUTH_MODE')
-    if (-not $authMode) { $authMode = 'none' }
-    $kioskExpect = if ($authMode -eq 'full') { @(401, 302) } else { @(200) }
-
+    # cluster answered". All three may bounce an anonymous caller to a login
+    # page; the status code is the weaker half of every row anyway - the
+    # address is what is being proven, and the code is only here so that a
+    # 502 from a healthy-looking Traefik is not read as a pass.
     $sites = @()
     if ($domain) {
         $sites = @(
-            [pscustomobject]@{ Name = "home.$domain";    Path = '/health/ready'; Expect = @(200) }
-            [pscustomobject]@{ Name = "kiosk.$domain";   Path = '/';             Expect = $kioskExpect }
-            [pscustomobject]@{ Name = "files.$domain";   Path = '/version.json'; Expect = @(200) }
-            [pscustomobject]@{ Name = "share.$domain";   Path = '/';             Expect = @(401) }
             [pscustomobject]@{ Name = "status.$domain";  Path = '/';             Expect = @(200, 302) }
             [pscustomobject]@{ Name = "logs.$domain";    Path = '/';             Expect = @(200, 302) }
             [pscustomobject]@{ Name = "metrics.$domain"; Path = '/';             Expect = @(200, 302) }
@@ -1476,7 +1258,7 @@ try {
             -Detail "DOMAIN='$domain', INGRESS_VIP='$ingressVip' - without both, nothing below has an expectation to test DNS against"
     }
     else {
-        Add-Check -Step $step -Name 'DOMAIN and INGRESS_VIP from the live ConfigMap' -Status 'Pass' -Detail "$domain -> $ingressVip, AUTH_MODE=$authMode"
+        Add-Check -Step $step -Name 'DOMAIN and INGRESS_VIP from the live ConfigMap' -Status 'Pass' -Detail "$domain -> $ingressVip"
 
         $vantage = Get-ClientVantagePoint -IngressVip $ingressVip
         $vantageSummary = @()
@@ -1491,7 +1273,7 @@ try {
         # one finding among several.
         $hostsPath = Get-HostsFilePath
         if (-not (Test-Path $hostsPath)) {
-            Add-Check -Step $step -Name 'No hosts-file entry supplies any of the seven' -Status 'Pass' -Detail "$hostsPath does not exist"
+            Add-Check -Step $step -Name 'No hosts-file entry supplies any asserted host' -Status 'Pass' -Detail "$hostsPath does not exist"
         }
         else {
             $overrides = New-Object Collections.Generic.List[string]
@@ -1505,10 +1287,10 @@ try {
                 }
             }
             if ($overrides.Count -eq 0) {
-                Add-Check -Step $step -Name 'No hosts-file entry supplies any of the seven' -Status 'Pass' -Detail "$hostsPath names none of them"
+                Add-Check -Step $step -Name 'No hosts-file entry supplies any asserted host' -Status 'Pass' -Detail "$hostsPath names none of them"
             }
             else {
-                Add-Check -Step $step -Name 'No hosts-file entry supplies any of the seven' -Status 'Fail' -Detail "$hostsPath answers locally for $($overrides -join '; ') - every name check below is meaningless while it is there"
+                Add-Check -Step $step -Name 'No hosts-file entry supplies any asserted host' -Status 'Fail' -Detail "$hostsPath answers locally for $($overrides -join '; ') - every name check below is meaningless while it is there"
             }
         }
 
@@ -1596,105 +1378,19 @@ try {
     Write-Stage 'Tree'
     # ---------------------------------------------------------------- #
 
-    # A half-finished deletion is this phase's characteristic failure, and it
-    # is a file check rather than a cluster one: the cluster is perfectly
-    # happy while a compose file that describes a machine that no longer
-    # exists sits in the tree waiting to be read as current.
-    #
-    # "The tree" is the *commit*, read with git ls-tree, and not the working
+    # "The tree" is the *commit*, read with git, and not the working
     # directory - which is a correctness fix rather than a preference. Found
-    # on this repository's own Windows runner, 7c.11: its persistent
-    # workspace carried a sparse-checkout index left behind by another
-    # workflow, so deploy/ and charts/ were absent from disk after a checkout
-    # whose log shows a clean fetch and a `sparse-checkout disable`. The
-    # skip-worktree bits outlive the config that set them, and `git status`
-    # calls that tree clean. A disk-based "is it gone?" check reads a
-    # never-materialised directory as a deletion and passes, at full
-    # confidence, on a repository that still holds every file it claims to
-    # have removed. The commit cannot be fooled that way, and it is also the
-    # thing the question is actually about: what a second operator gets when
-    # they clone this.
+    # on a self-hosted Windows runner, 7c.11: its persistent workspace
+    # carried a sparse-checkout index left behind by another workflow, so
+    # whole directories were absent from disk after a checkout whose log
+    # shows a clean fetch and a `sparse-checkout disable`. The skip-worktree
+    # bits outlive the config that set them, and `git status` calls that tree
+    # clean. A disk-based search reads a never-materialised directory as
+    # holding nothing and passes, at full confidence, on a repository that
+    # still holds the value. The commit cannot be fooled that way, and it is
+    # also the thing the question is actually about: what a second operator
+    # gets when they clone this.
     #
-    # Presence on disk still counts *against* a must-not-exist path, since a
-    # file sitting there is a finding whatever git thinks. The reverse does
-    # not hold, which is why the must-exist list below is commit-only.
-    $mustNotExist = @(
-        @{ Path = 'compose.prod.yml'; Why = '7b.9' }
-        @{ Path = 'compose.share.yml'; Why = '7b.9' }
-        @{ Path = 'compose.observability.yml'; Why = '7b.9' }
-        @{ Path = 'compose.metrics.yml'; Why = '7b.9' }
-        @{ Path = 'compose.backup.yml'; Why = '7b.9' }
-        @{ Path = '.github/workflows/cd.yml'; Why = 'deleted whole, mid-soak' }
-        @{ Path = '.github/workflows/cutover-tag-snapshot.yml'; Why = '7b.9, with the compose files' }
-        @{ Path = 'containers/caddy'; Why = '7b.9 - Traefik replaced it' }
-        @{ Path = 'containers/fluent-bit'; Why = '7b.9 - deploy/ holds the cluster copies' }
-        @{ Path = 'containers/prometheus'; Why = '7b.9' }
-        @{ Path = 'containers/grafana'; Why = '7b.9' }
-        @{ Path = 'containers/opensearch-provision'; Why = '7b.9' }
-        @{ Path = 'containers/autokuma'; Why = '7b.9' }
-    )
-    $leftBehind = @($mustNotExist |
-            Where-Object {
-                $candidate = $_.Path
-                $inCommit = @($treeFiles | Where-Object { $_ -eq $candidate -or $_.StartsWith("$candidate/") } | Select-Object -First 1).Count -gt 0
-                $onDisk = Test-Path (Join-Path $repositoryRootPath $candidate)
-                $inCommit -or $onDisk
-            } |
-            ForEach-Object { "$($_.Path) ($($_.Why))" })
-    if ($leftBehind.Count -gt 0) {
-        Add-Check -Step $step -Name 'The compose path is gone from the tree (7b.9)' -Status 'Fail' -Detail ($leftBehind -join '; ')
-    }
-    else {
-        Add-Check -Step $step -Name 'The compose path is gone from the tree (7b.9)' -Status 'Pass' -Detail "$($mustNotExist.Count) path(s) checked, none present"
-    }
-
-    # The mirror failure, and the reason this is not a `git rm -r containers/`:
-    # four of these survive on purpose, and a gate that only ever checks for
-    # absence cannot tell a finished cutover from an over-enthusiastic one.
-    $mustExist = @(
-        @{ Path = 'compose.yaml'; Why = 'local dev, untouched by this phase' }
-        @{ Path = 'containers/aerie-db'; Why = 'compose.yaml builds it for local dev' }
-        @{ Path = 'containers/backup'; Why = 'restore-job.yaml and Phase 8 run it' }
-        @{ Path = 'containers/kuma-provision'; Why = '6b.13 made it a cluster image' }
-    )
-    $overDeleted = @($mustExist |
-            Where-Object {
-                $candidate = $_.Path
-                -not (@($treeFiles | Where-Object { $_ -eq $candidate -or $_.StartsWith("$candidate/") } | Select-Object -First 1).Count -gt 0)
-            } |
-            ForEach-Object { "$($_.Path) - $($_.Why)" })
-    if ($overDeleted.Count -gt 0) {
-        Add-Check -Step $step -Name 'The local-dev path survives (7b.9)' -Status 'Fail' -Detail ($overDeleted -join '; ')
-    }
-    else {
-        Add-Check -Step $step -Name 'The local-dev path survives (7b.9)' -Status 'Pass' -Detail "$($mustExist.Count) path(s) checked, all present"
-    }
-
-    # publish.yml keeps its other jobs, so its deletion is a grep rather than
-    # a file check - the one piece of 7b.9 that edits a file instead of
-    # removing one.
-    $publishInCommit = @($treeFiles | Where-Object { $_ -eq '.github/workflows/publish.yml' }).Count -gt 0
-    if (-not $publishInCommit) {
-        Add-Check -Step $step -Name 'No aerie-caddy job in publish.yml (7b.9)' -Status 'Fail' -Detail '.github/workflows/publish.yml is not in HEAD - it is not on this phase''s deletion list'
-    }
-    else {
-        # -I so a binary file can never be matched, --fixed-strings so
-        # nothing here is a regex. Exit code 1 from `git grep` is "no match",
-        # which is the passing answer; anything above 1 is an error and gets
-        # reported as one rather than read as a pass.
-        $caddyGrep = Invoke-Git -RepositoryRoot $repositoryRootPath -Arguments @('grep', '-n', '-I', '--fixed-strings', '-i', 'caddy', 'HEAD', '--', '.github/workflows/publish.yml')
-        if ($caddyGrep.ExitCode -eq 1) {
-            Add-Check -Step $step -Name 'No aerie-caddy job in publish.yml (7b.9)' -Status 'Pass' -Detail 'publish.yml does not name caddy'
-        }
-        elseif ($caddyGrep.ExitCode -eq 0) {
-            $lines = @($caddyGrep.StdOut -split "`r?`n" | Where-Object { $_ } | Select-Object -First 5)
-            Add-Check -Step $step -Name 'No aerie-caddy job in publish.yml (7b.9)' -Status 'Fail' -Detail "publish.yml still names caddy: $($lines -join '; ')"
-        }
-        else {
-            Add-Check -Step $step -Name 'No aerie-caddy job in publish.yml (7b.9)' -Status 'Fail' -Detail "git grep failed (exit $($caddyGrep.ExitCode)): $((($caddyGrep.StdErr) -replace '\s+', ' ').Trim())"
-        }
-    }
-
     # The portability check (docs/ethos.md) with one specific
     # value, since this is the phase that retires it. Note what is *not*
     # wrong: after 7c.4 the rebuilt host usually keeps this address, so it
@@ -1710,7 +1406,7 @@ try {
         Add-Check -Step $step -Name 'The old host''s address appears nowhere in the tree' -Status 'Fail' -Detail "-LegacyHostAddress '$LegacyHostAddress' is not a bare IPv4 address"
     }
     else {
-        $scanRoots = @('deploy', 'charts', 'scripts', '.github')
+        $scanRoots = @('deploy', 'scripts', '.github')
         $scannedCount = @($treeFiles | Where-Object { $path = $_; @($scanRoots | Where-Object { $path.StartsWith("$_/") }).Count -gt 0 }).Count
         $addressGrep = Invoke-Git -RepositoryRoot $repositoryRootPath -Arguments (@('grep', '-n', '-I', '--fixed-strings', $LegacyHostAddress, 'HEAD', '--') + $scanRoots)
         if ($addressGrep.ExitCode -eq 1) {

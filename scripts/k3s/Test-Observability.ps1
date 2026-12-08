@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
     Asserts 6b.15's checklist in one run, the same shape
-    scripts/k3s/Test-ClusterPlatform.ps1 (3b.13), scripts/k3s/Test-DataTier.ps1
-    (4b.11) and scripts/k3s/Test-AppTier.ps1 (5b.14) established. "Phase 6 is
-    done" as a command rather than as a memory. The D1.x checks cover the
+    scripts/k3s/Test-ClusterPlatform.ps1 (3b.13) and
+    scripts/k3s/Test-DataTier.ps1 (4b.11) established. "Phase 6 is done" as a
+    command rather than as a memory. The D1.x checks cover the
     Delivery dashboard, which builds on this
     phase's Grafana and lands in the same tree.
 
@@ -17,9 +17,8 @@
     service proxy (`kubectl get --raw
     /api/.../services/<name>:<port>/proxy/<path>`) reaches Prometheus,
     Alertmanager and OpenSearch without this script needing curl inside a pod
-    or a port-forward, the same "read-only, one command" spirit
-    Test-AppTier.ps1's api-pod `exec ls` already uses for a different kind of
-    dependent read. The second (Series) exists because the six scrape jobs'
+    or a port-forward: read-only, one command. The second (Series) exists
+    because the six scrape jobs'
     *actual* `job` label - what prometheus-operator assigned a ServiceMonitor,
     PodMonitor or ScrapeConfig, which is a chart/operator-version convention
     this script does not trust itself to predict - is only knowable after
@@ -72,7 +71,7 @@
 
 .PARAMETER IPAddress
     A k3s server's LAN address. Any server: everything read here over SSH is
-    cluster state, the same as Test-DataTier.ps1 and Test-AppTier.ps1.
+    cluster state, the same as Test-DataTier.ps1.
 
 .EXAMPLE
     .\Test-Observability.ps1 -IPAddress 192.0.2.21 -SshPrivateKeyPath ~\.ssh\id_ed25519
@@ -356,9 +355,9 @@ function Invoke-HttpsGet {
     <#
     .SYNOPSIS
         Opens one TLS connection to an address, sends one GET, and returns
-        the status code and the certificate the server presented. Trimmed
-        copy of Test-AppTier.ps1's own - this script never needs the response
-        body, only the certificate every hostname serves.
+        the status code and the certificate the server presented. This
+        script never needs the response body, only the certificate every
+        hostname serves.
     #>
     param(
         [Parameter(Mandatory)][string]$IPAddress,
@@ -940,7 +939,7 @@ try {
             Add-Check -Step '6b.15' -Name 'Both halves of the service_tag.lua fire (6b.10)' -Status 'Pass' -Detail "sampled $($logHits.Count) doc(s): both service==kubernetes.container_name and an overridden value seen"
         }
         elseif ($defaultBranchSeen) {
-            Add-Check -Step '6b.15' -Name 'Both halves of the service_tag.lua fire (6b.10)' -Status 'Warn' -Detail "sampled $($logHits.Count) doc(s): only the default branch (service==kubernetes.container_name) seen - Aerie.Api's UiLogsController/VmConsoleLogsController State.Service override has not appeared in this sample yet"
+            Add-Check -Step '6b.15' -Name 'Both halves of the service_tag.lua fire (6b.10)' -Status 'Warn' -Detail "sampled $($logHits.Count) doc(s): only the default branch (service==kubernetes.container_name) seen - no application has relayed a line carrying State.Service yet"
         }
         else {
             Add-Check -Step '6b.15' -Name 'Both halves of the service_tag.lua fire (6b.10)' -Status 'Fail' -Detail "sampled $($logHits.Count) doc(s): neither branch confirmed - service_tag.lua may not be wired into the pipeline (controllers/fluent-bit.yaml's extraVolumeMounts)"
@@ -1211,11 +1210,8 @@ try {
         if ((Get-Field $policyMetric 'status') -ne 'success') {
             Add-Check -Step 'D1.2' -Name 'ImagePolicy tags exported to Prometheus (1.2)' -Status 'Fail' -Detail 'the aerie_flux_image_policy_latest_tag query did not succeed'
         }
-        elseif ($policyCount -ge 2) {
+        elseif ($policyCount -ge 1) {
             Add-Check -Step 'D1.2' -Name 'ImagePolicy tags exported to Prometheus (1.2)' -Status 'Pass' -Detail "$policyCount series (one per ImagePolicy)"
-        }
-        elseif ($policyCount -eq 1) {
-            Add-Check -Step 'D1.2' -Name 'ImagePolicy tags exported to Prometheus (1.2)' -Status 'Warn' -Detail '1 series, expected 2 - one ImagePolicy has selected no tag yet, or apps/automation/image-policies.yaml lost one'
         }
         else {
             Add-Check -Step 'D1.2' -Name 'ImagePolicy tags exported to Prometheus (1.2)' -Status 'Fail' -Detail 'no series - kube-state-metrics is not running the customResourceState config in controllers/kube-prometheus-stack.yaml, or cannot list imagepolicies (check rbac.extraRules)'

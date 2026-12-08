@@ -7,17 +7,16 @@
 .DESCRIPTION
     The first time in the entire plan this check is possible. Every gate
     before it - Test-ClusterPlatform.ps1 (3b.13), Test-DataTier.ps1 (4b.11),
-    Test-AppTier.ps1 (5b.14), Test-Observability.ps1 (6b.15) - reaches the
-    cluster by dialling the VIP directly and sending the hostname as SNI,
-    which is curl's --resolve by another name, because until 7b.4 pointed
-    pfSense Unbound at the VIP no DNS record existed to follow. This script
-    is the one that must not do that: the property under test is that the
-    resolver sends the house to the cluster, and a check that supplies the
-    answer cannot see it.
+    Test-Observability.ps1 (6b.15) - reaches the cluster by dialling the VIP
+    directly and sending the hostname as SNI, which is curl's --resolve by
+    another name, because until 7b.4 pointed pfSense Unbound at the VIP no DNS
+    record existed to follow. This script is the one that must not do that: the
+    property under test is that the resolver sends the house to the cluster,
+    and a check that supplies the answer cannot see it.
 
-    That single property is why this is its own script rather than four more
-    assertions in Test-AppTier.ps1, and why it deliberately breaks the rule
-    every gate above states:
+    That single property is why this is its own script rather than more
+    assertions in one of those, and why it deliberately breaks the rule every
+    gate above states:
 
     **Expectations come from parameters here, not from the cluster.** The
     other scripts read DOMAIN and INGRESS_VIP out of the live
@@ -32,11 +31,11 @@
     provision-4-cluster-config.yml renders the ConfigMap from, so the
     expectation still has exactly one source).
 
-    **The ninth name is not under ${DOMAIN}.** ${HATCH_HOST} is the
+    **The fourth name is not under ${DOMAIN}.** ${HATCH_HOST} is the
     standalone Hatch (deploy/cluster/hatch/), and it is the one host here
     whose certificate is not the wildcard - it has one of its own, issued for
     that name alone. So its row is asserted one notch harder than the other
-    eight: the presented subjectAltName has to name the host itself, and a
+    three: the presented subjectAltName has to name the host itself, and a
     wildcard is reported as the finding it is rather than accepted. A host
     answered by the default TLSStore's wildcard handshakes perfectly well and
     proves the opposite of what this row is here to prove - that the Ingress
@@ -95,12 +94,11 @@
     reports which vantage point it just ran from, and says so again at the
     end. Run it twice, from two places.
 
-    ASCII only, in code and in comments - see cutover-tag-snapshot.yml's own
-    note for the full account. Windows PowerShell 5.1 decodes a BOM-less
-    script as the ANSI code page rather than as UTF-8, and an em dash's third
-    byte is a curly quote there, which 5.1 treats as a real string delimiter.
-    This file is run by hand from unpredictable places; it stays in the
-    subset that cannot be mis-decoded.
+    ASCII only, in code and in comments. Windows PowerShell 5.1 decodes a
+    BOM-less script as the ANSI code page rather than as UTF-8, and an em
+    dash's third byte is a curly quote there, which 5.1 treats as a real
+    string delimiter. This file is run by hand from unpredictable places; it
+    stays in the subset that cannot be mis-decoded.
 
 .PARAMETER Domain
     The base domain the cluster serves - just the domain, no scheme and no
@@ -538,7 +536,7 @@ function Test-ProductionCertificate {
 
     .PARAMETER OwnNameOnly
         Refuses to let `*.$Domain` satisfy the name check, so only a
-        certificate issued for $HostName itself passes. For the eight hosts
+        certificate issued for $HostName itself passes. For the three hosts
         under $Domain the wildcard IS the right answer and this stays off;
         for the standalone Hatch it is on, because the wildcard cannot cover
         a name outside the domain and a handshake that presents it anyway is
@@ -602,7 +600,7 @@ function Invoke-HttpsHead {
 
         Certificate validation is accepted unconditionally - the certificate
         is the thing under inspection, not a precondition of the request
-        completing, the same choice Test-AppTier.ps1's Invoke-HttpsGet makes.
+        completing.
     #>
     param(
         [Parameter(Mandatory)][string]$HostName,
@@ -718,10 +716,10 @@ Write-Host "  Domain      : $Domain"
 Write-Host "  Ingress VIP : $IngressVip"
 Write-Host "  Hatch host  : $HatchHost"
 
-# The nine, in the order 7b.6's own loop names them, each with the path that
+# The four, in the order 7b.6's own loop names them, each with the path that
 # gives a deterministic answer and the codes that count as "the cluster
 # answered". Where more than one code is listed the reason is in the note:
-# these are session-less GETs, and four of them are applications that bounce
+# these are session-less GETs, and three of them are applications that bounce
 # an anonymous caller to their own login page. The status code is the weaker
 # half of every row anyway - the address is what is being proven, and the code
 # is only here so that a 502 from a healthy-looking Traefik is not read as a
@@ -729,20 +727,15 @@ Write-Host "  Hatch host  : $HatchHost"
 #
 # OwnCertificate is carried by every row rather than only the row that sets it,
 # because Set-StrictMode makes reading a property one object lacks a
-# terminating error - and a ninth column that exists on one line is exactly the
-# kind of thing a tenth row would forget. It is on for the last row alone: the
-# eight under $Domain are covered by the wildcard and SHOULD present it, and
+# terminating error - and a column that exists on one line is exactly the kind
+# of thing the next row would forget. It is on for the last row alone: the
+# three under $Domain are covered by the wildcard and SHOULD present it, and
 # the standalone Hatch has a certificate of its own.
 $sites = @(
-    [pscustomobject]@{ Name = "home.$Domain";    Path = '/health/ready'; Expect = @(200);      OwnCertificate = $false; Note = 'the API readiness probe' }
-    [pscustomobject]@{ Name = "kiosk.$Domain";   Path = '/';             Expect = @(200);      OwnCertificate = $false; Note = 'the dashboard SPA, root-rewritten by middleware-kiosk.yaml' }
-    [pscustomobject]@{ Name = "hatch.$Domain";   Path = '/';             Expect = @(200, 302); OwnCertificate = $false; Note = 'the project tracker; 302 to sign-in once the wall is up, 200 without it' }
-    [pscustomobject]@{ Name = "files.$Domain";   Path = '/version.json'; Expect = @(200);      OwnCertificate = $false; Note = 'the published app manifest' }
-    [pscustomobject]@{ Name = "share.$Domain";   Path = '/';             Expect = @(401);      OwnCertificate = $false; Note = 'dufs gates the path, not just writes - a 200 here would be the finding' }
     [pscustomobject]@{ Name = "status.$Domain";  Path = '/';             Expect = @(200, 302); OwnCertificate = $false; Note = 'Uptime Kuma serves its SPA, or redirects to it' }
     [pscustomobject]@{ Name = "logs.$Domain";    Path = '/';             Expect = @(200, 302); OwnCertificate = $false; Note = 'OpenSearch Dashboards redirects an anonymous caller to its login' }
     [pscustomobject]@{ Name = "metrics.$Domain"; Path = '/';             Expect = @(200, 302); OwnCertificate = $false; Note = 'Grafana redirects an anonymous caller to /login' }
-    # The ninth, and the only one not under $Domain: the standalone Hatch
+    # The only one not under $Domain: the standalone Hatch
     # (deploy/cluster/hatch/), which resolves from its own local-zone on the
     # house resolver and its own Tailscale split-DNS entry, and carries a
     # Certificate issued for this name alone. /health/live rather than / so the
