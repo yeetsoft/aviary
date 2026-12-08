@@ -15,6 +15,28 @@ The private installation reads this repository at a pinned release tag. A
 platform fix is authored here first, ships in a tagged release, and reaches
 the installation when it moves its pin to that tag, not by copying files.
 
+An installation keeps a file of its own under each platform workflow's name
+and each top-level platform Kustomization's name. Under a workflow's name it
+keeps a **caller**: a `workflow_dispatch` shim whose one job `uses` Aviary's
+workflow of the same name at the tag it has pinned, passing that workflow's
+inputs and secrets through by name. Under a top-level Kustomization's name it
+keeps a **pointer**: a Flux `Kustomization` whose `sourceRef` names the
+installation's own `GitRepository` for Aviary, at the tag it has pinned.
+Both are the installation's own files, never a copy of Aviary's, and its
+manifest calls them house.
+
+Scaffolding is the files each half writes its own copy of rather than
+sharing one: repository-level tooling such as CI, a readme, a build file, or
+editor settings. `.github/workflows/ci.yml`, `.github/workflows/publish.yml`
+and `.hatch/` are scaffolding - each tree holds its own, built for itself,
+even where `.hatch/README.md` happens to read byte for byte the same,
+because Hatch writes it fresh into every repository it tracks.
+
+Callers, pointers and scaffolding are the only paths both trees hold. The
+rule: a shared path is scaffolding in both tables, or it is platform here and
+the installation's caller or pointer in its manifest. Anything else sharing a
+path between the two trees is a copy, and does not belong in both.
+
 A path ending in `/` covers everything under it. Where a directory or a file
 needs to be read differently once it reaches Aviary, or carries entries that
 belong to the other half, the Note column says so.
@@ -26,7 +48,7 @@ belong to the other half, the Note column says so.
 | `.gitattributes` | scaffolding |  |
 | `.github/dependabot.yml` | scaffolding |  |
 | `.github/actions/` | scaffolding | Composite actions used by both halves' workflows. |
-| `.github/workflows/ci.yml` | house |  |
+| `.github/workflows/ci.yml` | scaffolding |  |
 | `.github/workflows/dr-rehearsal.yml` | platform |  |
 | `.github/workflows/drain-rehearsal.yml` | platform |  |
 | `.github/workflows/provision-0-new-node.yml` | platform |  |
@@ -38,7 +60,7 @@ belong to the other half, the Note column says so.
 | `.github/workflows/provision-6-backup-aws.yml` | platform |  |
 | `.github/workflows/provision-7-bulk-disk.yml` | platform |  |
 | `.github/workflows/provision-8-move-os-disk.yml` | platform |  |
-| `.github/workflows/publish.yml` | house | Split by job. Platform, destination a new publish workflow: detect-backup-changes, build-and-push-backup-image, detect-kuma-provision-changes, build-and-push-kuma-provision-image. Every other job is house. |
+| `.github/workflows/publish.yml` | scaffolding |  |
 | `.github/workflows/remove-node.yml` | platform |  |
 | `.github/workflows/stagger-update-reboots.yml` | platform |  |
 | `.github/workflows/verify-app-tier.yml` | house |  |
@@ -52,7 +74,7 @@ belong to the other half, the Note column says so.
 | `.github/workflows/verify-node-vm.yml` | platform |  |
 | `.github/workflows/verify-observability.yml` | platform |  |
 | `.gitignore` | scaffolding |  |
-| `.hatch/` | house |  |
+| `.hatch/` | scaffolding |  |
 | `.vscode/` | scaffolding |  |
 | `CLAUDE.md` | scaffolding |  |
 | `Makefile` | scaffolding |  |
