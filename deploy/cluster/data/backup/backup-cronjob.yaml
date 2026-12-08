@@ -26,8 +26,8 @@ metadata:
   namespace: aerie
 spec:
   # 03:10, the slot Phase 0 used, an hour and ten minutes after 02:00, left
-  # free for the base backup a ScheduledBackup the installation declares
-  # runs. That gap is finding 7's stagger - two backup jobs reading the same primary at once -
+  # free for the base backup ../cluster/scheduledbackup.yaml runs. That gap is
+  # finding 7's stagger - two backup jobs reading the same primary at once -
   # and it only exists if both expressions are read in the same reference
   # frame. There is deliberately no `timeZone: ${TZ}` here: CNPG's
   # ScheduledBackup has no timezone field at all and fires in the operator's

@@ -116,9 +116,9 @@ spec:
     - aerie-critical
   # 02:00, in UTC. Kubernetes CronJobs run in UTC unless given a timeZone, and
   # longhorn-manager renders this straight into the CronJob's schedule with no
-  # zone of its own - so this is the same clock a ScheduledBackup the
-  # installation declares and ../../data/backup/backup-cronjob.yaml are
-  # already staggered against.
+  # zone of its own - so this is the same clock
+  # ../../data/cluster/scheduledbackup.yaml and
+  # ../../data/backup/backup-cronjob.yaml are already staggered against.
   # It deliberately shares the hour with CNPG's 02:00 base backup rather than
   # dodging it: that stagger exists because finding 7's three restic clients
   # contend for one repository lock, and this job shares neither a repository
