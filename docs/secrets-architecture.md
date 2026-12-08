@@ -205,38 +205,8 @@ the platform verify warns instead of failing. A layer that waits, like
   password is typed into the devices admin UI by whoever set the camera up — a
   store an operator seeds by hand is the wrong shape for both, and the client
   secret follows the credential it belongs with.
-- **The household's private notes** ([`quill.md`](quill.md)) — also rows in
-  Postgres, also through `SecretProtector`, and worth naming here because they
-  are the first thing under that protection that is not a machine credential.
-  The bar is different and lower on purpose: scheme `v1` is XOR obfuscation, so
-  it keeps writing out of a database dump, a backup on someone else's disk, and
-  a `psql` session opened for another reason — and defends against nothing that
-  has the source as well. That is the operator's stated bar for this data, and
-  the honest version of it, rather than a claim of encryption. Real crypto is a
-  new scheme beside `v1` when something warrants it.
-
-  Protection is not encryption, and it is a deliberate parity with the existing
-  store rather than a claim about strength. What changed when cameras arrived
-  ([`camera-devices-architecture.md`](camera-devices-architecture.md)) is that
-  it is now *versioned*: every protected value carries the scheme that
-  produced it (`v1:…`, today
-  `SecretObfuscator`'s XOR) and `SecretProtector` dispatches on that prefix. So
-  the upgrade — ASP.NET DataProtection with a Postgres-backed key ring, or an
-  AES key from the parameter tree — is a second scheme registered beside the
-  first plus a re-protect on next write, with rows in both formats readable
-  throughout. It is no longer a change that has to happen everywhere at once,
-  which is the thing that kept it from happening. Backups cover them either
-  way: they are ordinary rows in the database restic already snapshots.
 - **The ESO bootstrap credential** — it is the key to the store, so it cannot
   live in the store.
-- **`AERIE_TEST_GRANT_TOKEN`** — optional, and a GitHub Actions secret because
-  it is only ever read by one: `verify-app-tier.yml` passes it to
-  `Test-AppTier.ps1` so the gate can prove the wall still *serves* an enrolled
-  device, not only that it refuses an un-enrolled one
-  ([auth-architecture.md](auth-architecture.md)). Nothing in the cluster
-  consumes it, so putting it in the parameter tree would add a rotation
-  obligation for a value the cluster never reads. Rotating it is revoking that session on the admin app's Sessions
-  page and redeeming a new invite; leaving it unset costs one warning.
 
 ## The three IAM users
 

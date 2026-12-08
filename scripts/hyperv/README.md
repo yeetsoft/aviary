@@ -1,9 +1,9 @@
 # Hyper-V node provisioning
 
-Repeatable creation of the Hyper-V Linux VMs [the cluster plan](../../docs/plans/swarm/design.md) needs in two
-places: the Phase 0 scratch VM for the DR-restore gate, and the Phase 1 node
-VMs (one per Windows host). Same VM shape both times — only the cloud-init
-payload (`-ExtraPackages` / `-RunCmd`) differs.
+Repeatable creation of the Hyper-V Linux VMs a cluster needs in two places:
+the Phase 0 scratch VM for the DR-restore gate, and the Phase 1 node VMs (one
+per Windows host). Same VM shape both times — only the cloud-init payload
+(`-ExtraPackages` / `-RunCmd`) differs.
 
 ## The GitHub Actions workflow is the way to run this
 
@@ -386,9 +386,9 @@ and restored the Compose stack onto it. That stack no longer exists, and
 is now the Provision sequence plus a CNPG restore — nothing this script needs a
 special invocation for.
 
-**Phase 1 — node VMs.** Use the real per-host memory split from
-[the cluster plan](../../docs/plans/swarm/design.md) (16 / 24 / 24 GB) via `-MemoryGB`, and set `-DataDiskSizeGB`
-to whatever you're carving out of the TB storage for Longhorn on that host.
+**Phase 1 — node VMs.** Size each node VM to what its host can spare with
+`-MemoryGB`, and set `-DataDiskSizeGB` to whatever you're carving out of the
+TB storage for Longhorn on that host.
 Nothing k3s-specific goes in `-RunCmd` — that's a separate step, once this
 node answers SSH: see [`../k3s/README.md`](../k3s/README.md) or dispatch
 **Provision 1: Install k3s**.

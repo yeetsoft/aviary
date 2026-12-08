@@ -1,19 +1,8 @@
 # The standalone Hatch instance
 
-The third place Hatch lives, and the only one that is a tenant of this cluster.
-
-[`hatch.md`](hatch.md) is the *module* — the `hatch.${DOMAIN}` board served out
-of this repository's own api pod, compiled from `src/Aerie.Api/Modules/Hatch`.
-[`hatch-at-home.md`](hatch-at-home.md) is the *compose install* — one container
-on somebody's laptop, brought up from an OCI artifact with no checkout of
-anything. This page is the third: an instance of the Hatch **product**, built
-from the upstream `hatch` repository's own images, running on the house k3s
-cluster at `${HATCH_HOST}`, with its own database, its own certificate and its
-own name.
-
-Nothing here touches the module. The two boards share a name and a schema and
-nothing else: different code, different database, different host, different
-release cadence. A house can run both, and this one does.
+This page covers an instance of the Hatch **product**, built from the
+upstream `hatch` repository's own images, running on the house k3s cluster at
+`${HATCH_HOST}`, with its own database, its own certificate and its own name.
 
 The architecture was argued on AERIE-960; this page is what those arguments add
 up to, written for somebody who was not there when they were made.
@@ -72,8 +61,11 @@ yet.
 The upstream `hatch-db` image is **not** deployed anywhere. It is a stock
 Postgres plus an init script, and a single-container Postgres cannot be highly
 available; the same result on CNPG is a `Database` object per database and a
-Job applying the DDL, which is the shape
-[`deploy/cluster/data/schema/`](../deploy/cluster/data/schema/) already uses.
+Job applying the DDL — see
+[`database.yaml`](../deploy/cluster/hatch/database/database.yaml),
+[`quartz-database.yaml`](../deploy/cluster/hatch/database/quartz-database.yaml)
+and
+[`quartz-ddl-job.yaml`](../deploy/cluster/hatch/database/quartz-ddl-job.yaml).
 
 ### 2. `hatch-migrate` — the schema, once
 
@@ -121,8 +113,12 @@ challenge a runner carrying only a key cannot answer.
 The `Ingress` names three entrypoints,
 `traefik.ingress.kubernetes.io/router.entrypoints: web,websecure,hatch-tailnet`.
 The third is how the business tailnet's shared machine reaches it, and it is
-the only `Ingress` in the house that names one — see
-[TLS](reverse-proxy-architecture.md#tls-one-certificate-served-by-default).
+the only `Ingress` in the house that names one — that entrypoint terminates
+TLS itself
+([`traefik-helmchartconfig.yaml`](../deploy/cluster/infrastructure/config/traefik-helmchartconfig.yaml));
+see [the host, and the three things that are different about
+it](#the-host-and-the-three-things-that-are-different-about-it) for the
+certificate.
 
 ### Following upstream
 
@@ -145,18 +141,18 @@ Which means the only thing in the house that says *which* build is live is the
 up](#where-it-shows-up) below.
 
 Adding the marker line to the site repository is an **operator step**: the
-automation can move a value beside an existing marker, never add one. It is
-written down in
-[`delivery-architecture.md`](delivery-architecture.md).
+automation can move a value beside an existing marker, never add one. The
+marker, in the site repository's `image-tags.yaml`:
+
+```yaml
+HATCH_IMAGE_TAG: "<tag>" # {"$imagepolicy": "flux-system:hatch:tag"}
+```
 
 ## The host, and the three things that are different about it
 
 Everything else the house serves is `<name>.${DOMAIN}`, and three things in the
 platform assume that. `${HATCH_HOST}` is not, so each one gains a narrow second
-case with the `${DOMAIN}` path untouched.
-[`reverse-proxy-architecture.md`](reverse-proxy-architecture.md#a-host-outside-domain)
-argues all of it at length and is the page to read before changing any of it;
-this is the shape.
+case with the `${DOMAIN}` path untouched. This is the shape.
 
 **A certificate of its own.** The one wildcard `Certificate` in `kube-system`
 covers `*.${DOMAIN}` and is served by the Traefik default `TLSStore` to every
@@ -209,9 +205,10 @@ house. Those names are not this installation's to shadow.
 
 **One public record, which is the one exception.** The host has a public `A`
 record whose value is a tailnet address, not the house's, and there is no
-forwarded port. What that address is, why it answers for nobody off the tailnet,
-and why a hosts file or a `ts.net` name is not used instead are argued once, in
-[the reverse-proxy page's exception](reverse-proxy-architecture.md#a-host-outside-domain).
+forwarded port. The address is the shared `hatch` machine's tailnet address,
+which the public internet does not route. A hosts file would need editing on
+every device, and a `ts.net` name would not match the Ingress host,
+certificate or OAuth redirect URI.
 
 ## The two configuration keys, and the credential beside them
 
@@ -298,7 +295,7 @@ wall decides who can do anything once it is open. A person who has been shared
 `hatch` and has not signed in sees a sign-in page and nothing else. And the host is **not** published to the public internet: there is
 no forwarded port, and the one public record holds a tailnet address that routes
 nowhere for anybody not on the share
-([the reverse-proxy page](reverse-proxy-architecture.md#a-host-outside-domain)).
+(see [the host, and the three things that are different about it](#the-host-and-the-three-things-that-are-different-about-it)).
 
 **No `Auth__LocalPerson__Name`, deliberately.** The compose stack sets it
 because that stack has one person in it. Here it would name every browser the
@@ -311,8 +308,8 @@ checkout is.
 
 ## Pointing your own `hatch` at it
 
-The `hatch` binary is one program with three layers of configuration
-([`hatch.md`](hatch.md#reaching-hatch)); the lowest is a per-user file, and
+The `hatch` binary is one program with layers of configuration: environment
+(`HATCH_BASE`, `HATCH_KEY`) over the per-user file, which is the lowest, and
 `config --origin` is what writes it. Nothing below needs a checkout of this
 repository.
 
@@ -323,7 +320,7 @@ hatch config --origin https://${HATCH_HOST}
 # Write the key alone, asking nothing.
 hatch config --key <hatch_ak_...>
 
-# Say what is set, and which of the three layers each value came from.
+# Say what is set, and which layer each value came from.
 hatch config --show
 
 # Read the board back.

@@ -149,10 +149,9 @@ any other way.
 
 ## Provision 1 — install k3s
 
-[The cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) Phase 2's first item: installs k3s on one node that
-Phase 1 already built — as a **server** that forms the cluster's embedded etcd
-or joins an existing one, or as an **agent** (worker) that joins without ever
-becoming an etcd member.
+Installs k3s on one node that [the VM step](../hyperv/README.md) built — as a
+**server** that forms the cluster's embedded etcd or joins an existing one, or
+as an **agent** (worker) that joins without ever becoming an etcd member.
 
 ### Order of operations
 
@@ -167,9 +166,9 @@ Running node 2 before node 1 exists fails preflight: the workflow checks
 `join_server:6443` answers before it ever touches the node being installed.
 
 > Two-node embedded etcd has *worse* availability than one node (tolerates
-> zero losses, not one). [The cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) calls this build window explicitly
-> non-production — the third server doesn't rejoin until Phase 7, when the
-> current prod box is rebuilt as a node.
+> zero losses, not one). Treat this build window as non-production — the
+> third server doesn't rejoin until Phase 7, when the current prod box is
+> rebuilt as a node.
 
 ### Servers and agents
 
@@ -302,9 +301,9 @@ Nothing else to set: the k3s version is **not** a variable. It's pinned in
 [`scripts/versions.json`](../versions.json) and read from the checkout the run
 was dispatched from, so the version is a property of the commit rather than of
 the repository's settings — a node rebuilt from an old tag gets that tag's k3s.
-Bump it in a commit; **never** point it at the latest/stable channel, for the
-reason [the cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) Phase 2 gives. To try a bump before merging, dispatch the
-workflow from its branch.
+Bump it in a commit; **never** point it at the latest/stable channel — a
+moving pin makes a rebuilt node a different node. To try a bump before
+merging, dispatch the workflow from its branch.
 
 ### What a run actually does
 
@@ -363,7 +362,7 @@ agent reconciles three of the four; the second row is server-only.
 
 | Setting | File on the node | Why | Restart |
 |---|---|---|---|
-| `vm.max_map_count=262144` | `/etc/sysctl.d/60-aerie-opensearch.conf` | OpenSearch refuses to start below it ([the cluster plan](../../docs/plans/swarm/phase-6-observability.md) 6b.1) | applied live, none needed |
+| `vm.max_map_count=262144` | `/etc/sysctl.d/60-aerie-opensearch.conf` | OpenSearch refuses to start below it | applied live, none needed |
 | `etcd-expose-metrics: true` | `/etc/rancher/k3s/config.yaml` | without it the quorum alert has nothing to evaluate (6b.1). **Servers only** — see "Servers and agents" above | k3s, if it changed |
 | image GC at `70`/`55` | `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-aerie-image-gc.conf` | kubelet's own 85/80 makes the first image GC of a node's life happen under pressure — see below | k3s, if it changed |
 | `SystemMaxUse=512M` | `/etc/systemd/journald.conf.d/60-aerie-journal-cap.conf` | journald's default ceiling scales with the disk (10% capped at 4G), so a bigger OS disk raises it rather than bounding it — see below | journald only, restarted and vacuumed in place |
@@ -430,8 +429,8 @@ up, before there is anything to trim.
   connect can't meaningfully probe a connectionless port. The TCP ports
   (6443, 2379-2380, 10250) are checked; see "Order of operations" above.
   Debian/Ubuntu cloud images ship with no firewall active, so this has stayed
-  a non-issue in practice — [the cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) flags it as worth revisiting only
-  if that default ever changes.
+  a non-issue in practice — worth revisiting only if that default ever
+  changes.
 - **Generating `K3S_CLUSTER_TOKEN`** — a one-time secret-bootstrap action,
   same tier as `NODE_SSH_PRIVATE_KEY` and Phase 0's `RESTIC_PASSWORD`.
 
@@ -450,8 +449,8 @@ shape as this one:
 
 ## Provision 4 — cluster configuration
 
-[The cluster plan](../../docs/plans/swarm/phase-3-platform-services.md) Phase 3b's first step: plants this installation's operator
-values in the cluster as the `aerie-cluster-config` ConfigMap in
+Plants this installation's operator values in the cluster as the
+`aerie-cluster-config` ConfigMap in
 `flux-system`, which every Kustomization under [`deploy/`](../../deploy/) then
 reads through `postBuild.substituteFrom`.
 
@@ -602,9 +601,8 @@ before it does it.
 
 ## Provision 5 — node storage
 
-[The cluster plan](../../docs/plans/swarm/phase-3-platform-services.md) Phase 3b's second step, and the last one that runs **once per
-node**: it prepares the Longhorn data disk Phase 1 attached and deliberately
-left unformatted.
+Runs **once per node**: it prepares the Longhorn data disk that VM creation
+attached and left unformatted.
 
 > **Run it before step 3b.11 installs Longhorn.** Longhorn's default data path
 > is `/var/lib/longhorn` *on the root filesystem*, so a cluster that gets
@@ -720,7 +718,6 @@ the cluster changes by commit rather than by command.
 
 ## Provision 7 — the bulk disk
 
-[The photos plan](../../docs/plans/immich.md) Phase 1, steps 1.2 and 1.3.
 [`Add-BulkDisk.ps1`](Add-BulkDisk.ps1) is Provision 5's sibling and shares its
 shape almost exactly — same SSH mechanics, same probe-once-then-decide
 structure, same identify-the-disk-by-shape trick, same two hard rules. Three
@@ -811,11 +808,11 @@ is the right first run.
 
 ## Verify — the Phase 3 gate
 
-[The cluster plan](../../docs/plans/swarm/phase-3-platform-services.md) Phase 3b's last step. Steps 3b.1–3b.12 each carry an *Exit* line;
-[`Test-ClusterPlatform.ps1`](Test-ClusterPlatform.ps1) asserts all of them in
-one run and exits 0 or non-zero. "Phase 3 is done" should be something that
-exits 0, not something remembered — and the same run is the smoke test after a
-node rebuild, a restore, or before starting Phase 4.
+[`Test-ClusterPlatform.ps1`](Test-ClusterPlatform.ps1) asserts the platform
+services' exit conditions in one run and exits 0 or non-zero. "Phase 3 is
+done" should be something that exits 0, not something remembered — and the
+same run is the smoke test after a node rebuild, a restore, or before
+starting Phase 4.
 
 **Read-only.** It writes nothing, to the cluster or to a node, so it is safe to
 dispatch at any time and safe to re-run. That is also why its workflow is
@@ -879,8 +876,7 @@ debug.
 
 ### The portability half
 
-3b.13 also asks for the [portability
-check](../../docs/plans/swarm/design.md#verification) over `deploy/`: the base domain, any
+It also asks for a portability check over `deploy/`: the base domain, any
 LAN address and the VIP should appear as `${...}` substitutions and nowhere
 else. That splits in two, because the two halves need different things:
 
@@ -889,52 +885,3 @@ else. That splits in two, because the two halves need different things:
 | No address literal anywhere under `deploy/` | [`ci.yml`](../../.github/workflows/ci.yml) | Needs no per-installation value, so it runs on every PR |
 | Every `${TOKEN}` in the built output is a declared key | [`ci.yml`](../../.github/workflows/ci.yml) | Flux expands an undefined token to the empty string, so `${DOMIAN}` is not a failed reconciliation — it is an Ingress with no host |
 | The base domain and VIP appear in no file under `deploy/cluster/` | this script | Needs the actual values, which [`docs/ethos.md`](../../docs/ethos.md) keeps out of the repository — the cluster's ConfigMap is the only place both halves exist at once. `deploy/cluster/` is the subtree Flux reconciles; `deploy/local/` is out because its `oci://` reference and image names are the product's publishing address, the same for every operator |
-
-## Verify — the camera bring-up gate
-
-[`Test-Cameras.ps1`](Test-Cameras.ps1), dispatched as *Verify: Cameras*. Not a
-cluster-plan phase gate at all — camera bring-up
-([`docs/camera-devices-architecture.md`](../../docs/camera-devices-architecture.md))
-is a checklist, and this is the half of it a machine can answer.
-
-That split is the point. Half of it needs a person: walking in front of a
-camera, watching a modal open on a wall tablet, judging whether the feed feels
-live. The other half is a set of yes/no facts about a cluster, and those get
-re-asked whenever the chart changes. A green run also prints the things it did
-*not* prove, because a green table is otherwise an invitation to believe
-cameras are done.
-
-**It takes no camera name.** A camera's address and credential
-live in Aerie's database, set from the devices admin UI, and Aerie registers
-each stream with go2rtc just before someone watches it. So this asks go2rtc
-what it currently holds rather than reading a configuration file that no
-longer exists.
-
-**The check worth the whole script** is the one about argument order. go2rtc
-persists a runtime `PUT /api/streams` to its *first* `-config` path and answers
-**400** when that path is read-only — *while still registering the stream*. A
-chart that mounts every config read-only therefore produces working video and a
-steady stream of registration errors in Aerie's log, which is not a combination
-anyone diagnoses quickly. The deployment puts a writable `emptyDir` first and
-the ConfigMap second, which reads backwards, so this asserts it rather than
-trusting it to survive the next edit — and asserts the volume is an `emptyDir`
-besides, since a durable one would keep a stale copy of every camera password
-on a node.
-
-**The live-frame check is conditional, and that follows from the design.**
-Registration is lazy, so an idle go2rtc holds no streams and "none registered"
-means "nobody has watched a camera since this pod started" rather than "nothing
-is configured". The gate cannot manufacture the missing viewer either:
-registering a stream from here would put a camera password on a command line,
-where any other user's `ps` can read it — the one thing `Invoke-NodeSsh` exists
-to refuse. So it reports what it can see, and says plainly that the
-pod-to-camera hop went unexercised. Open a camera in the admin UI and re-run to
-get that proof, which is also the proof that pod egress to the LAN works at all.
-
-### No stream source is ever printed
-
-A go2rtc stream source is an RTSP URL with the camera's password in it, and
-`GET /api/streams` returns those URLs verbatim. This script's output is a CI
-run log, so that body is never rendered: it goes through a `python3` one-liner
-on the node that prints the response's top-level keys and nothing else, so what
-crosses the wire is stream *names*. Everything else is a byte count.

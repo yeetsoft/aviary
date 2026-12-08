@@ -3,8 +3,7 @@
 ## Summary
 
 Remote access to the home LAN — and therefore every `*.${DOMAIN}` host Traefik
-routes to (see [`docs/reverse-proxy-architecture.md`](reverse-proxy-architecture.md))
-— is provided by [Tailscale](https://tailscale.com), running **natively on each
+routes to — is provided by [Tailscale](https://tailscale.com), running **natively on each
 of the three Hyper-V hosts** as a subnet router. It is installed and brought up
 idempotently by [`provision-0-new-node.yml`](../.github/workflows/provision-0-new-node.yml),
 the same "converge on every run" pattern used for `windows_exporter` in the same
@@ -101,8 +100,9 @@ LAN, stay on the three hosts.
   resolver. Scoped to the host and **not** to the domain above it: forwarding the
   whole domain would send every name under it, public ones included, through the
   house resolver, which has an answer for exactly one of them. Same shape on the
-  pfSense side, for the same reason — see
-  [A host outside `${DOMAIN}`](reverse-proxy-architecture.md#a-host-outside-domain).
+  pfSense side, for the same reason — see [the host, and the three things that
+  are different about
+  it](hatch-instance.md#the-host-and-the-three-things-that-are-different-about-it).
 - **Remote clients** — laptops/phones running the Tailscale app, logged into the
   same tailnet, with subnet-route acceptance on (default on most platforms;
   explicit `--accept-routes` needed on Linux).
@@ -263,8 +263,9 @@ What this buys, and what a recipient sees:
   are added, and the [setup's last step](#one-time-manual-setup-not-expressible-in-a-workflow)
   checks that the billing page still says one.
 - **A name that works.** They open `https://${HATCH_HOST}`. The name resolves
-  through the one public record described in
-  [A host outside `${DOMAIN}`](reverse-proxy-architecture.md#a-host-outside-domain),
+  through the one public record described in [the host, and the three things
+  that are different about
+  it](hatch-instance.md#the-host-and-the-three-things-that-are-different-about-it),
   and the browser shows the same Let's Encrypt certificate it would show on the
   LAN, with no warning.
 - **Reaching Hatch is not having an account.** The tailnet decides who can open
@@ -402,8 +403,9 @@ machine leaves the console on its own. If **Share…** is not there, stop: see
 11. **Add the public record**: one `A` record in the hosted zone that holds
     `${HATCH_HOST}`, with that address as its value. Check it with
     `dig +short @<public-resolver> ${HATCH_HOST}`. Change nothing in pfSense or
-    in the house's split DNS. See
-    [A host outside `${DOMAIN}`](reverse-proxy-architecture.md#a-host-outside-domain).
+    in the house's split DNS. See [the host, and the three things that are
+    different about
+    it](hatch-instance.md#the-host-and-the-three-things-that-are-different-about-it).
 12. **Share `hatch`**: the machine's menu in the business tailnet → Share… →
     invite each person, one invitation each. Each person installs Tailscale,
     signs in with a **personal** account (an employer's tailnet usually will not

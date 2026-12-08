@@ -1,8 +1,7 @@
 # Disaster Recovery
 
 > **Written to be followed, not read.** Every command below has been run against
-> this installation — most of them on 2026-08-24, while
-> [Phase 8](plans/swarm/phase-8-backup-v2.md) was closing. Where something has
+> this installation — most of them on 2026-08-24. Where something has
 > *not* been exercised it says so in the same voice, because a runbook that
 > does not distinguish the two is a runbook that gets discovered to be fiction
 > at 3am.
@@ -13,7 +12,7 @@ Six rows, and the last one is a decision rather than an omission:
 
 | What | How | Where it lands | Cadence |
 |---|---|---|---|
-| Postgres, physical + PITR | CNPG `ScheduledBackup` through the barman-cloud plugin ([`cluster.yaml`](../deploy/cluster/data/cluster/cluster.yaml)'s `plugins:` block, [`scheduledbackup.yaml`](../deploy/cluster/data/schema/scheduledbackup.yaml)) | `s3://${WAL_BUCKET}/`, AWS | continuous WAL + a base backup at 02:00 |
+| Postgres, physical + PITR | [`cluster.yaml`](../deploy/cluster/data/cluster/cluster.yaml)'s `plugins:` block archives WAL; base backups need a `ScheduledBackup` your installation declares ([hatch-pg's](../deploy/cluster/hatch/database/scheduledbackup.yaml) is the shape) | `s3://${WAL_BUCKET}/`, AWS | continuous WAL + base backups on your schedule |
 | `hatch-pg`, physical + PITR | the same plugin against the hatch silo's own Cluster ([`cluster.yaml`](../deploy/cluster/hatch/database/cluster.yaml)'s `plugins:` block, [`scheduledbackup.yaml`](../deploy/cluster/hatch/database/scheduledbackup.yaml)) | `s3://${WAL_BUCKET}/`, AWS, under its own `hatch-pg` prefix | continuous WAL + a base backup at 02:30 |
 | Postgres, logical + portable | `pg_dump -Fc` of `aerie-pg`'s `aerie` and `quartz`, pushed by [`backup-cronjob.yaml`](../deploy/cluster/data/backup/backup-cronjob.yaml) | restic: **both** `${RESTIC_S3_REPOSITORY}` and the house share | 03:10 daily |
 | The `/aerie/*` parameter tree | `aws ssm get-parameters-by-path --with-decryption`, into the same restic snapshot | same two repositories | 03:10 daily, same snapshot |
@@ -25,10 +24,9 @@ not backed up because they are the two largest volumes in the cluster and the
 least valuable to restore: a metric series that resumes with a gap is a graph
 with a gap, and an alert fires on the present, not on last month. Backing them
 up would dominate the S3 bill and lengthen every restore to protect data whose
-absence nobody would act on. [`design.md`](plans/swarm/design.md#storage-split)
-is where that split was decided; this row exists so the decision is visible
-from the document someone reads during an outage, rather than inferred from a
-gap in a table.
+absence nobody would act on. The split is deliberate; this row exists so the
+decision is visible from the document someone reads during an outage, rather
+than inferred from a gap in a table.
 
 **Replication is not backup.** `synchronous.dataDurability: required` across
 three instances means an acknowledged write is on at least two nodes and a
@@ -53,10 +51,9 @@ is more true than it used to be:
   every one of them has to be reissued from its source of truth (AWS, Route53,
   the registry, the camera passwords, and so on).
 
-[8a.4](plans/swarm/phase-8-backup-v2.md) exists as a step because of this: the
-offline copy was read off paper and used to open a repository, on a machine
-that had never held it in an environment variable. Do that again whenever the
-paper moves.
+Because of this, prove the paper copy: read it off the paper and open a
+repository with it, on a machine that has never held it in an environment
+variable. Do that again whenever the paper moves.
 
 ## Where the copies are
 
@@ -70,10 +67,9 @@ Three destinations, deliberately not three copies of the same dependency:
   [`local-repo-volume.yaml`](../deploy/cluster/data/backup/local-repo-volume.yaml)'s
   statically-provisioned PV and mounted at `/mnt/restic-local` by the backup
   and verify Jobs. **This copy is not in AWS.** It is the same repository the
-  pre-cluster Compose stack wrote to — moved onto the share by
-  [8a.2](plans/swarm/phase-8-backup-v2.md), history and all — so it holds both
-  the current dailies and the `cutover-final` snapshot from the Phase 7
-  cutover.
+  pre-cluster Compose stack wrote to — moved onto the share, history and all
+  — so it holds both the current dailies and the `cutover-final` snapshot
+  from the Phase 7 cutover.
 
 The rule of three only holds because of the third one. If the AWS account is
 gone, the first two are gone together, and what remains is the share: both
@@ -126,10 +122,9 @@ The hand procedures below stay, and they are what you need in the case the
 script cannot cover: when the cluster that runs the Job is itself gone. Read
 them then.
 
-**It does not restore anything into production.** Restoring over the live
-databases is [`restore-job.yaml`](../deploy/cluster/data/schema/restore-job.yaml),
-which stays a suspended Job that a person un-suspends deliberately, and the
-Longhorn volume restore is procedure 3 below, by hand.
+**It does not restore anything into production.** Restoring over live
+databases is a deliberate hand act (procedure 1); the volume restore is
+procedure 3, by hand.
 
 ## 1. One database, from restic
 
@@ -172,28 +167,18 @@ mount is
 [`verify-cronjob.yaml`](../deploy/cluster/data/backup/verify-cronjob.yaml) —
 copy it rather than assembling one.
 
-**Onto the live cluster**, the tree carries
-[`restore-job.yaml`](../deploy/cluster/data/schema/restore-job.yaml): a
-suspended Job that restores the newest `daily` snapshot *from S3* and replays
-both dumps into `aerie-pg`. Since 8b.10 it needs nothing created by hand — the
-credential is the `restic` Secret, the repository arrives as
-`${RESTIC_S3_REPOSITORY}` from `aerie-cluster-config`. Its own header carries
-the copy-to-a-new-name command; `kubectl patch ... suspend=false` races Flux
-and is the wrong way in.
-
-> **Not yet exercised against the current Secret.** The Job was rewired in
-> 8b.10 and has not been run since — running it writes over the live
-> databases, so it is a deliberate human act, and the honest place to prove it
-> is the quarterly rehearsal against a scratch Postgres rather than a Tuesday
-> against production.
+**Onto the live cluster**, this repository ships no live-restore Job. Your
+installation's should be created `suspend: true`, restore the newest `daily`
+snapshot from `${RESTIC_S3_REPOSITORY}` with the `restic` Secret into
+`aerie-pg`, and be run as a copy under a new name — patching `suspend=false`
+races Flux.
 
 ## 2. Postgres, to a point in time, from CNPG
 
 **Recovery always bootstraps a new `Cluster`; it never acts in place.** That is
 CNPG's model and it is a feature — the rehearsal is cheap and cannot be
-performed on the live database by accident. This is the shape
-[4b.10](plans/swarm/phase-4-data-tier.md) rehearsed, in the plugin form the
-cluster actually runs:
+performed on the live database by accident. This is the shape that has been
+rehearsed, in the plugin form the cluster actually runs:
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -390,8 +375,7 @@ rebuilding the repository secrets when the offline copies of *those* are gone.
 # Full disaster recovery
 
 **If the cluster is gone but AWS is not**, the rebuild is the ordinary
-provisioning sequence — which is the whole argument for pull-based delivery
-([`delivery-architecture.md`](delivery-architecture.md)):
+provisioning sequence — which is the whole argument for pull-based delivery:
 
 1. **Provision 0** per host — the node VM.
 2. **Provision 5** per node — the Longhorn data disk, *before* the join.
@@ -442,28 +426,18 @@ investigates why they never expire.
 Named, not solved.
 
 - **A hardcoded schema list silently narrowed two sanity checks, and would
-  have again.** `cluster-verify.sh` and `restore.sh` both counted tables in
-  `('public','storage')` - right when Storage was the only module context, and
-  quietly wrong from the day `gather` and `game` were added, since a dump that
-  had lost both modules entirely would still have counted 27 tables and passed.
-  Both now count every non-system schema. **The pattern is the gap, not the
-  instance**: one schema per module
-  ([`src/Aerie.Api/Modules/README.md`](../src/Aerie.Api/Modules/README.md))
-  means every new module is a chance for some other list of names to go stale
-  the same way. The weekly verify Job still cannot catch a *backup* that never
-  contained a schema - it has `RESTIC_PASSWORD` and the repository and no
-  database credential, on purpose - so that assertion lives in
-  `Invoke-DrRehearsal.ps1`, which compares against the live database, and it
-  runs quarterly rather than weekly.
-- **`restore-job.yaml` has not been run against the `restic` Secret** it was
-  rewired to in 8b.10. Prove it in a rehearsal, onto a scratch Postgres, before
-  deleting the hand-made `aerie-pg-restore-restic` Secret it replaced.
+  have again.** A fixed list of schema names lets a count pass on a dump that
+  lost one, so `cluster-verify.sh` counts every non-system schema instead. The
+  weekly verify Job still cannot catch a *backup* that never contained a
+  schema - it has `RESTIC_PASSWORD` and the repository and no database
+  credential, on purpose - so that assertion lives in `Invoke-DrRehearsal.ps1`,
+  which compares against the live database, and it runs quarterly rather than
+  weekly.
 - **The full-DR sequence above has not been rehearsed end to end.** Its parts
   have: PITR in 4b.10, the restic restore weekly, the Longhorn restore on
   2026-08-24. The sequence has not.
 - **Same building, same circuit.** The share and the cluster are one blast
-  radius, which is why AWS is the second copy rather than the third —
-  [design.md](plans/swarm/design.md) goal 6.
+  radius, which is why AWS is the second copy rather than the third.
 - **Kuma's watchdog push has never completed a cycle** (404, `Monitor not found
   or not active`), so the dead-man's switch that would notice Alertmanager
   itself dying is not armed. The rest of the alert path is proven end to end;

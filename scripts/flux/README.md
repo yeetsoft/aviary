@@ -1,9 +1,8 @@
 # Flux install
 
-Step 3 of the provisioning pipeline, and the last item in [the cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md)
-Phase 2: installs Flux on the cluster and points it at this repository. After
-this run, changing the cluster means committing to `deploy/` — there is no
-further `kubectl apply` in the design.
+Step 3 of the provisioning pipeline: installs Flux on the cluster and points
+it at this repository. After this run, changing the cluster means committing
+to `deploy/` — there is no further `kubectl apply` in the design.
 
 ## Why this doesn't run `flux bootstrap`
 
@@ -43,11 +42,10 @@ shape as every other pin in that file.
 
 **Actions → *Provision 3: Bootstrap Flux* → Run workflow**.
 
-[The cluster plan](../../docs/plans/swarm/phase-2-k3s-flux-secrets.md) originally described this step as "run once from an operator
-machine". That would have made it the only provisioning step in the repo with
-no repeatable, auditable path — and the one that matters most to be able to
-re-run, since it's what a rebuilt control plane needs. It's scripted instead,
-same thin-wrapper shape as Provision 0-2.
+Run once by hand from an operator machine, this would be the only provisioning
+step with no repeatable, auditable path — and the one that matters most to be
+able to re-run, since it's what a rebuilt control plane needs. It's scripted
+instead, same thin-wrapper shape as Provision 0-2.
 [`Bootstrap-Flux.ps1`](Bootstrap-Flux.ps1) can still be run by hand from any
 Windows box with the OpenSSH client; that's the fallback.
 
@@ -189,10 +187,11 @@ sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml flux get sources git
 sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml flux get kustomizations
 ```
 
-For the steady state this bootstraps into — what a push to `main` actually
-triggers, the poll and reconcile intervals, what still needs a dispatched
-workflow instead of a commit, and how to debug a change that hasn't landed —
-see [`docs/delivery-architecture.md`](../../docs/delivery-architecture.md).
+A push to `main` is the deploy: Flux fetches every minute, applies a new
+revision, and re-applies every 10 minutes. Values and secrets do not travel by
+commit — re-run Provision 4 or 2. If a change has not landed,
+`flux get kustomizations` names the layer not Ready; `flux reconcile source
+git flux-system` fetches now.
 
 ## Still manual
 
