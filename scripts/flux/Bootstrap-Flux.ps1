@@ -81,12 +81,12 @@
     one-off by-hand run; a real bump is a commit to that file.
 
 .EXAMPLE
-    .\Bootstrap-Flux.ps1 -IPAddress 192.0.2.21 -GitHubOwner someone `
+    .\Bootstrap-Flux.ps1 -IPAddress 192.0.2.21 -GitHubOwner someone -Repository my-repo `
         -SshPrivateKeyPath ~\.ssh\id_ed25519
 
 .EXAMPLE
     $env:FLUX_GITHUB_TOKEN = '<pat with contents:read>'
-    .\Bootstrap-Flux.ps1 -IPAddress 192.0.2.21 -GitHubOwner someone `
+    .\Bootstrap-Flux.ps1 -IPAddress 192.0.2.21 -GitHubOwner someone -Repository my-repo `
         -SshPrivateKeyPath ~\.ssh\id_ed25519
 #>
 [CmdletBinding()]
@@ -99,8 +99,9 @@ param(
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,38}$')]
     [string]$GitHubOwner,
 
+    [Parameter(Mandatory)]
     [ValidatePattern('^[A-Za-z0-9._-]{1,100}$')]
-    [string]$Repository = 'Aerie',
+    [string]$Repository,
 
     [ValidatePattern('^[A-Za-z0-9._/-]{1,255}$')]
     [string]$Branch = 'main',

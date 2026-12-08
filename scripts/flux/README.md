@@ -49,6 +49,11 @@ instead, same thin-wrapper shape as Provision 0-2.
 [`Bootstrap-Flux.ps1`](Bootstrap-Flux.ps1) can still be run by hand from any
 Windows box with the OpenSSH client; that's the fallback.
 
+```powershell
+.\scripts\flux\Bootstrap-Flux.ps1 -IPAddress 192.0.2.21 -GitHubOwner someone -Repository my-repo `
+    -SshPrivateKeyPath ~\.ssh\id_ed25519
+```
+
 The install itself runs **on the node**, over SSH. k3s already has a
 root-owned kubeconfig at `/etc/rancher/k3s/k3s.yaml`, so no cluster credential
 is ever copied onto a runner.

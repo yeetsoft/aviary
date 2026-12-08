@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "Pinned versions of the third-party tooling Aerie provisions with.",
+    "Pinned versions of the third-party tooling Aviary provisions with.",
     "",
     "These are structural in the sense docs/ethos.md means it: identical for",
     "every installation, so they belong in git rather than in per-repository",

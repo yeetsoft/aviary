@@ -18,10 +18,10 @@ metadata:
   namespace: hatch
 spec:
   # Three, and a literal rather than ${POSTGRES_INSTANCES}. That knob is
-  # Aerie's own count - it moves in lockstep with LONGHORN_REPLICA_COUNT and
+  # Aviary's own count - it moves in lockstep with LONGHORN_REPLICA_COUNT and
   # is raised by a repository variable and a Provision 4 re-dispatch - so
   # borrowing it here would couple two unrelated clusters' instance counts to
-  # one operator knob, and the next change to Aerie's data tier would silently
+  # one operator knob, and the next change to Aviary's data tier would silently
   # resize a tenant's.
   #
   # Three rather than one, because this instance is meant to survive losing a

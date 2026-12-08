@@ -21,7 +21,7 @@
     and iam\aerie-eso.policy.json carries both.
 
     What it deliberately does not do is create users or access keys. A script
-    that minted a credential would have to print it, and Aerie's ethos keeps
+    that minted a credential would have to print it, and Aviary's ethos keeps
     secret bytes out of logs as firmly as out of git. Create the users once in
     the console, then point this at them.
 

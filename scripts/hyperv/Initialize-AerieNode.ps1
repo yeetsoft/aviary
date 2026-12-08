@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    End-to-end provisioning of one Aerie node VM on the Hyper-V host it's run
+    End-to-end provisioning of one Aviary node VM on the Hyper-V host it's run
     from: preflight -> golden image -> VM -> wait for cloud-init -> report.
 
 .DESCRIPTION
@@ -92,7 +92,7 @@ param(
     [string]$Username = 'aerie',
 
     [string]$SwitchName = 'ExternalSwitch',
-    # Everything Aerie puts on a host's data volume lives under D:\aerie, so
+    # Everything Aviary puts on a host's data volume lives under D:\aerie, so
     # the whole footprint is one directory to find, back up, or delete.
     # -VMStoragePath is the default for both disks; -OsDiskPath and
     # -DataDiskPath split them across volumes on a host where the fastest

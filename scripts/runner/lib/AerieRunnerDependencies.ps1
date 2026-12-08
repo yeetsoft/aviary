@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Locates - and, when asked, installs - the third-party tooling an Aerie
+    Locates - and, when asked, installs - the third-party tooling an Aviary
     self-hosted runner needs: the AWS CLI v2 and the Windows OpenSSH client
     for the provisioning scripts, plus the build toolchain (pwsh, kubectl,
     helm, jq, gh, the Android SDK) for a build workflow an installation runs

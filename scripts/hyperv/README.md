@@ -136,7 +136,7 @@ VM's first NIC is `00-15-5D-02-01-01`.
 
 ## On-disk layout
 
-Everything Aerie puts on a host lives under one root on the data volume, so the
+Everything Aviary puts on a host lives under one root on the data volume, so the
 whole footprint is a single directory to find, back up, or delete:
 
 ```text
@@ -153,8 +153,8 @@ D:\aerie\
 ```
 
 **The rule: the OS disk goes on the host's fastest volume and is fixed; the
-Longhorn data disk goes on its largest and is fixed; nothing Aerie creates on
-a host is dynamic, and no Aerie VM has automatic checkpoints.** That last
+Longhorn data disk goes on its largest and is fixed; nothing Aviary creates on
+a host is dynamic, and no Aviary VM has automatic checkpoints.** That last
 clause belongs in the same sentence as the first three, because an automatic
 checkpoint layers a dynamic differencing disk over a fixed one and makes them
 untrue again — Hyper-V's default is on, and it is per-VM, so every VM has to

@@ -27,7 +27,7 @@ it is a committed manifest.
 
 The original cluster plan called for SOPS + age with encrypted secrets
 committed to the repo. That was rejected — not on cryptographic grounds, which
-are sound, but because Aerie is a product that produces deployments. A committed
+are sound, but because Aviary is a product that produces deployments. A committed
 encrypted secret is one operator's secret sitting in a shared artifact:
 meaningless to everyone downstream, and `.sops.yaml` creation rules are
 architecture that only makes sense if the repo has exactly one owner. See

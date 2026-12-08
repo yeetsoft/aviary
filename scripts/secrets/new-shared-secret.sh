@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Mints a random shared secret for one of the repository secrets Aerie
+# Mints a random shared secret for one of the repository secrets Aviary
 # generates rather than receives.
 #
 # Most values in scripts/secrets/parameters.json come from somewhere else: a

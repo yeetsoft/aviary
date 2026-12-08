@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Installs the third-party tooling the Aerie workflows expect to find on a
+    Installs the third-party tooling the Aviary workflows expect to find on a
     self-hosted runner - the AWS CLI v2 and the Windows OpenSSH client for the
     provisioning scripts, and the build toolchain (pwsh, kubectl, helm, jq,
     gh, the Android SDK) for a build workflow an installation runs on these

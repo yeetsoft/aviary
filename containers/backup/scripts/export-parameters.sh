@@ -49,7 +49,7 @@ PREFIX="${PARAMETER_PREFIX:-/aerie}"
 
 # A bare "/" is the failure this guard exists for: it is a legal path that
 # exports every parameter in the account, including any belonging to something
-# that is not Aerie, into a backup repository scoped to Aerie. An empty value
+# that is not Aviary, into a backup repository scoped to Aviary. An empty value
 # is rejected by the same test. `/?*` needs a slash and at least one character
 # after it, which "/" and "" both fail.
 case "$PREFIX" in

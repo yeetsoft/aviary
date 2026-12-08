@@ -231,7 +231,7 @@ try {
     # ~2GB sparse file beats a 100GB one over the wire and on the shelf;
     # conversion to fixed belongs at VM-create time, in New-AerieVM.ps1,
     # where the destination volume is known and the disk is the one the guest
-    # will actually run on. Aerie runs no VM off a dynamic disk — see
+    # will actually run on. Aviary runs no VM off a dynamic disk — see
     # scripts/hyperv/README.md's on-disk layout rule — and this file is not
     # one.
     $vhdxSubformat = 'dynamic'

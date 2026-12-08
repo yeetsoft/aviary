@@ -3,7 +3,7 @@
     Seeds this installation's secrets into the AWS SSM Parameter Store tree
     described by parameters.json, then creates the single bootstrap Secret the
     cluster needs to read that tree back - the one imperative secret injection
-    Aerie's ethos allows.
+    Aviary's ethos allows.
 
 .DESCRIPTION
     This is the cluster plan Phase 2's "Provision 2: Seed secrets" step, and the
