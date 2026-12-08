@@ -1,10 +1,10 @@
 # The cluster plan Phase 8b.8 - the weekly proof that the backups this
 # directory writes can be read back. What it runs is
 # ../../../../containers/backup/scripts/cluster-verify.sh: restore the newest
-# snapshot, load `aerie.dump` into a throwaway Postgres the image stands up in
-# its own /tmp, count tables, tear it down. The reasoning about *what* counts
-# as proof lives in that script; this file is the schedule, the credential and
-# the mount.
+# snapshot, load every dump it holds into a throwaway Postgres the image
+# stands up in its own /tmp - each into a scratch database of its own - count
+# tables, tear it down. The reasoning about *what* counts as proof lives in
+# that script; this file is the schedule, the credential and the mount.
 #
 # This is the cluster's replacement for the check Phase 0 had and the cluster
 # has not had since 7b.2. Until it passes once, ./backup-cronjob.yaml has

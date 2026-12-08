@@ -1,19 +1,19 @@
 #!/bin/sh
 # The daily backup, as run by deploy/cluster/data/backup/backup-cronjob.yaml.
-# Dumps both databases by their own correct method (logical, custom-format,
-# never a copy of a live volume directory), exports the parameter tree beside
-# them, pushes the result to both restic repos and prunes each to the standard
-# retention.
+# Dumps every database the connecting role owns by its own correct method
+# (logical, custom-format, never a copy of a live volume directory), exports
+# the parameter tree beside them, pushes the result to both restic repos and
+# prunes each to the standard retention.
 #
 # What this deliberately no longer does, both from the cluster plan Phase 8's
 # findings:
 #   - `pg_dumpall`. CNPG disables the superuser role, so the cluster-wide dump
 #     has no credential to run under, and it was already the wrong artifact:
 #     its CREATE ROLE / CREATE DATABASE collide with what CNPG's own bootstrap
-#     and the Database CRD created. Both databases are owned by the `aerie`
-#     role in the CNPG-generated aerie-pg-app Secret, which is what PGUSER
-#     below is, so the two per-database dumps carry everything a restore needs
-#     and the globals carry nothing it can use.
+#     and the Database CRD created. Every database this script dumps is owned
+#     by the `aerie` role in the CNPG-generated aerie-pg-app Secret, which is
+#     what PGUSER below is, so the per-database dumps carry everything a
+#     restore needs and the globals carry nothing it can use.
 #   - The Uptime Kuma SQLite snapshot. No pod can reach that volume any more
 #     (its PVC is ReadWriteOnce and nothing co-schedules this Job with it);
 #     it is Longhorn's backup target's job now, through a frozen snapshot.
@@ -36,16 +36,90 @@ rm -rf "$STAGING"
 mkdir -p "$STAGING"
 trap 'rm -rf "$STAGING"' EXIT
 
+# What to dump is asked of the server, never typed here: `pg_database` is a
+# shared, publicly-readable catalog, so a role connected only to its own
+# database can already see every database on that server it owns, not only
+# the one it is connected to. Confirmed against a throwaway Postgres: a
+# non-superuser role, connected only to its own database, running this exact
+# query correctly listed a sibling database it owned and excluded one owned
+# by another role. That is why an installation's own database needs no entry
+# anywhere in this file - created on aerie-pg and owned by this role, it
+# answers the same query the platform's two already do.
+#
+# `-d aerie` connects to the bootstrap database rather than the server's
+# `postgres` maintenance database, which this role has no guarantee of being
+# able to reach. `datallowconn` and `NOT datistemplate` keep template0/1 and
+# any database an operator has deliberately frozen out of the list; neither
+# ever legitimately belongs in a logical dump.
+echo "[backup] discovering databases owned by $PGUSER on $PGHOST"
+if ! DISCOVERED=$(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d aerie -tAc "
+  SELECT datname FROM pg_database
+  WHERE datdba = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+    AND datallowconn
+    AND NOT datistemplate
+  ORDER BY datname
+"); then
+  echo "[backup] FATAL: could not query pg_database on $PGHOST to discover which databases $PGUSER owns." >&2
+  exit 1
+fi
+
+echo "[backup] databases found: $(printf '%s' "$DISCOVERED" | tr '\n' ' ')"
+
+# Three ways the list above can be unsafe to act on, each checked before a
+# single byte is written to $STAGING - a snapshot made of the wrong databases
+# is worse than no snapshot, because it reports success.
+if [ -z "$DISCOVERED" ]; then
+  echo "[backup] FATAL: $PGUSER on $PGHOST owns no database that accepts connections and is not a template - refusing to make an empty snapshot." >&2
+  exit 1
+fi
+
+# Newline only, for the rest of this script: psql's rows are newline-
+# separated, and the default IFS also splits on a space, which would turn one
+# database legitimately named with a space into two words neither allowlist
+# check below sees as invalid. Everything else in this script quotes its
+# expansions, so narrowing IFS here does not change how anything else splits.
+IFS='
+'
+
+FOUND_AERIE=0
+for DB in $DISCOVERED; do
+  case "$DB" in
+    aerie) FOUND_AERIE=1 ;;
+  esac
+  # The allowlist a database name has to clear before it becomes a file name
+  # below: it is about to be interpolated into a path ($STAGING/$DB.dump) and
+  # a restic argument, so a name holding a `/` or starting with `-` is a
+  # path or a flag, not a database. No name pg_database has ever actually
+  # handed this script has tripped this; it exists for the one that would.
+  case "$DB" in
+    *[!A-Za-z0-9_-]*|'')
+      echo "[backup] FATAL: database name '$DB' cannot be used as a file name - refusing to dump it." >&2
+      exit 1
+      ;;
+  esac
+done
+if [ "$FOUND_AERIE" -eq 0 ]; then
+  echo "[backup] FATAL: the discovered list ($DISCOVERED) does not include the bootstrap database 'aerie'." >&2
+  exit 1
+fi
+
 # Custom format (-Fc), not plain SQL, so the restore side can
 # `pg_restore --no-owner --no-privileges` these onto whatever role CNPG
 # generated rather than requiring the dump's own owner to exist - which is
 # exactly what ./cluster-verify.sh does. PGHOST/PGPORT/PGUSER/PGPASSWORD come
 # from the aerie-pg-app Secret, not from a hostname baked in here: CNPG owns
 # that name and rotates that password.
-echo "[backup] dumping aerie (custom format)"
-pg_dump -Fc -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" aerie > "$STAGING/aerie.dump"
-echo "[backup] dumping quartz (custom format)"
-pg_dump -Fc -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" quartz > "$STAGING/quartz.dump"
+#
+# `set --` rebuilds the positional parameters into the file list `restic
+# backup` takes below - the closest thing to an array /bin/sh has. Safe to
+# word-split unquoted here and only here, because the name allowlist above
+# has already refused anything that could expand as a glob or carry a space.
+set --
+for DB in $DISCOVERED; do
+  echo "[backup] dumping $DB (custom format)"
+  pg_dump -Fc -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" "$DB" > "$STAGING/$DB.dump"
+  set -- "$@" "$STAGING/$DB.dump"
+done
 
 # Into the same staging directory, so the parameter tree and the dumps go up
 # in one `restic backup` below and are therefore one snapshot rather than two
@@ -53,6 +127,7 @@ pg_dump -Fc -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" quartz > "$STAGING/quartz.dum
 # export exists at all and for the two things it must never do.
 echo "[backup] exporting the parameter tree"
 /app/scripts/export-parameters.sh "$STAGING/parameters.json"
+set -- "$@" "$STAGING/parameters.json"
 
 # A fixed snapshot host, and it is not cosmetic - without it the retention
 # below silently never removes anything. restic stamps each snapshot with the
@@ -75,10 +150,13 @@ BACKUP_HOST=aerie
 
 for REPO in "$RESTIC_REPOSITORY_LOCAL" "$RESTIC_REPOSITORY_S3"; do
   echo "[backup] backing up to $REPO"
+  # "$@" is the dump list `set --` built above, plus parameters.json - the
+  # same paths named one at a time rather than $STAGING itself, which matters
+  # for the reason BACKUP_HOST does: --group-by below groups by host *and
+  # paths*, so backing up the directory as one path would be a different
+  # group from every snapshot already in this repository.
   restic -r "$REPO" backup \
-    "$STAGING/aerie.dump" \
-    "$STAGING/quartz.dump" \
-    "$STAGING/parameters.json" \
+    "$@" \
     --host "$BACKUP_HOST" \
     --tag daily
 

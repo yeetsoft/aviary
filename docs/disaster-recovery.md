@@ -14,7 +14,7 @@ Six rows, and the last one is a decision rather than an omission:
 |---|---|---|---|
 | Postgres, physical + PITR | [`cluster.yaml`](../deploy/cluster/data/cluster/cluster.yaml)'s `plugins:` block archives WAL; base backups need a `ScheduledBackup` your installation declares ([hatch-pg's](../deploy/cluster/hatch/database/scheduledbackup.yaml) is the shape) | `s3://${WAL_BUCKET}/`, AWS | continuous WAL + base backups on your schedule |
 | `hatch-pg`, physical + PITR | the same plugin against the hatch silo's own Cluster ([`cluster.yaml`](../deploy/cluster/hatch/database/cluster.yaml)'s `plugins:` block, [`scheduledbackup.yaml`](../deploy/cluster/hatch/database/scheduledbackup.yaml)) | `s3://${WAL_BUCKET}/`, AWS, under its own `hatch-pg` prefix | continuous WAL + a base backup at 02:30 |
-| Postgres, logical + portable | `pg_dump -Fc` of `aerie-pg`'s `aerie` and `quartz`, pushed by [`backup-cronjob.yaml`](../deploy/cluster/data/backup/backup-cronjob.yaml) | restic: **both** `${RESTIC_S3_REPOSITORY}` and the house share | 03:10 daily |
+| Postgres, logical + portable | `pg_dump -Fc` of every database `aerie-pg`'s connecting role owns - discovered from `pg_database`, not a fixed list - pushed by [`backup-cronjob.yaml`](../deploy/cluster/data/backup/backup-cronjob.yaml) | restic: **both** `${RESTIC_S3_REPOSITORY}` and the house share | 03:10 daily |
 | The `/aerie/*` parameter tree | `aws ssm get-parameters-by-path --with-decryption`, into the same restic snapshot | same two repositories | 03:10 daily, same snapshot |
 | Grafana / Uptime Kuma / Alertmanager volumes | Longhorn `RecurringJob` `aerie-critical-daily` against the three `longhorn-r3` volumes | `s3://${LONGHORN_BACKUP_BUCKET}@${AWS_REGION}/`, AWS | 02:00 daily, 7 retained |
 | **Prometheus TSDB, OpenSearch indices** | **nothing, deliberately** | — | — |
@@ -33,6 +33,20 @@ three instances means an acknowledged write is on at least two nodes and a
 primary failure loses nothing. It does nothing about a `DROP TABLE`, which
 replicates faithfully. Longhorn's three replicas of each volume are the same
 kind of protection against the same narrow kind of loss.
+
+**Adding or dropping a database starts a new retention group.** `restic
+forget --group-by host,paths` in
+[`cluster-backup.sh`](../containers/backup/scripts/cluster-backup.sh) groups
+snapshots by host and by the exact set of files backed up, and that set is
+one `.dump` per discovered database. The first night a database is added or
+removed, the file list changes, so that night's snapshot lands in a group of
+its own rather than extending yesterday's. The old group stops receiving new
+snapshots but keeps being visited by every nightly `forget` call, so it ages
+out under the same `--keep-daily 7 --keep-weekly 4 --keep-monthly 12` policy
+on its own, with no operator action required. An operator who wants it gone
+immediately rather than waiting it out can list the old group's snapshot IDs
+with `restic snapshots --host aerie` and remove them by hand with
+`restic forget <snapshot-id>...`, against each repository.
 
 ## The root of trust
 
@@ -135,13 +149,17 @@ two is one argument.
 The weekly verify Job does exactly this against the local repository and is
 the thing that keeps this procedure honest —
 [`cluster-verify.sh`](../containers/backup/scripts/cluster-verify.sh) restores
-the newest snapshot, loads `aerie.dump` into a scratch instance it stands up in
-its own `/tmp`, and counts tables. To do it by hand:
+the newest snapshot, loads every `.dump` file it holds into a scratch
+instance it stands up in its own `/tmp` - each into a database of its own -
+and counts tables. To do it by hand:
 
 ```sh
 # What is in the newest snapshot, and when it was taken. Host is always
-# `aerie` and the tag is always `daily`; the paths are fixed, which is what
-# makes `restic dump` below able to name a file.
+# `aerie` and the tag is always `daily`. The paths are fixed for a given
+# installation - cluster-backup.sh dumps one file per database the role
+# owns, so this installation's list is always the same three until a
+# database is added or dropped - which is what makes `restic dump` below
+# able to name a file.
 restic -r /mnt/restic-local snapshots latest --json \
   | jq -r '.[] | "\(.short_id) \(.time) host=\(.hostname) tags=\(.tags|join(","))"'
 restic -r /mnt/restic-local ls latest --json \
@@ -397,9 +415,9 @@ discovers it during the rebuild.
 
 **If the AWS account is gone**, the CNPG archive and the restic S3 repository
 are gone with it — they share an account. What survives is the share copy:
-both databases as of last night, the parameter tree as of last night, and the
-pre-cutover archive. Procedures 1 and 4 are the two that still work, and
-`RESTIC_PASSWORD` off the paper is what opens them.
+every database `aerie-pg`'s role owns as of last night, the parameter tree as
+of last night, and the pre-cutover archive. Procedures 1 and 4 are the two
+that still work, and `RESTIC_PASSWORD` off the paper is what opens them.
 
 ## The pre-cutover archive
 
