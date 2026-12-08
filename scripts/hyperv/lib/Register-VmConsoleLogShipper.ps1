@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Registers (or re-registers) the Scheduled Task that ships one VM's serial
-    console to OpenSearch via Send-VmConsoleLog.ps1.
+    console to the receiver at -IngestUrl via Send-VmConsoleLog.ps1.
 
 .DESCRIPTION
     A Scheduled Task, not a background job spawned by New-AerieVM.ps1 itself,

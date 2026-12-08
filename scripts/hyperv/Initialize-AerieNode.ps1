@@ -121,7 +121,8 @@ param(
     [string[]]$RunCmd = @(),
 
     # Forwarded to New-AerieVM.ps1 - both required together to ship this
-    # VM's serial console to OpenSearch. Omit either to skip it.
+    # VM's serial console to the receiver at -LogIngestUrl. Omit either to
+    # skip it.
     [string]$LogIngestUrl,
     [string]$LogIngestToken,
 

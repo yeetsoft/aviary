@@ -3,13 +3,17 @@
 # Mints a random shared secret for one of the repository secrets Aviary
 # generates rather than receives.
 #
-# Most values in scripts/secrets/parameters.json come from somewhere else: a
-# GitHub token comes from GitHub, an AWS key pair comes from
-# IAM. A few have no issuer at all - both sides just have to hold the same
-# string - and VM_LOG_SHIPPER_TOKEN is the one you hit first, because
-# Provision 2 marks it required and refuses to seed the parameter tree without
-# it. There is nowhere to go and fetch it; you make it up. This makes "make it
-# up" reproducible, and keeps the value off the command line.
+# Most secrets come from somewhere else: a GitHub token comes from GitHub, an
+# AWS key pair comes from IAM. A few have no issuer at all - both sides just
+# have to hold the same string. There is nowhere to go and fetch it; you make
+# it up. This makes "make it up" reproducible, and keeps the value off the
+# command line.
+#
+# VM_LOG_SHIPPER_TOKEN is one, and the default here. It has two holders: the
+# console-log Scheduled Task on each Hyper-V host, which Provision 0 registers
+# from the repository secret, and the receiver you run, which gets it from you.
+# --set never shows the value, so for this token mint without it and enter the
+# value in both places.
 #
 # Bash 3.2 compatible on purpose - that is what macOS still ships as /bin/bash.
 #
@@ -123,9 +127,9 @@ Wrote a fresh $((bytes * 8))-bit value to the '$name' repository secret. It was
 not printed - GitHub cannot show it back to you either, so re-run this to
 replace it if you need a copy.
 
-This is a shared secret: every consumer has to be handed the new value before
-it works end to end. For VM_LOG_SHIPPER_TOKEN that means re-running Provision 2
-so the parameter tree has it; the log receiver picks it up from the
-vm-log-shipper Secret. Hyper-V hosts get it on the next Provision 0 run for a
-given VM.
+This is a shared secret: every holder has to be handed the new value before
+it works end to end. VM_LOG_SHIPPER_TOKEN has two: the Scheduled Task on a
+Hyper-V host, which gets it on the next Provision 0 build of that VM, and the
+receiver you run, which gets it from you. Because --set never shows the value,
+for that token run this again without --set and enter the value in both places.
 EOF

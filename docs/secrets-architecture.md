@@ -100,7 +100,6 @@ and [`docs/seam.md`](seam.md).
 | `/aerie/hatch/google-client-id` | the hatch host's Google sign-in | - |
 | `/aerie/hatch/google-client-secret` | the hatch host's Google sign-in | - |
 | `/aerie/hatch/secret-key` | the hatch host's sealed secrets (Settings credentials, chat tokens) | - |
-| `/aerie/logging/vm-log-shipper-token` | node console-log shipper → the log receiver | 3 |
 | `/aerie/alerts/webhook-token` | Uptime Kuma → the alert webhook (optional) | - |
 | `/aerie/smb/username` | SMB CSI driver, the backup's share | 5 |
 | `/aerie/smb/password` | SMB CSI driver, the backup's share | 5 |
@@ -123,14 +122,10 @@ silently missing credential and fails at the point of use, weeks later.
 Most of these values have an issuer you fetch them from: the alert webhook's
 receiver mints `alerts/webhook-token`, IAM mints every key pair, `ssh-keygen`
 mints the node key.
-`logging/vm-log-shipper-token` has none — it is a shared secret the shipper and
-the log receiver compare, so the operator mints it, with
-[`scripts/secrets/new-shared-secret.sh`](../scripts/secrets/new-shared-secret.sh).
-It is required rather than optional because the alternative — an installation
-where the console-log path silently does nothing — hides exactly the failure it
-exists to diagnose: a node that never reaches the network. See
+`VM_LOG_SHIPPER_TOKEN` is not in this tree: Provision 0 hands it to a node's
+console-log shipper, and
 [`scripts/secrets/README.md`](../scripts/secrets/README.md#secrets-with-no-issuer)
-for the three consumers that have to agree on the value.
+says how to mint it.
 
 ### From parameter to Secret
 
@@ -148,7 +143,6 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `cert-manager/hatch-route53-*` | `hatch-route53-credentials` in `cert-manager`, same two keys | Phase 3b.6 |
 | `hatch/google-client-*` | `hatch-google-oauth` in `hatch`, keys `client-id` / `client-secret` | the standalone Hatch's wall |
 | `hatch/secret-key` | `hatch-secret-key` in `hatch`, key `key` | the standalone Hatch's sealed secrets |
-| `logging/vm-log-shipper-token` | `vm-log-shipper` in `aerie`, key `token` | Phase 3b.6 |
 | `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
 | `backup/*`, `postgres/wal-s3-*` | none yet | the phase that creates the workload reading them |

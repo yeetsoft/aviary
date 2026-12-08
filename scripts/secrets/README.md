@@ -185,10 +185,10 @@ Provision 2 reads the seed writer's pair (`SSM_AWS_ACCESS_KEY_ID`,
 pair (`SMB_USERNAME`, `SMB_PASSWORD`), the `aerie-longhorn` pair
 (`LONGHORN_AWS_ACCESS_KEY_ID`, `LONGHORN_AWS_SECRET_ACCESS_KEY`) and the hatch
 host's Route53 pair (`HATCH_ROUTE53_AWS_ACCESS_KEY_ID`,
-`HATCH_ROUTE53_AWS_SECRET_ACCESS_KEY`), plus the optional `ALERT_WEBHOOK_TOKEN`
-and `VM_LOG_SHIPPER_TOKEN`. [The values document](../../docs/values.md) says
-what each one is and which tab it goes on. What the seed writer and `aerie-eso`
-may do is in [the policies](#the-iam-policies-are-committed-not-retyped).
+`HATCH_ROUTE53_AWS_SECRET_ACCESS_KEY`), plus the optional
+`ALERT_WEBHOOK_TOKEN`. [The values document](../../docs/values.md) says what
+each one is and which tab it goes on. What the seed writer and `aerie-eso` may
+do is in [the policies](#the-iam-policies-are-committed-not-retyped).
 
 The rest of what the workflow passes is listed in the same document. Optional
 entries with no matching value are skipped with a note, not an error — but
@@ -197,7 +197,7 @@ preflight, before anything is written.
 
 ### Secrets with no issuer
 
-Almost everything in the tree comes from somewhere: `GH_READ_TOKEN` from
+Almost every secret comes from somewhere: `GH_READ_TOKEN` from
 GitHub, the AWS pairs from IAM, `NODE_SSH_PRIVATE_KEY` from `ssh-keygen`.
 `VM_LOG_SHIPPER_TOKEN` has no issuer at all — it's a shared secret two sides
 compare, so you mint it:
@@ -211,17 +211,18 @@ Hex, not base64, because the value ends up as an HTTP header, a Windows
 Scheduled Task argument, and an environment variable, and hex is the
 one encoding none of the three quote or wrap.
 
-**Three consumers must hold the same value**, so rotating it is three re-runs,
-not one:
+**Two holders must have the same value:**
 
-| Consumer | Gets it from | After a change |
+| Holder | Gets it from | After a change |
 |---|---|---|
-| The log receiver (an application the installation runs) | the `vm-log-shipper` Secret in `aerie`, synced from SSM by ESO | nothing to run — ESO picks it up within its `refreshInterval` (1h) |
 | The per-VM console-log Scheduled Task on each Hyper-V host | `provision-0-new-node.yml` | applied on that VM's next build / `recreate_vm` |
-| `/aerie/logging/vm-log-shipper-token` in SSM, for Phase 3 | this workflow | re-run Provision 2 |
+| The receiver you run, at `VM_LOG_SHIPPER_URL` | you | whatever your receiver needs to reload it |
 
-Until the receiver and the shippers agree, every shipper POST is a `401` and the
-console lines are dropped — the shipper's local copy on the host keeps them.
+`--set` never shows the value, so it cannot reach your receiver that way. For
+this token, mint without `--set` and enter the value in both places.
+
+A receiver that checks the token refuses a shipper whose value does not match,
+and the shipper's copy on the host keeps the lines.
 
 ### Which tab: ids are variables, everything else is a secret
 
