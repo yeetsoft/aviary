@@ -1,6 +1,5 @@
-# AERIE-963 - nightly base backups through the same barman-cloud plugin
-# ./cluster.yaml's `plugins:` block already enables for continuous WAL
-# archiving.
+# Nightly base backups through the same barman-cloud plugin ./cluster.yaml's
+# `plugins:` block already enables for continuous WAL archiving.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
@@ -28,6 +27,6 @@ spec:
   schedule: "0 30 2 * * *"
   backupOwnerReference: self
   # Take the first base backup on apply rather than waiting for 02:30 - which
-  # is what makes this story's gate ("a completed backup within a day of the
-  # cluster coming up") checkable in the same sitting it is committed in.
+  # is what lets the backup check in scripts/k3s/Test-HatchInstance.ps1 pass in
+  # the same sitting this is committed in, rather than after the first night.
   immediate: true

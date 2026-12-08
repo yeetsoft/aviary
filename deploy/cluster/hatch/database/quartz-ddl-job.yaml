@@ -1,6 +1,6 @@
-# AERIE-963 - runs ./quartz-ddl.sql (loaded as a ConfigMap by
-# ./kustomization.yaml's configMapGenerator) against the quartz database
-# ./quartz-database.yaml declares.
+# Runs ./quartz-ddl.sql (loaded as a ConfigMap by ./kustomization.yaml's
+# configMapGenerator) against the quartz database ./quartz-database.yaml
+# declares.
 #
 # No ordering against ./quartz-database.yaml inside this Kustomization and no
 # Flux layer of its own: both would be structure for one Job, and backoffLimit

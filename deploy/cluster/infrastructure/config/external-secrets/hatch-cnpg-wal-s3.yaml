@@ -42,17 +42,17 @@ spec:
     deletionPolicy: Retain
   data:
     # CloudNativePG WAL archiving and base backups to S3. Its own IAM user, same isolation discipline as aerie-restic.
-    # Consumed by: AERIE-963, deploy/cluster/hatch/database/objectstore.yaml ObjectStore hatch-pg-wal, s3Credentials.accessKeyId
+    # Consumed by: deploy/cluster/hatch/database/objectstore.yaml ObjectStore hatch-pg-wal, s3Credentials.accessKeyId
     - secretKey: access-key-id
       remoteRef:
         key: /aerie/postgres/wal-s3-access-key-id
     # Secret half of the CNPG WAL archiving credential.
-    # Consumed by: AERIE-963, deploy/cluster/hatch/database/objectstore.yaml ObjectStore hatch-pg-wal, s3Credentials.secretAccessKey
+    # Consumed by: deploy/cluster/hatch/database/objectstore.yaml ObjectStore hatch-pg-wal, s3Credentials.secretAccessKey
     - secretKey: secret-access-key
       remoteRef:
         key: /aerie/postgres/wal-s3-secret-access-key
     # Region of the WAL bucket. barman-cloud's s3Credentials.region is a SecretKeySelector, not a string, so this has to arrive as a Secret key rather than as a postBuild substitution even though it isn't secret. env is deliberately not AWS_REGION - the AWS CLI would pick that name up directly, which is the same reason the Route53 pair is renamed.
-    # Consumed by: AERIE-963, deploy/cluster/hatch/database/objectstore.yaml ObjectStore hatch-pg-wal, s3Credentials.region
+    # Consumed by: deploy/cluster/hatch/database/objectstore.yaml ObjectStore hatch-pg-wal, s3Credentials.region
     - secretKey: region
       remoteRef:
         key: /aerie/postgres/wal-s3-region

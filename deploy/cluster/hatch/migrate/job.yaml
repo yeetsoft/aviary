@@ -1,5 +1,5 @@
-# AERIE-975 - the schema migration, in its own layer and ahead of everything
-# that reads the schema.
+# The schema migration, in its own layer and ahead of everything that reads
+# the schema.
 #
 # The upstream api image carries its own migration mode: Hatch.Api's
 # Program.cs reads HATCH_MIGRATE and, when it is `1`, migrates the core context
@@ -49,11 +49,10 @@ spec:
       # No API access of any kind, stated rather than left to the default,
       # which is true: a migration reads a database and nothing else.
       automountServiceAccountToken: false
-      # **No imagePullSecrets.** Upstream's Hatch packages are public
-      # (decided on AERIE-960), so the pull needs no credential - the one
-      # workload in this tree that carries none. A refused pull here is
-      # upstream's package visibility, not a missing Secret; see
-      # ../app/image-automation.yaml's footer.
+      # **No imagePullSecrets.** Upstream's Hatch packages are public, so the
+      # pull needs no credential - the one workload in this tree that carries
+      # none. A refused pull here is upstream's package visibility, not a
+      # missing Secret; see ../app/image-automation.yaml's footer.
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

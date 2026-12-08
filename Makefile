@@ -50,9 +50,9 @@ kustomize-build:
 #
 # The token listing is scripts/list-substitution-tokens.sh, the same piece of
 # code scripts/check-values-tree.sh uses, so the two cannot drift apart - and
-# it gives the same answer with BSD and GNU tools, which a raw `grep -oP`
-# does not (AV-14). The word boundary around an address is written as a
-# character class for the same reason: BSD grep's `\b` is not portable.
+# it gives the same answer with BSD and GNU tools, which a raw `grep -oP` does
+# not. The word boundary around an address is written as a character class for
+# the same reason: BSD grep's `\b` is not portable.
 portability:
 	set -euo pipefail; \
 	bound_pre='(^|[^0-9A-Za-z_])'; \

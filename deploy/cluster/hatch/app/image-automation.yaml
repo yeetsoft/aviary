@@ -21,13 +21,12 @@
 # not `${IMAGE_REGISTRY}/aerie-backup` in ../../data/backup/.
 #
 # And no secretRef, which is why this is the one image pair in the tree without
-# one: the upstream packages are public (decided on AERIE-960), so scanning
-# them needs no credential and neither does pulling them. While upstream's
-# package visibility still refuses an anonymous pull, the refusal is contained
-# to these layers - `flux get image repository hatch` says so and nothing else
-# in the house is affected - which is exactly what the layer split in
-# ../../hatch.yaml was chosen for. The fix is upstream's visibility, not a pull
-# secret here.
+# one: the upstream packages are public, so scanning them needs no credential
+# and neither does pulling them. While upstream's package visibility still
+# refuses an anonymous pull, the refusal is contained to these layers -
+# `flux get image repository hatch` says so and nothing else in the house is
+# affected - which is exactly what the layer split in ../../hatch.yaml was
+# chosen for. The fix is upstream's visibility, not a pull secret here.
 #
 # The operator adds the marker line to the site repository by hand: the
 # ImageUpdateAutomation can only *move* a value beside an existing marker,

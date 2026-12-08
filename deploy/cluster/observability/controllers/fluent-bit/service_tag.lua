@@ -77,7 +77,7 @@ end
 -- kubernetes.container_image.
 --
 -- **The field now means "built by one of the house's own publish pipelines",
--- not "built by this repository".** AERIE-967. The standalone Hatch silo
+-- not "built by this repository".** The standalone Hatch silo
 -- (deploy/cluster/hatch/, docs/hatch-instance.md) runs an image this
 -- repository does not build, published by the Hatch repository's own
 -- workflow - and that workflow emits the same

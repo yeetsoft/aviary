@@ -40,9 +40,9 @@ resources:
   # from the app tier would couple the house's site to a build this
   # repository does not produce.
   - hatch.yaml
-  # AE-62: the Tailscale Kubernetes operator. Depends on infra-config and
-  # nothing else, and nothing depends on it - the same containment every
-  # top-level layer here has, for a sharper reason again: its OAuth credential
-  # arrives by hand, after AE-63, so the layer that waits for it must be one
-  # nothing else waits on. See tailscale.yaml's own header.
+  # The Tailscale Kubernetes operator. Depends on infra-config and nothing
+  # else, and nothing depends on it - the same containment every top-level
+  # layer here has, for a sharper reason again: its OAuth credential arrives
+  # by hand, once its tailnet has been set up, so the layer that waits for it
+  # must be one nothing else waits on. See tailscale.yaml's own header.
   - tailscale.yaml

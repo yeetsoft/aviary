@@ -97,7 +97,7 @@ belong to the other half, the Note column says so.
 | `deploy/cluster/apps/kustomization.yaml` | house |  |
 | `deploy/cluster/data.yaml` | platform | Copied; drops the data-schema Kustomization (house) and adds a data-backup Kustomization for deploy/cluster/data/backup/, which rides data-schema as a kustomize base on this trunk. |
 | `deploy/cluster/data/cluster/` | platform |  |
-| `deploy/cluster/data/backup/` | platform | A Kustomization of its own in Aviary's data.yaml. Here it rides data/schema's kustomization.yaml as a base rather than having one; writing that Kustomization is the cut story's work. |
+| `deploy/cluster/data/backup/` | platform | A Kustomization of its own in Aviary's data.yaml. Here it rides data/schema's kustomization.yaml as a base rather than having one. |
 | `deploy/cluster/data/schema/` | house |  |
 | `deploy/cluster/hatch.yaml` | platform |  |
 | `deploy/cluster/hatch/` | platform |  |
@@ -213,7 +213,7 @@ belong to the other half, the Note column says so.
 | `scripts/k3s/Test-NameResolution.ps1` | platform |  |
 | `scripts/k3s/Test-Observability.ps1` | platform |  |
 | `scripts/k3s/cluster-config.json` | platform |  |
-| `scripts/k3s/cluster-config.house.json` | house | This installation's own cluster-config keys, split out of cluster-config.json along the seam (AE-80). scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
+| `scripts/k3s/cluster-config.house.json` | house | This installation's own cluster-config keys, split out of cluster-config.json along the seam. scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
 | `scripts/k3s/lib/` | platform |  |
 | `scripts/lib/` | platform |  |
 | `scripts/runner/` | platform |  |
@@ -225,7 +225,7 @@ belong to the other half, the Note column says so.
 | `scripts/secrets/iam/` | platform |  |
 | `scripts/secrets/new-shared-secret.sh` | platform |  |
 | `scripts/secrets/parameters.json` | platform |  |
-| `scripts/secrets/parameters.house.json` | house | This installation's own parameters, and the house targets of a parameter it shares with the platform, split out of parameters.json along the seam (AE-80). scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
+| `scripts/secrets/parameters.house.json` | house | This installation's own parameters, and the house targets of a parameter it shares with the platform, split out of parameters.json along the seam. scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
 | `scripts/test-web.sh` | house |  |
 | `scripts/tests/` | platform | Plain pwsh tests run by `make script-tests`. |
 | `scripts/values/` | platform | The renderer of `docs/values.md`, and `other-values.json`, the names no other map declares. Structural: no values, and no `*.house.json` sibling is ever read. |

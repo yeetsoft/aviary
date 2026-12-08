@@ -69,8 +69,9 @@ spec:
     # ---------------------------------------------------------------------
     # "false" is already the chart's own default; written anyway so a future
     # chart version that changes that default cannot change this installation
-    # without a line here also changing. AE-62's decision: this operator's
-    # only job is the one proxy Service AE-66 adds, never the apiserver.
+    # without a line here also changing. This operator's only job is the proxy
+    # Service in ./hatch-service.yaml, never the apiserver, because the
+    # business tailnet is for Hatch alone.
     apiServerProxyConfig:
       mode: "false"
 
@@ -79,7 +80,7 @@ spec:
     # under a name that says what it is.
     #
     # proxyConfig.defaultTags is left at its chart default, `tag:k8s` - not
-    # set here either. AE-63's business tailnet policy owns that tag by
+    # set here either. The business tailnet's policy makes that tag's owner
     # `tag:k8s-operator`, which is operatorConfig.defaultTags' own default and
     # also left unset.
 

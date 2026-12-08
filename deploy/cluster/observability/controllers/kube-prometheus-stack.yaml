@@ -102,7 +102,7 @@ spec:
     # `TargetDown` separately still fires for the same structural reason it
     # always did: it aggregates `up` by job/namespace/service with no node
     # label to exclude by, so one down kubelet is still a third of a job's
-    # targets on this three-node cluster (post-AE-38), and it fires.
+    # targets on a three-node cluster, and it fires.
 
     # -------------------------------------------------------------------
     # The k3s control-plane scrapes - 6b.1's other half

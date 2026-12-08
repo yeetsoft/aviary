@@ -6,8 +6,8 @@
     standalone Hatch instance's `hatch-pg`.
 
 .DESCRIPTION
-    AERIE-967. The first *per-instance* gate in this repository, and the
-    parameters are the point of it.
+    The first *per-instance* gate in this repository, and the parameters are
+    the point of it.
 
     Two gates already exist next door and neither is this one.
     Test-DataTier.ps1 asserts the data tier of the cluster plan Phase 4b and
@@ -88,11 +88,11 @@
         -Namespace <tenant> -Cluster <tenant>-pg `
         -ClusterManifestPath ..\..\deploy\cluster\<tenant>\database\cluster.yaml
 
-    Another tenant, with no edit to this file. That is what the parameters
-    are for; adding it to a workflow is somebody else's ticket. Its manifest
-    has to state `instances:` as a literal number: a substitution token such
-    as ${POSTGRES_INSTANCES} is not a count this gate can read, so the
-    instances row fails as unproven rather than guessing.
+    Another tenant, with no edit to this file. That is what the parameters are
+    for; no workflow here does that. Its manifest has to state `instances:` as
+    a literal number: a substitution token such as ${POSTGRES_INSTANCES} is
+    not a count this gate can read, so the instances row fails as unproven
+    rather than guessing.
 #>
 [CmdletBinding()]
 param(

@@ -152,7 +152,7 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
 | `backup/*`, `postgres/wal-s3-*` | none yet | the phase that creates the workload reading them |
-| `tailscale-operator/client-id`, `tailscale-operator/client-secret` | `operator-oauth` in `tailscale`, keys `client_id` / `client_secret` — rendered into that layer, not here, via `path` (below) | AE-65 |
+| `tailscale-operator/client-id`, `tailscale-operator/client-secret` | `operator-oauth` in `tailscale`, keys `client_id` / `client_secret` — rendered into that layer, not here, via `path` (below) | the Tailscale operator |
 
 A credential *pair* is one Secret with two keys, not two Secrets: the two halves
 of an AWS key are useless apart, and splitting them is how a rotation gets

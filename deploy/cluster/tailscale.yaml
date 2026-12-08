@@ -1,10 +1,11 @@
-# AE-62 - the Tailscale Kubernetes operator, the `tailscale` layer.
+# The Tailscale Kubernetes operator, the `tailscale` layer.
 #
 # ---------------------------------------------------------------------------
 # Why this is a layer of its own
 #
 # The operator's OAuth client belongs to a tailnet that does not exist until
-# AE-63 is worked by hand, after this merges - the opposite order from every
+# somebody sets it up by hand (docs/tailscale-vpn-architecture.md, One-time
+# manual setup), after this layer is applied - the opposite order from every
 # other credential in this tree, where the value is seeded before or beside
 # the manifest that reads it. Until then its ExternalSecret sits in
 # SecretSyncError (deploy/cluster/tailscale/external-secrets/, generated from

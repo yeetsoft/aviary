@@ -1,5 +1,4 @@
-# AERIE-977 - the host itself, and the only place in this silo that reads
-# ${HATCH_HOST}.
+# The host itself, and the only place in this silo that reads ${HATCH_HOST}.
 #
 # One Ingress, every path straight to the pod, no middleware. Upstream serves
 # the board at the origin's root and permanently redirects /apps/hatch/* there
@@ -22,14 +21,14 @@ metadata:
     app.kubernetes.io/component: api
     app.kubernetes.io/part-of: aerie
   annotations:
-    # AE-66 - the only Ingress in this tree that names a third entrypoint. Every
-    # other Ingress names none, which under ../../infrastructure/config/
+    # The only Ingress in this tree that names a third entrypoint. Every other
+    # Ingress names none, which under ../../infrastructure/config/
     # traefik-helmchartconfig.yaml's asDefault leaves it on web and websecure
     # alone; naming all three here is what puts this host on hatch-tailnet
     # too, alongside the house's own two. A new host must not copy this
     # annotation onto its own Ingress - that would serve it on the business
-    # tailnet's hatch-tailnet entrypoint, which is the one thing this story
-    # exists to keep to this host alone.
+    # tailnet's hatch-tailnet entrypoint, and the business tailnet is meant to
+    # reach this host alone.
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure,hatch-tailnet
 spec:
   ingressClassName: traefik
