@@ -48,11 +48,11 @@ spec:
   # presented client-side by these options and the permission check happens
   # client-side against them; ../../../../containers/backup/Dockerfile ends
   # with `USER postgres`, which in postgres:18.4-alpine is uid/gid 70. Mounted
-  # with uid=0 the way the media PVs are, every path here would present as
-  # root-owned and restic would fail its first write with a permission error
-  # that says nothing about mount options. 0770/0660 rather than the media
-  # share's 0775/0664 for the same reason: only the backup and verify jobs
-  # mount this, both as that uid, so nothing needs the `other` bits.
+  # with uid=0, every path here would present as root-owned and restic would
+  # fail its first write with a permission error that says nothing about
+  # mount options. 0770/0660, not something wider: only the backup and
+  # verify jobs mount this, both as that uid, so nothing needs the `other`
+  # bits.
   mountOptions:
     - dir_mode=0770
     - file_mode=0660
@@ -69,10 +69,8 @@ spec:
     volumeHandle: aerie-restic-local
     readOnly: false
     volumeAttributes:
-      # ${RESTIC_LOCAL_SUBPATH} is required where ${MEDIA_LIBRARY_SUBPATH} is
-      # optional (scripts/k3s/cluster-config.json): an unset media subpath
-      # serves nothing, while an unset backup subpath would make the entire
-      # share the restic repository.
+      # ${RESTIC_LOCAL_SUBPATH} is required (scripts/k3s/cluster-config.json):
+      # an unset subpath would make the entire share the restic repository.
       #
       # That last sentence used to end "...which reconciles perfectly", on the
       # premise that Flux expands an unknown token to the empty string and
@@ -90,8 +88,8 @@ spec:
       # Observed 2026-08-23, when this file reached the cluster one Provision 4
       # dispatch ahead of its key. The failure is loud and total rather than
       # silent and partial - no PV is created at all - but it is not free: the
-      # whole data-schema Kustomization stops reconciling and everything
-      # downstream of it (../../apps.yaml) stops with it. **Land a
+      # whole Kustomization this file is part of stops reconciling and
+      # everything downstream of it stops with it. **Land a
       # cluster-config.json key and its Provision 4 dispatch before the
       # manifest that reads it**, the same seed-then-manifest ordering 4b.3
       # established for parameters.json.

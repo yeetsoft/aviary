@@ -72,7 +72,7 @@ local oldBundle = run({
 check("old bundle stays absent", oldBundle["aerie_revision"], nil)
 check("old bundle still names relay", oldBundle["aerie_relay_revision"], SHA)
 
--- A Hyper-V console line (VmConsoleLogsController) is relayed too.
+-- A relayed line naming something other than a web app is relayed too.
 local vm = run({
     kubernetes = { container_image = "ghcr.io/<owner>/aerie-api:20260828025358-" .. SHA },
     State = { Service = "vm-console.node-3" },

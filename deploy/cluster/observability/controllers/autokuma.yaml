@@ -185,7 +185,7 @@ spec:
             # 300ms of the pod restarting.
             - name: AUTOKUMA__FILES__FOLLOW_SYMLINKS
               value: "true"
-            # Default is true (autokuma/src/config.rs's DockerConfig), and on
+            # Default is true (AutoKuma's config.rs, its DockerConfig), and on
             # a machine with no /var/run/docker.sock that costs a failed sync
             # every five seconds - "Socket not found: /var/run/docker.sock",
             # forever, drowning the log this container exists to be read
@@ -200,7 +200,7 @@ spec:
           # httpGet on /health, justified as mirroring "the image's own
           # Dockerfile HEALTHCHECK" - AutoKuma 2.0.0's Dockerfile has no
           # HEALTHCHECK, and its source has no HTTP listener of any kind
-          # (nothing in autokuma/src/ binds a socket or serves /health). The
+          # (nothing in AutoKuma's source binds a socket or serves /health). The
           # probes could therefore only ever fail: kubelet got `connection
           # refused` on every attempt, killed the container on the liveness
           # probe roughly every 30 seconds, and the Deployment never went

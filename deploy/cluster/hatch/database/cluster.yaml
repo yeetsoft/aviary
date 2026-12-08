@@ -3,12 +3,12 @@
 #
 # Every field here is a shape the tree already runs:
 # ../../data/cluster/cluster.yaml carries the reasoning behind the HA and
-# synchronous blocks at length, and ../../photos/database/ is how a tenant's
-# database objects sit together in one layer. Only what differs is annotated
+# synchronous blocks at length, and a tenant's database objects sit together
+# in one layer. Only what differs is annotated
 # below.
 #
 # Why a Cluster of its own rather than a database inside aerie-pg: failure
-# domains. A database shared with the household is a coupling no amount of care
+# domains. A database shared with the platform is a coupling no amount of care
 # in an application removes, and here the application is somebody else's - this
 # tenant's code is not in this repository at all.
 apiVersion: postgresql.cnpg.io/v1
@@ -174,12 +174,13 @@ spec:
   # be a sign one of them is doing something it should not.
   enableSuperuserAccess: false
 
-  # False, matching all three other clusters and for the same reason: the
-  # Cluster-level toggle is deprecated upstream in favour of a hand-written
-  # PodMonitor, and this cluster's scrape is
+  # False, matching every other Cluster in this tree and for the same
+  # reason: the Cluster-level toggle is deprecated upstream in favour of a
+  # hand-written PodMonitor, and this cluster's scrape is
   # ../../observability/config/scrape/cloudnative-pg.yaml - whose
-  # namespaceSelector has included `hatch` since AERIE-967. So this cluster is
-  # scraped, whatever this flag reads like: backend counts, replication lag
+  # namespaceSelector matches every namespace by the cnpg.io/cluster label,
+  # this one included. So this cluster is scraped, whatever this flag reads
+  # like: backend counts, replication lag
   # and the rest are in Grafana's CloudNativePG dashboard under the `hatch`
   # namespace, and that is where the sums in the resources block above are
   # checked against what the cluster is doing.

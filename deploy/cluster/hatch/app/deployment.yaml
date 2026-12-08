@@ -1,10 +1,8 @@
 # AERIE-976 - the instance itself: three replicas of the upstream api image,
 # one per node, behind ../migrate's Job.
 #
-# Every field here is one charts/aerie/templates/api-deployment.yaml already
-# runs and already records the reasoning for, so this file names what it is and
-# points there for why. Two things differ from the chart, and both are the
-# point of this silo: the image is upstream's rather than this repository's,
+# Two things make this silo different from an ordinary tenant, and both are
+# the point of it: the image is upstream's rather than this repository's,
 # and there is no wall.
 apiVersion: apps/v1
 kind: Deployment
@@ -17,14 +15,14 @@ metadata:
     app.kubernetes.io/part-of: aerie
 spec:
   replicas: 3
-  # maxSurge: 0 is not a preference - it is what the DoNotSchedule below makes
-  # mandatory, and the two travel together for the reason the chart's api
-  # Deployment writes out: 3 replicas at maxSkew 1 over 3 nodes fill the spread
-  # exactly, so a surge pod is skew 2 wherever it lands and a hard constraint
-  # refuses to place it. The default maxSurge: 1 / maxUnavailable: 0 would then
-  # wait forever for a fourth pod that can never schedule. Removing one replica
-  # first is what frees a node for its replacement, and the deadlock would
-  # otherwise surface at some later image bump rather than here.
+  # maxSurge: 0 is not a preference - it is what the DoNotSchedule below
+  # makes mandatory, and the two travel together: 3 replicas at maxSkew 1
+  # over 3 nodes fill the spread exactly, so a surge pod is skew 2 wherever
+  # it lands and a hard constraint refuses to place it. The default
+  # maxSurge: 1 / maxUnavailable: 0 would then wait forever for a fourth pod
+  # that can never schedule. Removing one replica first is what frees a
+  # node for its replacement, and the deadlock would otherwise surface at
+  # some later image bump rather than here.
   strategy:
     rollingUpdate:
       maxSurge: 0
@@ -42,17 +40,14 @@ spec:
     spec:
       # No API access of any kind. Stated rather than left to the default,
       # which is true: nothing here reads Kubernetes, and a mounted token is a
-      # credential a compromised process would otherwise be holding. The
-      # chart's api pod has a ServiceAccount because it reads Flux's own status
-      # for GET /api/aerie-revision; this one has nothing of the kind.
+      # credential a compromised process would otherwise be holding.
       automountServiceAccountToken: false
       # **No imagePullSecrets**, the one workload pair in this tree without
       # them: upstream's Hatch packages are public (decided on
       # AERIE-960). A refused pull is upstream's package visibility rather
       # than a missing Secret here - ./image-automation.yaml's footer has it.
       #
-      # DoNotSchedule rather than ScheduleAnyway, as the chart's api Deployment
-      # has carried since the third node arrived: 3 replicas over 3 nodes
+      # DoNotSchedule rather than ScheduleAnyway: 3 replicas over 3 nodes
       # satisfy an even 1-1-1 spread exactly, so the hard constraint costs
       # nothing and stops the scheduler packing two replicas onto one node
       # whenever some other signal outscores an even spread. See the rollout
@@ -87,7 +82,7 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-          # As charts/aerie/values.yaml sizes the same process - an ASP.NET
+          # Sized for the process this image runs - an ASP.NET
           # Core host serving a board and a bundle. The memory limit is 2x the
           # request as every limit in this repository is.
           resources:
@@ -97,8 +92,8 @@ spec:
             limits:
               memory: 768Mi
           env:
-            # Docker, as both the chart's api Deployment and its migrate Job
-            # set, and it reads like a mistake without this note: the image's
+            # Docker, which ../migrate/job.yaml also sets, and it reads like
+            # a mistake without this note: the image's
             # own appsettings.Docker.json carries connection strings naming the
             # compose stack's `db` container. The block below overrides them,
             # because .NET adds the environment provider *after* the JSON
@@ -106,9 +101,9 @@ spec:
             - name: DOTNET_ENVIRONMENT
               value: Docker
             # ASP.NET Core defaults to Server GC, one heap per visible core,
-            # and nothing above sets a CPU limit to narrow that. The chart's
-            # reasoning applies unchanged: this workload is bounded by memory,
-            # not throughput, so workstation GC is what actually uses the
+            # and nothing above sets a CPU limit to narrow that. This
+            # workload is bounded by memory, not throughput, so workstation
+            # GC is what actually uses the
             # requests and limits above instead of growing a server heap per
             # core toward the limit before collecting.
             - name: DOTNET_gcServer
@@ -233,11 +228,10 @@ spec:
           # The readiness probe doubles as the startup probe, so a slow first
           # boot - a pod that came up while its database was still electing a
           # primary - is a startup probe still trying rather than a crash loop.
-          # livenessProbe on /health/live never touches the database: the
-          # chart's note, copied here for the same reason, is that a liveness
-          # probe that checks the database restarts every replica at once
-          # during a failover, which makes the outage longer rather than
-          # shorter.
+          # livenessProbe on /health/live never touches the database: a
+          # liveness probe that checks the database restarts every replica
+          # at once during a failover, which makes the outage longer rather
+          # than shorter.
           startupProbe:
             httpGet:
               path: /health/ready
@@ -257,6 +251,6 @@ spec:
       volumes:
         # readOnlyRootFilesystem above leaves nowhere for .NET's own
         # Path.GetTempPath() writes to land - the same reasoning
-        # ../migrate/job.yaml and the chart both give.
+        # ../migrate/job.yaml gives.
         - name: tmp
           emptyDir: {}

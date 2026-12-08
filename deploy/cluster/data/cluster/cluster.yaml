@@ -94,8 +94,8 @@ spec:
       # retires appsettings.Docker.json's hardcoded user/password.
 
   # The WAL archiver. This one block enables both continuous WAL archiving and
-  # ScheduledBackup base backups (../schema/scheduledbackup.yaml, 4b.10)
-  # through the same plugin. Archiving starts on the primary as soon as the
+  # base backups, through the same plugin, for a ScheduledBackup the
+  # installation declares. Archiving starts on the primary as soon as the
   # Cluster does, which is why ./objectstore.yaml has to exist first.
   plugins:
     - name: barman-cloud.cloudnative-pg.io

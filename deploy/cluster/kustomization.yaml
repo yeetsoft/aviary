@@ -20,28 +20,29 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - infrastructure.yaml
-  # The cluster plan Phase 4: data-cluster -> data-schema, depending on
+  # The cluster plan Phase 4: data-cluster -> data-backup, depending on
   # infra-config the same way infra-config depends on infra-controllers.
   - data.yaml
   # The cluster plan Phase 5b.4: site-source -> site-config, reaching the
-  # private per-installation site repo that 5b.10's apps layer and 5b.12's
-  # image automation both depend on.
+  # private per-installation site repo that 5b.12's image automation
+  # depends on.
   - site.yaml
   # The cluster plan Phase 6b.4: observability-controllers -> observability-
   # config, depending on infra-config the same way data.yaml does - and
-  # deliberately not on apps.yaml in either direction, per that step's note.
+  # deliberately not on an application layer in either direction, per that
+  # step's note.
   - observability.yaml
   # The hatch silo: one standalone Hatch instance, its database and its API.
   # hatch-database -> hatch-migrate -> hatch, depending on infra-config and
   # site-config, with nothing depending on any of the three - the same
-  # containment photos.yaml has, and for a sharper reason: this tenant's
-  # source is another repository entirely, so an edge into it from the app
-  # tier would couple the house's site to a build this repository does not
-  # produce.
+  # containment every top-level layer here has, and for a sharper reason:
+  # this tenant's source is another repository entirely, so an edge into it
+  # from the app tier would couple the house's site to a build this
+  # repository does not produce.
   - hatch.yaml
   # AE-62: the Tailscale Kubernetes operator. Depends on infra-config and
-  # nothing else, and nothing depends on it - the same containment photos.yaml
-  # and hatch.yaml have, for a sharper reason again: its OAuth credential
+  # nothing else, and nothing depends on it - the same containment every
+  # top-level layer here has, for a sharper reason again: its OAuth credential
   # arrives by hand, after AE-63, so the layer that waits for it must be one
   # nothing else waits on. See tailscale.yaml's own header.
   - tailscale.yaml

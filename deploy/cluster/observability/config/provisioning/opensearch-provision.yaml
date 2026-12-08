@@ -4,9 +4,9 @@
 # (6b.13) is Finding 6's second half, the same shape one directory tenant
 # over.
 #
-# A CronJob, not a Job - the same tension
-# ../../../data/schema/restore-job.yaml resolved the other way, and the
-# difference is the reason: that Job is a one-shot with consequences, invoked
+# A CronJob, not a Job - the same tension a restore job resolves the other
+# way, and the difference is the reason: that Job is a one-shot with
+# consequences, invoked
 # deliberately by a human (`kubectl create job --from=`). These three scripts
 # are not - the compose comments they came from say three times that they
 # converge on *every* deploy, and a Job's immutable pod template means Flux

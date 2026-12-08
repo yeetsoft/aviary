@@ -34,11 +34,11 @@ metadata:
     # tailnet, with the machine's tailnet address as <ADDR>:
     #
     #   curl -sk -o /dev/null -w '%{http_code}\n' --resolve ${HATCH_HOST}:443:<ADDR> https://${HATCH_HOST}/
-    #   curl -sk -o /dev/null -w '%{http_code}\n' --resolve home.${DOMAIN}:443:<ADDR> https://home.${DOMAIN}/
+    #   curl -sk -o /dev/null -w '%{http_code}\n' --resolve metrics.${DOMAIN}:443:<ADDR> https://metrics.${DOMAIN}/
     #
     # The first prints Hatch's own answer - a 200 or a redirect to sign in.
-    # The second prints 404, or fails outright; it must never print what the
-    # family app would.
+    # The second prints 404, or fails outright; it must never print what
+    # that host would.
 spec:
   type: ClusterIP
   selector:

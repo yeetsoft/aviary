@@ -12,7 +12,7 @@
 # New-ExternalSecrets.ps1 for why a block with 'path' is allowed to be
 # 'required: false').
 #
-# Every other top-level layer - ./photos.yaml, ./hatch.yaml -
+# Every other top-level layer - ./hatch.yaml among them -
 # depends on infra-config and on nothing else, so that one unseeded credential
 # cannot reach past this layer: nothing here is a dependency of anything else
 # in the tree. The alternative - rendering into infra-config, which `wait:
@@ -29,7 +29,7 @@
 # ---------------------------------------------------------------------------
 # One Kustomization, not two
 #
-# Unlike ./photos.yaml's database/app split, there is no database here: the
+# Unlike a tenant with a database/app split, there is no database here: the
 # operator is one Deployment from one HelmRelease. No ${...} token appears
 # anywhere under deploy/cluster/tailscale/ either - nothing here is
 # per-installation - so, unlike every file this one otherwise follows the
@@ -42,10 +42,9 @@ metadata:
 spec:
   interval: 10m
   retryInterval: 1m
-  # 10m, photos.yaml's photos-database number rather than its 15m photos
-  # number: this brings up one HelmRelease with no database beneath it, a
-  # closer match to a cold-pull of a small operand than to photos' three
-  # replicas behind a user-facing Deployment.
+  # 10m, not 15m: this brings up one HelmRelease with no database beneath
+  # it, a closer match to a cold-pull of a small operand than to a
+  # user-facing Deployment with several replicas behind it.
   timeout: 10m
   dependsOn:
     # For External Secrets' types (the ExternalSecret CRD) and the

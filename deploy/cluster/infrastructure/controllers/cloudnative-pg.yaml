@@ -170,7 +170,7 @@ spec:
       # cnpg-system, not for the Postgres instances this operator manages -
       # and the operator's own reconcile-loop metrics were never the point.
       # What 6b.6 actually needed was a PodMonitor over the instance pods
-      # themselves, in `aerie`, which it added by hand at
+      # themselves, in every namespace, which it added by hand at
       # ../../observability/config/scrape/cloudnative-pg.yaml rather than by
       # flipping this value - see that file's own comment for why a
       # hand-written object was the answer even after the CRD this flag needs

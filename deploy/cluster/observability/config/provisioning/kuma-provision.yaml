@@ -5,8 +5,7 @@
 #
 # Image built by ../../../../../.github/workflows/publish.yml from
 # ../../../../../containers/kuma-provision/, pinned here to :latest by hand -
-# deliberately **not** an ImagePolicy/ImageRepository
-# (../../../apps/automation/image-repositories.yaml), because that automation
+# deliberately **not** an ImagePolicy/ImageRepository, because that automation
 # exists for images that change with the app and this script changes twice a
 # year. Bump the tag here by hand when it does. Same precedent as
 # ../../../data/backup/backup-cronjob.yaml's aviary-backup:latest pin.

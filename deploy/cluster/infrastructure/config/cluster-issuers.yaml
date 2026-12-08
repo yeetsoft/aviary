@@ -58,8 +58,8 @@
 # The first solver's IAM user is the one Caddy already uses
 # (scripts/secrets/parameters.json: "Same IAM user Caddy uses today"); the
 # second solver's is a user of its own in the account that owns the hatch
-# host's zone. Both are scoped per docs/reverse-proxy-architecture.md to
-# `_acme-challenge.*` TXT records on their one hosted zone. cert-manager needs
+# host's zone. Both are scoped to `_acme-challenge.*` TXT records on their
+# one hosted zone. cert-manager needs
 # three actions on top of nothing: route53:ChangeResourceRecordSets and
 # route53:ListResourceRecordSets on that zone, and route53:GetChange on
 # arn:aws:route53:::change/* - the last because changeRecord polls the change id

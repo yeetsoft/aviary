@@ -19,8 +19,8 @@
 # hand-written scrape and alert object in 6b.6 and 6b.8 depends on that
 # boundary holding.
 #
-# **No dependsOn between this file and ./apps.yaml, in either direction, and
-# that is deliberate**. A Kuma monitor pointed
+# **No dependsOn between this file and an application layer, in either
+# direction, and that is deliberate**. A Kuma monitor pointed
 # at a Service the app tier hasn't created yet is a red monitor, which is a
 # correct report, not a broken one - and the app tier does not need to be
 # observed in order to run. An edge here would serialize two independent

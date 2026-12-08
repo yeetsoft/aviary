@@ -1,45 +1,35 @@
 # The hatch silo: one standalone Hatch instance, database and API, on the
-# house cluster. Not the `hatch.${DOMAIN}` module that ships inside
-# Aerie.Api - that one stays where it is and nothing here touches it. This
-# silo runs the product's own build, from the product's own repository and its
-# own images, against a database of its own.
+# house cluster. This silo runs the product's own build, from the product's
+# own repository and its own images, against a database of its own.
 #
 # ---------------------------------------------------------------------------
-# Why this is a top-level layer and not a directory inside ./apps
+# Why a top-level layer
 #
-# The argument ./photos.yaml makes about Immich, and a second that is this
-# tenant's own:
-#
-#   - ./apps.yaml carries `wait: true` and holds the family's own site tier. A
-#     Hatch that will not converge - a migration that fails, an image tag
-#     upstream has not published yet - must not be able to hold the house's
-#     HelmRelease NotReady. Inside ./apps it would be exactly that, and this
-#     tenant's failure modes are not in this repository's hands at all.
-#   - The source is another repository. Everything in ./apps is built from
-#     this tree; this silo tracks upstream's `main` and follows its image
-#     tags. A tenant whose code Aerie does not own gets the containment a
-#     layer of its own is for, rather than being nested inside a layer it has
-#     nothing to do with.
+# A Hatch that will not converge - a migration that fails, an image tag
+# upstream has not published yet - must not be able to hold another layer
+# NotReady. And its source is another repository: this silo tracks
+# upstream's `main` and follows its own image tags rather than this
+# repository's, so it gets the containment a layer of its own is for,
+# instead of being nested inside a layer whose failure modes it does not
+# share and whose build it has nothing to do with.
 #
 # ---------------------------------------------------------------------------
-# Three Kustomizations, where ./photos.yaml has two
+# Three Kustomizations: database, one-shot migration, app
 #
 # hatch-database is the data half: the CNPG Cluster, its WAL destination, the
 # databases and the nightly base backup. hatch is the application half: the
 # Deployment, its Service, the path-rewrite Middleware, the Ingress and the
-# image automation. Between them, and unlike photos, a third: hatch-migrate,
-# one Job running the api image in its migration mode.
+# image automation. Between them, a third: hatch-migrate, one Job running
+# the api image in its migration mode.
 #
-# That middle layer is the difference, and the reason is replica count rather
-# than taste. A migration in an init container is correct for a
+# That middle layer exists because replica count rules out an init
+# container. A migration in an init container is correct for a
 # single-replica Deployment and wrong for this one: every replica runs the
 # init container, so a migration there is either serialized behind a
 # one-at-a-time rollout or run concurrently by three pods against one
 # database. This API runs three replicas, so the migration is hoisted out into
 # a layer of its own, where it runs exactly once and `wait: true` on it is
-# what the application half's dependsOn means. ../cluster/data/schema is the
-# same shape for the same reason: one-shot Jobs against a database that is
-# already up, split from the layer that brought it up.
+# what the application half's dependsOn means.
 #
 # Each of the three lands with a story of its own. This file and the three
 # directories it points at are AERIE-962; ../cluster/hatch/database is filled
@@ -52,7 +42,7 @@ metadata:
 spec:
   interval: 10m
   retryInterval: 1m
-  # 10m, matching photos-database and data-cluster: this brings up a Postgres
+  # 10m, matching data-cluster: this brings up a Postgres
   # primary from a cold local-path PVC and, on a first reconcile, pulls the
   # operand image before it can start.
   timeout: 10m
@@ -87,11 +77,10 @@ metadata:
 spec:
   interval: 10m
   retryInterval: 1m
-  # 5m, matching data-schema - the one other layer in the tree that is nothing
-  # but one-shot Jobs against a database that is already up. Shorter than
-  # either neighbour on purpose: the database is Ready before this starts, and
-  # a migration still running at five minutes is a migration to go and look at
-  # rather than one to keep waiting on.
+  # 5m, shorter than either neighbour on purpose: this is nothing but a
+  # one-shot Job against a database that is already up, so the database is
+  # Ready before this starts, and a migration still running at five minutes
+  # is a migration to go and look at rather than one to keep waiting on.
   timeout: 5m
   dependsOn:
     # The database, and site-config. site-config is here for one value:
@@ -152,7 +141,7 @@ metadata:
 spec:
   interval: 10m
   retryInterval: 1m
-  # 15m, matching photos and apps: a first pull of an image nothing on the
+  # 15m: a first pull of an image nothing on the
   # node has seen, then three replicas spread across three nodes reaching
   # Ready against a readiness probe that touches the database.
   timeout: 15m

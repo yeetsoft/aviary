@@ -11,10 +11,8 @@
 --
 -- Loaded into the cluster as a ConfigMap by ./kustomization.yaml's
 -- configMapGenerator and run by ./quartz-ddl-job.yaml. It is a copy rather
--- than a translation: this is byte-identical to
--- ../../data/schema/quartz-ddl.sql, which lifted the same DDL out of the same
--- upstream script for Aerie's own Hatch module, and whose header carries the
--- upstream reference this ultimately comes from
+-- than a translation: the DDL was lifted straight out of pginit.sql, whose
+-- own header carries the upstream reference this ultimately comes from
 -- (quartznet's database/tables/tables_postgres.sql).
 --
 -- Every CREATE TABLE/INDEX below carries IF NOT EXISTS, which is what makes

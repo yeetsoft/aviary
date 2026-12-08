@@ -7,14 +7,11 @@
 # /apps/hatch/ - and the `hatch-direct` Ingress that kept /apps and /api off it
 # - are gone: with both in place every page answered a 301 to itself.
 #
-# **No auth middleware anywhere here**, which is the one place this silo parts
-# company with every other hostname in the house. Not because the host is open:
+# **No auth middleware anywhere here.** Not because the host is open:
 # the wall is up (Auth__Enabled in ./deployment.yaml), and Hatch enforces it
-# itself, in process, with its own Google sign-in and its own API keys. The
-# house's forward-auth would be a second wall whose cookie Hatch cannot read
-# and whose challenge a `hatch` runner, carrying only a key, cannot answer.
-# Every other Ingress in this tree carries an annotation whose absence would be
-# a silent open route; here the route is closed by the pod.
+# itself, in process, with its own Google sign-in and its own API keys. A
+# forward-auth would be a second wall whose cookie Hatch cannot read
+# and whose challenge a key-only runner cannot pass.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
