@@ -111,6 +111,15 @@
       "description": "A personal access token with contents:read and nothing else, for Flux to clone the repository it reconciles from. Needed only when that repository is private. Leave it unset for a public one."
     },
     {
+      "name": "TAILSCALE_AUTH_KEY",
+      "kind": "secret",
+      "required": false,
+      "readBy": [
+        { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
+      ],
+      "description": "Reusable, tagged Tailscale auth key for the subnet router, which runs directly on each Hyper-V host (set up by provision-0-new-node.yml) rather than in the cluster - a subnet router advertising the LAN belongs on a machine with the LAN interface."
+    },
+    {
       "name": "VM_LOG_SHIPPER_TOKEN",
       "kind": "secret",
       "required": false,

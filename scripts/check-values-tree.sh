@@ -211,7 +211,7 @@ script_reads=""
 while IFS= read -r rel; do
   [ -z "$rel" ] && continue
   names=$({ grep -E 'Get-AerieSourcedValue' "$root/$rel" || true; } \
-    | { grep -oE "-Name[[:space:]]+'[A-Za-z0-9_]+'" || true; } \
+    | { grep -oE -- "-Name[[:space:]]+'[A-Za-z0-9_]+'" || true; } \
     | sed -E "s/^-Name[[:space:]]+'([A-Za-z0-9_]+)'\$/\1/")
   while IFS= read -r name; do
     [ -z "$name" ] && continue

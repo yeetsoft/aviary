@@ -1,0 +1,9 @@
+# Fixture for scripts/check-values-tree.sh. Substitutes a declared key
+# (SEEDED_CLUSTER_KEY) and a token no map declares (UNDECLARED_TOKEN).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fixture
+data:
+  seeded: ${SEEDED_CLUSTER_KEY}
+  undeclared: ${UNDECLARED_TOKEN}

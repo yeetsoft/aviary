@@ -1,0 +1,7 @@
+{
+  "comment": ["Fixture for scripts/check-values-tree.sh. Invented names only."],
+  "keys": [
+    { "key": "SEEDED_CLUSTER_KEY", "env": "SEEDED_CLUSTER_KEY", "githubSource": "SEEDED_CLUSTER_KEY", "githubKind": "variable" },
+    { "key": "ORPHAN_CLUSTER_KEY", "env": "ORPHAN_CLUSTER_KEY", "githubSource": "ORPHAN_CLUSTER_KEY", "githubKind": "variable" }
+  ]
+}

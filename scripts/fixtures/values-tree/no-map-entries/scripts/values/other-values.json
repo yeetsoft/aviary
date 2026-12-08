@@ -1,0 +1,6 @@
+{
+  "comment": ["Fixture for scripts/check-values-tree.sh. Invented names only."],
+  "values": [
+    { "name": "A_VALUE", "kind": "variable" }
+  ]
+}

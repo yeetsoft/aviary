@@ -112,7 +112,6 @@ and [`docs/seam.md`](seam.md).
 | `/aerie/longhorn/backup-s3-access-key-id` | Longhorn backup target | 8 |
 | `/aerie/longhorn/backup-s3-secret-access-key` | Longhorn backup target | 8 |
 | `/aerie/kiosk/wifi-password` | kiosk provisioning QR | 3 |
-| `/aerie/tailscale/auth-key` | subnet router, if it follows the stack in | 5 |
 | `/aerie/tailscale-operator/client-id` | Tailscale Kubernetes operator, business tailnet | - |
 | `/aerie/tailscale-operator/client-secret` | Tailscale Kubernetes operator, business tailnet | - |
 
@@ -153,7 +152,7 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `logging/vm-log-shipper-token` | `vm-log-shipper` in `aerie`, key `token` | Phase 3b.6 |
 | `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
-| `backup/*`, `postgres/wal-s3-*`, `kiosk/wifi-password`, `tailscale/auth-key` | none yet | the phase that creates the workload reading them |
+| `backup/*`, `postgres/wal-s3-*`, `kiosk/wifi-password` | none yet | the phase that creates the workload reading them |
 | `tailscale-operator/client-id`, `tailscale-operator/client-secret` | `operator-oauth` in `tailscale`, keys `client_id` / `client_secret` — rendered into that layer, not here, via `path` (below) | AE-65 |
 
 A credential *pair* is one Secret with two keys, not two Secrets: the two halves
