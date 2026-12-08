@@ -1,1 +1,5 @@
 A domain that is neither a placeholder nor a vendor host: mycustomdomain.biz
+An older generic top-level domain: mycustomdomain.info
+A country top-level domain: mycustomdomain.de
+A newer generic top-level domain: mycustomdomain.family
+A host beside names the scan allows: see notes.md and https://github.com/x, then mycustomdomain.xyz

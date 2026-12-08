@@ -83,9 +83,11 @@ portability:
 # refuses - this proves the scan is actually refusing something, before the
 # platform tree below is trusted to be clean.
 scan-fixture:
-	set -euo pipefail; \
-	if bash scripts/check-household-values.sh -- scripts/fixtures/household-values; then \
-		echo "check-household-values.sh passed on scripts/fixtures/household-values/, which seeds one value of every shape it refuses - the guard is not refusing anything." >&2; \
+	set -uo pipefail; \
+	output=$$(bash scripts/check-household-values.sh -- scripts/fixtures/household-values 2>&1) && status=0 || status=$$?; \
+	if [ "$$status" -ne 1 ]; then \
+		echo "check-household-values.sh exited $$status against scripts/fixtures/household-values/, which seeds one value of every shape it refuses - expected exactly 1 (refused), not a pass (0) or the script failing on itself (2 or 3):" >&2; \
+		echo "$$output" >&2; \
 		exit 1; \
 	fi; \
 	echo "Fixture refused, as expected."

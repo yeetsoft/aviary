@@ -1,0 +1,7 @@
+example.com
+charts.jetstack.io
+notes.md
+github.event.repository.name
+metadata.name
+Exception.Message
+cloudbase.it

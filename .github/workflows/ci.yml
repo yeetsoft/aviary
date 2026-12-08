@@ -96,3 +96,24 @@ jobs:
 
       - name: Scan every commit's platform tree for household values
         run: make scan-history
+
+  # The only proof the domain shape's ~1,435-way TLD alternation and `git
+  # grep -o` behave the same under Apple's git and grep as they do on the
+  # hosted Linux runner above.
+  household-values-macos:
+    timeout-minutes: 10
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: The scan refuses the seeded fixture
+        run: make scan-fixture
+
+      - name: Scan the platform tree for household values
+        run: make scan
+
+      - name: Scan every commit's platform tree for household values
+        run: make scan-history
