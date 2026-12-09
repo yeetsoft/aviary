@@ -92,6 +92,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
+. (Join-Path $PSScriptRoot '..\lib\AerieOpenSearchHealth.ps1')
 
 $script:StageNumber = 0
 function Write-Stage {
@@ -601,7 +602,9 @@ try {
         'printf ''\n--- osindices\n'''
         "sudo k3s kubectl get --raw '/api/v1/namespaces/observability/services/opensearch-cluster-master:9200/proxy/_cat/indices/aerie-logs-*?format=json' 2>/dev/null || echo []"
         'printf ''\n--- osallindices\n'''
-        "sudo k3s kubectl get --raw '/api/v1/namespaces/observability/services/opensearch-cluster-master:9200/proxy/_cat/indices?format=json&h=index,health,status,pri,rep' 2>/dev/null || echo []"
+        "sudo k3s kubectl get --raw '/api/v1/namespaces/observability/services/opensearch-cluster-master:9200/proxy/_cat/indices?format=json&h=index,health,status,pri,rep&expand_wildcards=all' 2>/dev/null || echo []"
+        'printf ''\n--- osshards\n'''
+        "sudo k3s kubectl get --raw '/api/v1/namespaces/observability/services/opensearch-cluster-master:9200/proxy/_cat/shards?format=json&h=index,shard,prirep,state,unassigned.reason' 2>/dev/null || echo []"
         'printf ''\n--- oslogsample\n'''
         "sudo k3s kubectl get --raw '/api/v1/namespaces/observability/services/opensearch-cluster-master:9200/proxy/aerie-logs-*/_search?size=200&_source=service,kubernetes.container_name' 2>/dev/null || echo {}"
         'printf ''\n--- osismpolicy\n'''
@@ -638,6 +641,7 @@ try {
     $osHealth = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'oshealth'
     $osIndices = @(ConvertFrom-ProbeJsonArray -Output $probe.StdOut -Name 'osindices')
     $osAllIndices = @(ConvertFrom-ProbeJsonArray -Output $probe.StdOut -Name 'osallindices')
+    $osShards = @(ConvertFrom-ProbeJsonArray -Output $probe.StdOut -Name 'osshards')
     $osLogSample = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'oslogsample'
     $osIsmPolicyExists = (Get-ProbeSection -Output $probe.StdOut -Name 'osismpolicy').Trim() -eq 'yes'
     $osIndexTemplateExists = (Get-ProbeSection -Output $probe.StdOut -Name 'osindextemplate').Trim() -eq 'yes'
@@ -925,14 +929,16 @@ try {
         # existing indices too), while a dot-prefixed plugin index means
         # something this tree does not own and would have sent the same
         # operator down the wrong path entirely.
-        $unhealthy = @($osAllIndices | Where-Object { [string](Get-Field $_ 'health') -and [string](Get-Field $_ 'health') -ne 'green' })
-        if ($unhealthy.Count -gt 0) {
-            $named = @($unhealthy | ForEach-Object { "$([string](Get-Field $_ 'index')) ($([string](Get-Field $_ 'health')), rep=$([string](Get-Field $_ 'rep')))" })
-            $detail = "$osStatus, not green - $($named -join '; ')"
-        }
-        else {
-            $detail = "$osStatus, not green - no index reports a non-green health, so the cause is cluster-level (unassigned shards with no index to name, or _cat/indices was unreadable)"
-        }
+        #
+        # The second version still said "cluster-level" and stopped there,
+        # because _cat/indices omits hidden indices by default and _cluster/health
+        # does not: a hidden index with a replica this one-node cluster cannot
+        # allocate held it yellow with nothing to name. The index list now asks
+        # for every kind (expand_wildcards=all), counts a blank health as not
+        # green, and falls back to the unassigned shards themselves.
+        # scripts/lib/AerieOpenSearchHealth.ps1 builds the sentence, so it is
+        # tested without a cluster.
+        $detail = Get-AerieOpenSearchHealthDetail -Status $osStatus -Indices $osAllIndices -Shards $osShards
         Add-Check -Step '6b.15' -Name 'OpenSearch cluster health (6b.9)' -Status 'Fail' -Detail $detail
     }
     else {

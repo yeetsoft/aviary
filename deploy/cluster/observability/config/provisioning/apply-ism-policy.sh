@@ -1,7 +1,8 @@
 #!/bin/sh
 # One-shot: applies the aerie-log-retention ISM policy so log indices
 # autodelete instead of growing unbounded, and converges the replica count on
-# the plugin's own config index. Copied from the old compose stack's
+# the plugin's own indices (its config index and its managed-index history
+# indices). Copied from the old compose stack's
 # containers/opensearch-provision/apply-ism-policy.sh, deleted with the rest
 # of that path in 7b.9 and reachable in git history -
 # see ./kustomization.yaml for why this is a real file rather than a string
@@ -16,8 +17,8 @@
 # comment with the number and the date it was taken.
 #
 # Safe to run on every deploy: checks whether the policy already exists
-# before creating it, and the settings update at the end assigns a value the
-# index usually already holds, so re-runs are no-ops either way.
+# before creating it, and the settings updates at the end assign values the
+# indices usually already hold, so re-runs are no-ops either way.
 set -eu
 
 # No `$${OPENSEARCH_URL:-http://opensearch:9200}` fallback here, and this is
@@ -47,6 +48,11 @@ POLICY_ID="aerie-log-retention"
 # below and of nothing else, which is why converging it belongs in this
 # script rather than in ./apply-index-template.sh next door.
 CONFIG_INDEX=".opendistro-ism-config"
+# The plugin's audit trail of what it did to each managed index. Unlike
+# $CONFIG_INDEX it is a rolling series, one index per day behind a write
+# alias, and the plugin creates every one itself. It is hidden, which is the
+# whole reason it needs its own call below: see the comment there.
+HISTORY_INDEX_PATTERN=".opendistro-ism-managed-index-history-*"
 # 30 attempts at 5s is 150s, unchanged from the compose original and ample.
 # A brand-new pod does get one refused connection before
 # ../../controllers/opensearch.yaml's opensearch-restrict-ingress NetworkPolicy
@@ -128,22 +134,72 @@ fi
 # materialised its index yet - is a 200 rather than a 404 that would fail the
 # `&&` chain in ../opensearch-provision.yaml. Convergence then happens on the
 # next hourly tick, which is the whole reason that CronJob is a CronJob.
-attempt=1
-while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
-  settings_status=$(curl -s -o /tmp/ism-config-settings-response.json -w '%{http_code}' -X PUT \
-    "$OPENSEARCH_URL/$CONFIG_INDEX/_settings?ignore_unavailable=true&expand_wildcards=open,closed" \
-    -H 'Content-Type: application/json' \
-    -d '{"index":{"number_of_replicas":0}}' || echo 000)
+# $1 url, $2 request body, $3 what to call it in the log. PUT this until it
+# takes or the budget runs out, the same 150s window as above. Three calls
+# below want exactly that, and a failure of any of them must fail the script
+# so the Job retries, rather than reporting a convergence that did not happen.
+put_with_retry() {
+  url=$1
+  body=$2
+  label=$3
+  attempt=1
 
-  if [ "$settings_status" = "200" ]; then
-    echo "applied number_of_replicas: 0 to $CONFIG_INDEX"
-    exit 0
-  fi
+  while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+    status=$(curl -s -o /tmp/ism-settings-response.json -w '%{http_code}' -X PUT \
+      "$url" -H 'Content-Type: application/json' -d "$body" || echo 000)
 
-  echo "[$attempt/$MAX_ATTEMPTS] failed to set replicas on $CONFIG_INDEX (HTTP $settings_status): $(cat /tmp/ism-config-settings-response.json 2>/dev/null || true)"
-  attempt=$((attempt + 1))
-  sleep "$RETRY_DELAY_SECONDS"
-done
+    if [ "$status" = "200" ]; then
+      echo "applied $label"
+      return 0
+    fi
 
-echo "giving up on $CONFIG_INDEX after $MAX_ATTEMPTS attempts"
-exit 1
+    echo "[$attempt/$MAX_ATTEMPTS] failed to apply $label (HTTP $status): $(cat /tmp/ism-settings-response.json 2>/dev/null || true)"
+    attempt=$((attempt + 1))
+    sleep "$RETRY_DELAY_SECONDS"
+  done
+
+  echo "giving up on $label after $MAX_ATTEMPTS attempts"
+  return 1
+}
+
+put_with_retry \
+  "$OPENSEARCH_URL/$CONFIG_INDEX/_settings?ignore_unavailable=true&expand_wildcards=open,closed" \
+  '{"index":{"number_of_replicas":0}}' \
+  "number_of_replicas: 0 to $CONFIG_INDEX"
+
+# The same fault, one level further out. The plugin also writes a history
+# index of its own (daily, `...-history-<date>-<n>`), created hidden and with
+# a replica count read from its own setting, which defaults to 1. A one-node
+# cluster can never allocate that replica either, and because the index is
+# hidden it escaped every check made so far: `_cat/indices` omits hidden
+# indices unless asked for them, and the settings PUTs above and in
+# ./apply-index-template.sh named only `open,closed`. `_cluster/health` counts
+# hidden indices regardless, so the cluster read yellow with no index to name,
+# which is what 6b.15's OpenSearch health check reported. That attribution is
+# inferred from the symptom, not read off a live cluster; the check now lists
+# unassigned shards by name, so if this is not the whole story, its next
+# failure says which index is left.
+#
+# expand_wildcards names `hidden` for that reason, and allow_no_indices and
+# ignore_unavailable so a fresh installation, where the plugin has not yet
+# written its first history index, is a 200 and not a 404. The next hourly
+# tick converges it, as for $CONFIG_INDEX.
+put_with_retry \
+  "$OPENSEARCH_URL/$HISTORY_INDEX_PATTERN/_settings?allow_no_indices=true&ignore_unavailable=true&expand_wildcards=open,closed,hidden" \
+  '{"index":{"number_of_replicas":0}}' \
+  "number_of_replicas: 0 to existing $HISTORY_INDEX_PATTERN indices"
+
+# Existing indices are only half of it: the plugin rolls over to a fresh
+# history index every day, and a PUT to existing ones converges nothing that
+# has not been created yet. Left alone, each new one would sit yellow for up
+# to an hour, until the next tick. This is the plugin's own setting
+# (plugins.index_state_management.history.number_of_replicas, dynamic; the
+# name was read from the plugin's source, not assumed) and it is what the
+# plugin builds each new history index from, so a new one is born with no
+# replica to allocate. Persistent, so it survives a full cluster restart.
+put_with_retry \
+  "$OPENSEARCH_URL/_cluster/settings" \
+  '{"persistent":{"plugins.index_state_management.history.number_of_replicas":0}}' \
+  "persistent setting plugins.index_state_management.history.number_of_replicas: 0"
+
+exit 0
