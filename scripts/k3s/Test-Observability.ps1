@@ -93,6 +93,7 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieOpenSearchHealth.ps1')
+. (Join-Path $PSScriptRoot '..\lib\AerieFluxAlertEvents.ps1')
 
 $script:StageNumber = 0
 function Write-Stage {
@@ -1145,6 +1146,9 @@ try {
         'sudo k3s kubectl -n flux-system get providers.notification.toolkit.fluxcd.io grafana -o json 2>/dev/null || echo {}'
         'printf ''\n--- fluxalert\n'''
         'sudo k3s kubectl -n flux-system get alerts.notification.toolkit.fluxcd.io grafana-annotations -o json 2>/dev/null || echo {}'
+        # Kind and reason only: the Alert's own name is filtered in Get-AerieAlertDispatchVerdict.
+        'printf ''\n--- alertevents\n'''
+        'sudo k3s kubectl -n flux-system get events --field-selector involvedObject.kind=Alert,reason=NotificationDispatchFailed -o json 2>/dev/null || echo {}'
         'printf ''\n--- annotationssecret\n'''
         'sudo k3s kubectl -n flux-system get secret grafana-annotations -o jsonpath={.metadata.name} 2>/dev/null || true'
         'printf ''\n--- policymetric\n'''
@@ -1164,6 +1168,7 @@ try {
         $deliveryDashboard = ConvertFrom-ProbeJson -Output $deliveryProbe.StdOut -Name 'deliverydashboard'
         $fluxProvider = ConvertFrom-ProbeJson -Output $deliveryProbe.StdOut -Name 'fluxprovider'
         $fluxAlert = ConvertFrom-ProbeJson -Output $deliveryProbe.StdOut -Name 'fluxalert'
+        $alertEvents = ConvertFrom-ProbeJson -Output $deliveryProbe.StdOut -Name 'alertevents'
         $annotationsSecretName = (Get-ProbeSection -Output $deliveryProbe.StdOut -Name 'annotationssecret').Trim()
         $policyMetric = ConvertFrom-ProbeJson -Output $deliveryProbe.StdOut -Name 'policymetric'
 
@@ -1274,8 +1279,13 @@ try {
         # release (scripts/versions.json flux.version) declare
         # `subresources: {}` and no status schema, so notification-controller
         # has nowhere to write a condition. Presence and spec are all the
-        # cluster can show. Whether events reach Grafana is provable only by an
-        # annotation appearing there, which this read-only gate deliberately
+        # cluster can show. Delivery is visible after all, as the Warning event
+        # notification-controller records on the Alert whenever a dispatch or a
+        # send fails, a Grafana 401 among them, with the token masked
+        # (notification-controller v1.9.3, internal/server/event_handlers.go).
+        # A Pass there means nothing failed within the event TTL, about an
+        # hour. It does not prove an attempt was made: only an annotation
+        # appearing in Grafana does, which this read-only gate deliberately
         # cannot ask (see the comment at the top of this stage).
         #
         # Only what the platform declares is asserted. eventSources and the
@@ -1291,6 +1301,8 @@ try {
         if ($alertDeclared -and @(Get-Path $fluxAlert 'spec.eventSources' | Where-Object { $_ }).Count -eq 0) {
             Add-Check -Step 'D1.3' -Name 'Alert grafana-annotations watches something (1.3)' -Status 'Fail' -Detail 'spec.eventSources is empty - no event can reach the Provider'
         }
+        $dispatch = Get-AerieAlertDispatchVerdict -EventList $alertEvents -AlertName 'grafana-annotations'
+        Add-Check -Step 'D1.3' -Name 'Alert grafana-annotations delivers (1.3)' -Status $(if ($dispatch.Passed) { 'Pass' } else { 'Fail' }) -Detail $dispatch.Detail
     }
 
     # ---------------------------------------------------------------- #

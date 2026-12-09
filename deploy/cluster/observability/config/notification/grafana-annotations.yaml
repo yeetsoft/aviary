@@ -21,7 +21,8 @@
 #
 # Neither kind carries a status in v1beta3, so `kubectl get` cannot show that
 # either has reconciled. The check in scripts/k3s/Test-Observability.ps1 asks
-# only whether the objects are declared, not whether they work.
+# whether the objects are declared, and also reads the delivery failures
+# notification-controller records as Warning events on the Alert.
 #
 # API versions are not uniform across this group and the mismatch is upstream's,
 # not a typo: Alert and Provider are v1beta3, while Receiver (Phase 2 of the
@@ -63,7 +64,8 @@ spec:
     # The key inside it must be `token` - with `username`/`password` the
     # provider does basic auth instead, and a Grafana service-account token is
     # not a password, so the failure is a 401 on every event and a Provider
-    # that looks healthy.
+    # that looks healthy. The 401 shows up only as a NotificationDispatchFailed
+    # Warning event on the Alert, which Test-Observability.ps1 D1.3 reads.
     name: grafana-annotations
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1beta3

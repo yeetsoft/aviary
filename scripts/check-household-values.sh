@@ -132,7 +132,7 @@ github_pattern=$(printf '%s|' "${github_contexts[@]}")
 github_pattern="${github_pattern%|}"
 
 # Field paths this tree writes, as a dotted path's first label.
-field_paths=(kubernetes cm safe entry stem ctx labels metadata service spec traefik valueFrom defaults capacity entryPoint entryPoints)
+field_paths=(kubernetes cm safe entry stem ctx labels metadata service spec traefik valueFrom defaults capacity entryPoint entryPoints involvedObject)
 field_pattern=$(printf '%s|' "${field_paths[@]}")
 field_pattern="${field_pattern%|}"
 
