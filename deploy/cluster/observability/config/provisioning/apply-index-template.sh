@@ -151,11 +151,14 @@ put_with_retry \
 # installation - template applied, fluent-bit not yet through its first
 # flush, so nothing matches the wildcard - is a 200 and not a 404 that fails
 # the `&&` chain in ../opensearch-provision.yaml before
-# ./create-index-pattern.sh ever runs. expand_wildcards covers closed indices
-# too: nothing closes one today (./apply-ism-policy.sh only deletes), but a
-# closed index still reports its replica count into cluster health, so
-# skipping it would leave exactly the yellow this call exists to clear.
+# ./create-index-pattern.sh ever runs. expand_wildcards names closed and
+# hidden as well as open (a wildcard reaches open indices only unless told more): nothing
+# closes an index today (./apply-ism-policy.sh only deletes), but a closed or a
+# hidden index still reports its replica count into cluster health, so
+# skipping either would leave exactly the yellow this call exists to clear.
+# aerie-logs-* are not hidden today; `hidden` is here so that stays true if
+# one ever is, and so this matches ./apply-ism-policy.sh's calls.
 put_with_retry \
-  "$OPENSEARCH_URL/$INDEX_PATTERN/_settings?allow_no_indices=true&ignore_unavailable=true&expand_wildcards=open,closed" \
+  "$OPENSEARCH_URL/$INDEX_PATTERN/_settings?allow_no_indices=true&ignore_unavailable=true&expand_wildcards=open,closed,hidden" \
   "$REPLICA_BODY" \
   "number_of_replicas: 0 to existing $INDEX_PATTERN indices"
