@@ -445,10 +445,13 @@ try {
         # both. It inherits PGHOST/PGPORT/PGUSER/PGPASSWORD from this same
         # pod template - the credential the nightly dump itself connects
         # with - so this needs no credential of its own.
+        #
+        # Its stderr is kept, not discarded, so a missing script, a failed run
+        # and an empty list each read differently in the failed check.
         $resticScript = @'
 set -u
 echo "--- databases"
-/app/scripts/discover-databases.sh 2>/dev/null || echo ERROR
+'@ + (Get-AerieDiscoverProbeSnippet) + @'
 echo "--- enddatabases"
 for REPO in "$RESTIC_REPOSITORY_LOCAL" "$RESTIC_REPOSITORY_S3"; do
   echo "--- repo $REPO"
@@ -733,12 +736,10 @@ echo "--- resticend"
         $expectedFiles = $null
         $databasesError = $null
         if ($resticProbeOutput -match '(?ms)^--- databases\r?\n(.*?)^--- enddatabases') {
-            $databasesBlock = $Matches[1].Trim()
-            if ($databasesBlock -eq 'ERROR' -or [string]::IsNullOrWhiteSpace($databasesBlock)) {
-                $databasesError = 'discover-databases.sh did not return a database list inside the probe Job'
-            }
-            else {
-                $expectedFiles = Get-AerieExpectedBackupFiles -Databases @($databasesBlock -split "`r?`n" | Where-Object { $_ })
+            $discovered = Read-AerieDatabasesSection -Block $Matches[1] -Image $container.image
+            $databasesError = $discovered.Error
+            if (-not $databasesError) {
+                $expectedFiles = Get-AerieExpectedBackupFiles -Databases $discovered.Databases
             }
             $resticProbeOutput = $resticProbeOutput -replace '(?ms)^--- databases\r?\n.*?^--- enddatabases\r?\n', ''
         }
