@@ -21,6 +21,95 @@
     the cluster once rather than restated here.
 #>
 
+function Get-AerieDiscoverProbeSnippet {
+    <#
+    .SYNOPSIS
+        The shell lines both gate scripts embed in their probe Job to run
+        discover-databases.sh and say which of three things happened when it
+        gives no list.
+
+    .DESCRIPTION
+        Prints one of: the database names, one per line; `error:absent` when
+        the image has no /app/scripts/discover-databases.sh at all (an image
+        built before the script existed); or `error:failed: ` and the last
+        three stderr lines when the script ran and exited non-zero. Anything
+        else - an empty list - is left for Read-AerieDatabasesSection to name.
+
+        Stderr is kept, in a file under /tmp as cluster-backup.sh keeps its
+        staging, rather than sent to /dev/null: a missing script, a refused
+        login and a refused name used to read as the same `ERROR`. It names
+        hosts and roles and never the password. Also leaves the list in
+        $DATABASES (empty on any failure) for a caller that loops over it.
+    #>
+    $snippet = @'
+DATABASES=""
+if [ ! -f /app/scripts/discover-databases.sh ]; then
+  echo "error:absent"
+else
+  DISCOVER_ERR="/tmp/discover-databases.$$.err"
+  if DATABASES=$(/app/scripts/discover-databases.sh 2>"$DISCOVER_ERR"); then
+    printf '%s\n' "$DATABASES"
+  else
+    DATABASES=""
+    echo "error:failed: $(tail -n 3 "$DISCOVER_ERR" | tr '\n' ' ')"
+  fi
+  rm -f "$DISCOVER_ERR"
+fi
+'@
+    # Embedded straight after a here-string, whose last line carries no
+    # newline of its own, so this opens with one as well as closing with one.
+    return "`n" + ($snippet -replace "`r`n", "`n") + "`n"
+}
+
+function Read-AerieDatabasesSection {
+    <#
+    .SYNOPSIS
+        The database list, or the plain reason there is none, from the text
+        between a probe log's databases markers.
+
+    .PARAMETER Block
+        What Get-AerieDiscoverProbeSnippet printed.
+
+    .PARAMETER Image
+        The image the probe Job ran, named in the absent-script message so the
+        reader knows which image to republish.
+
+    .OUTPUTS
+        .Databases (array) and .Error (string, or $null when there is a list).
+    #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Block,
+        [AllowEmptyString()][string]$Image = ''
+    )
+
+    $lines = @($Block -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $imageName = if ($Image) { $Image } else { '(unknown)' }
+    $error = $null
+
+    if ($lines.Count -eq 0) {
+        $error = 'discover-databases.sh ran but printed no database names inside the probe Job'
+    }
+    elseif ($lines.Count -eq 1 -and $lines[0] -ceq 'ERROR') {
+        $error = 'discover-databases.sh did not return a database list inside the probe Job'
+    }
+    elseif ($lines[0] -ceq 'error:absent') {
+        $error = "the aerie-backup image $imageName has no /app/scripts/discover-databases.sh - it predates the script; republish it (publish.yml rebuilds it on a push to main)"
+    }
+    elseif ($lines[0] -cmatch '^error:failed:') {
+        $text = ($lines[0] -creplace '^error:failed:\s*', '').Trim()
+        $error = if ($text) { "discover-databases.sh failed inside the probe Job: $text" } else { 'discover-databases.sh failed inside the probe Job and wrote nothing to stderr' }
+    }
+    elseif ($lines[0] -cmatch '^error:') {
+        $error = (@($lines | Where-Object { $_ -cmatch '^error:' } | ForEach-Object { $_ -creplace '^error:', '' })) -join '; '
+    }
+
+    # Assigned outside the literal: an `if` branch that yields @() unravels to
+    # $null, and a caller's .Count would throw under Set-StrictMode.
+    $databases = @()
+    if (-not $error) { $databases = @($lines) }
+    return [pscustomobject]@{ Databases = $databases; Error = $error }
+}
+
 function Get-AerieExpectedBackupFiles {
     <#
     .SYNOPSIS

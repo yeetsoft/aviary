@@ -47,3 +47,48 @@ $disagree = Test-AerieCutoverAgreement -Repositories @{ local = $true; s3 = $fal
 Assert-True (-not $disagree.Passed) 'the two repositories disagreeing fails'
 Assert-Equal 'missing from: s3' $disagree.Detail 'the failure names only the repository without the tagged snapshot'
 Complete-Test 'Test-AerieCutoverAgreement: both hold it, neither does, and the two disagree'
+
+# --- Read-AerieDatabasesSection ----------------------------------------------
+$image = 'registry.example/aviary-backup:latest'
+
+$one = Read-AerieDatabasesSection -Block "aerie`n" -Image $image
+Assert-True ($null -eq $one.Error) 'a one-name list has no error'
+Assert-Equal 'aerie' ($one.Databases -join ',') 'a one-name list is returned as is'
+
+$two = Read-AerieDatabasesSection -Block "aerie`r`nquartz`r`n" -Image $image
+Assert-True ($null -eq $two.Error) 'a two-name list with CRLF line ends has no error'
+Assert-Equal 'aerie,quartz' ($two.Databases -join ',') 'a two-name list keeps its order'
+
+$absent = Read-AerieDatabasesSection -Block 'error:absent' -Image $image
+Assert-Equal 0 $absent.Databases.Count 'an absent script yields no databases'
+Assert-Match $absent.Error 'registry\.example/aviary-backup:latest' 'the absent-script message names the image'
+Assert-Match $absent.Error 'has no /app/scripts/discover-databases\.sh' 'the absent-script message says the script is missing'
+Assert-Match $absent.Error 'publish\.yml' 'the absent-script message names what rebuilds the image'
+
+$failed = Read-AerieDatabasesSection -Block 'error:failed: [discover] FATAL: could not query pg_database on db.example ' -Image $image
+Assert-Equal 0 $failed.Databases.Count 'a failed script yields no databases'
+Assert-Match $failed.Error 'failed inside the probe Job' 'the failed-script message says it ran and failed'
+Assert-Match $failed.Error 'could not query pg_database on db\.example' 'the failed-script message carries the stderr text'
+
+$silent = Read-AerieDatabasesSection -Block '' -Image $image
+Assert-Equal 0 $silent.Databases.Count 'an empty block yields no databases'
+Assert-Match $silent.Error 'printed no database names' 'an empty block says the script printed nothing'
+
+$bare = Read-AerieDatabasesSection -Block 'ERROR' -Image $image
+Assert-Match $bare.Error 'did not return a database list' 'the old bare ERROR keeps its message'
+Complete-Test 'Read-AerieDatabasesSection: a list, the absent script, a failed run, nothing printed, and bare ERROR'
+
+# --- Get-AerieDiscoverProbeSnippet -------------------------------------------
+$snippet = Get-AerieDiscoverProbeSnippet
+Assert-Match $snippet '\[ ! -f /app/scripts/discover-databases\.sh \]' 'the snippet tests that the script is a file'
+Assert-True (-not $snippet.Contains('2>/dev/null')) 'the snippet never discards the script''s stderr'
+Assert-True (-not $snippet.Contains("`r")) 'the snippet is LF only'
+# Joined the way both gate scripts join it: after a here-string, before one.
+$assembled = @'
+echo "--- databases"
+'@ + $snippet + @'
+echo "--- enddatabases"
+'@
+Assert-Match $assembled '(?m)^echo "--- databases"\nDATABASES=""$' 'the snippet starts on its own line after the opening marker'
+Assert-Match $assembled '(?m)^fi\necho "--- enddatabases"$' 'the closing marker starts on its own line after the snippet'
+Complete-Test 'Get-AerieDiscoverProbeSnippet tests for the script and keeps its stderr'

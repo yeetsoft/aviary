@@ -428,12 +428,7 @@ SCHEMA_BREAKDOWN="SELECT string_agg(s || ':' || c, ',' ORDER BY s) FROM (SELECT 
 # its own section before any repository is touched, so a failure to discover
 # at all is visible rather than silently emptying every repository's loop.
 echo "=== databases"
-if DATABASES=$(/app/scripts/discover-databases.sh 2>/dev/null); then
-  printf '%s\n' "$DATABASES"
-else
-  echo "error:discover-databases.sh failed"
-  DATABASES=""
-fi
+'@ + (Get-AerieDiscoverProbeSnippet) + @'
 echo "=== enddatabases"
 
 # Newline only, for every loop below over $DATABASES: a database name
@@ -692,17 +687,9 @@ rehearse() {
     $databasesError = $null
     $discoveredDatabases = @()
     if ($rehearsalOutput -match '(?ms)^=== databases\r?\n(.*?)^=== enddatabases') {
-        $databasesLines = @($Matches[1].Trim() -split "`r?`n" | Where-Object { $_ })
-        $errorLines = @($databasesLines | Where-Object { $_ -match '^error:' })
-        if ($errorLines.Count -gt 0) {
-            $databasesError = ($errorLines -join '; ') -replace '^error:', ''
-        }
-        elseif ($databasesLines.Count -eq 0) {
-            $databasesError = 'discover-databases.sh returned no database name'
-        }
-        else {
-            $discoveredDatabases = $databasesLines
-        }
+        $discovered = Read-AerieDatabasesSection -Block $Matches[1] -Image $container.image
+        $databasesError = $discovered.Error
+        $discoveredDatabases = @($discovered.Databases)
     }
     else {
         $databasesError = 'the rehearsal log has no === databases section - discover-databases.sh did not run'
