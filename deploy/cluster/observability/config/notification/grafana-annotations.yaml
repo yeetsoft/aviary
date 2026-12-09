@@ -19,6 +19,10 @@
 # on ../../controllers having registered its type. It is here because it is
 # content pointed at Grafana, not because of the layer boundary.
 #
+# Neither kind carries a status in v1beta3, so `kubectl get` cannot show that
+# either has reconciled. The check in scripts/k3s/Test-Observability.ps1 asks
+# only whether the objects are declared, not whether they work.
+#
 # API versions are not uniform across this group and the mismatch is upstream's,
 # not a typo: Alert and Provider are v1beta3, while Receiver (Phase 2 of the
 # plan, not yet written) is v1.
@@ -59,7 +63,7 @@ spec:
     # The key inside it must be `token` - with `username`/`password` the
     # provider does basic auth instead, and a Grafana service-account token is
     # not a password, so the failure is a 401 on every event and a Provider
-    # that still reports Ready.
+    # that looks healthy.
     name: grafana-annotations
 ---
 apiVersion: notification.toolkit.fluxcd.io/v1beta3

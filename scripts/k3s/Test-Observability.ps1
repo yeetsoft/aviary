@@ -300,6 +300,44 @@ function Add-ObjectReadyCheck {
     return $false
 }
 
+function Add-ObjectDeclaredCheck {
+    <#
+    .SYNOPSIS
+        The object exists, is not suspended, and carries the spec values the
+        platform declares for it. For a kind with no status to read: it asks
+        only what the object says, never what the controller made of it.
+    .PARAMETER Expected
+        An ordered hashtable of dotted spec path -> required value, compared
+        with Get-Path.
+    #>
+    param(
+        [Parameter(Mandatory)][string]$Step,
+        [Parameter(Mandatory)][string]$Name,
+        [Parameter(Mandatory)][AllowNull()]$Object,
+        [string]$MissingDetail = 'not found',
+        [System.Collections.IDictionary]$Expected = [ordered]@{}
+    )
+    if ($null -eq $Object) {
+        Add-Check -Step $Step -Name $Name -Status 'Fail' -Detail $MissingDetail
+        return $false
+    }
+    if ((Get-Path $Object 'spec.suspend') -eq $true) {
+        Add-Check -Step $Step -Name $Name -Status 'Fail' -Detail 'suspended - the controller is not acting on it'
+        return $false
+    }
+    foreach ($path in $Expected.Keys) {
+        $found = Get-Path $Object $path
+        if ($found -ne $Expected[$path]) {
+            $shown = if ($null -eq $found) { '<absent>' } else { "'$found'" }
+            Add-Check -Step $Step -Name $Name -Status 'Fail' -Detail "$path wants '$($Expected[$path])', found $shown"
+            return $false
+        }
+    }
+    $matched = @($Expected.Keys | ForEach-Object { "$_=$($Expected[$_])" }) -join ', '
+    Add-Check -Step $Step -Name $Name -Status 'Pass' -Detail $(if ($matched) { $matched } else { 'declared, not suspended' })
+    return $true
+}
+
 function Get-CertificateDnsNames {
     <#
     .SYNOPSIS
@@ -1231,8 +1269,28 @@ try {
             Add-Check -Step 'D1.3' -Name 'Secret grafana-annotations exists (1.3)' -Status 'Fail' -Detail 'not found - seed grafana/annotations-token from a Grafana service-account token and re-run Provision 2'
         }
 
-        [void](Add-ObjectReadyCheck -Step 'D1.3' -Name 'Provider grafana Ready (1.3)' -Object $fluxProvider -MissingDetail 'not found in flux-system - config/notification/ has not applied')
-        [void](Add-ObjectReadyCheck -Step 'D1.3' -Name 'Alert grafana-annotations Ready (1.3)' -Object $fluxAlert -MissingDetail 'not found in flux-system - config/notification/ has not applied')
+        # No Ready check on either object, because neither can ever have one:
+        # the v1beta3 Alert and Provider CRDs shipped by the pinned Flux
+        # release (scripts/versions.json flux.version) declare
+        # `subresources: {}` and no status schema, so notification-controller
+        # has nowhere to write a condition. Presence and spec are all the
+        # cluster can show. Whether events reach Grafana is provable only by an
+        # annotation appearing there, which this read-only gate deliberately
+        # cannot ask (see the comment at the top of this stage).
+        #
+        # Only what the platform declares is asserted. eventSources and the
+        # Provider address are an installation's to patch, so their names are
+        # not compared - the Alert need only still watch something.
+        [void](Add-ObjectDeclaredCheck -Step 'D1.3' -Name 'Provider grafana declared (1.3)' -Object $fluxProvider -MissingDetail 'not found in flux-system - config/notification/ has not applied' -Expected ([ordered]@{
+                    'spec.type'           = 'grafana'
+                    'spec.secretRef.name' = 'grafana-annotations'
+                }))
+        $alertDeclared = Add-ObjectDeclaredCheck -Step 'D1.3' -Name 'Alert grafana-annotations declared (1.3)' -Object $fluxAlert -MissingDetail 'not found in flux-system - config/notification/ has not applied' -Expected ([ordered]@{
+                'spec.providerRef.name' = 'grafana'
+            })
+        if ($alertDeclared -and @(Get-Path $fluxAlert 'spec.eventSources' | Where-Object { $_ }).Count -eq 0) {
+            Add-Check -Step 'D1.3' -Name 'Alert grafana-annotations watches something (1.3)' -Status 'Fail' -Detail 'spec.eventSources is empty - no event can reach the Provider'
+        }
     }
 
     # ---------------------------------------------------------------- #
