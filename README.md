@@ -6,6 +6,12 @@ public half of a split: everything a stranger's installation can run
 unchanged lives here; everything one specific household needs stays private.
 See [`docs/ethos.md`](docs/ethos.md) for the rule that keeps it that way.
 
+## A guide for newcomers
+
+New here? [`docs/guide/`](docs/guide/) walks you from nothing to a working
+home cloud in plain words, starting with what a YeetBox, a node and a cluster
+are.
+
 ## Provisioning, in order
 
 Before the first step, set the repository variables and secrets your
