@@ -7,3 +7,5 @@ Exception.Message
 cloudbase.it
 w.name
 x.spec.sourceRef.name
+learn.microsoft.com
+docs.nvidia.com

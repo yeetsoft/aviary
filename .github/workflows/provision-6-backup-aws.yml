@@ -42,7 +42,7 @@ on:
         required: true
         type: string
       longhorn_bucket:
-        description: 'The dedicated bucket Longhorn backs up into. Neither the WAL bucket nor the restic one - this is 8b.2''s LONGHORN_BACKUP_BUCKET'
+        description: 'The name of the S3 bucket Longhorn backs up into, a new one apart from your WAL and restic buckets; you later set it as LONGHORN_BACKUP_BUCKET.'
         required: true
         type: string
       stage:
@@ -61,7 +61,7 @@ on:
         default: aerie-longhorn
         type: string
       restic_user:
-        description: 'The Phase 0 restic user that gains the parameter-tree read. Blank to leave it alone'
+        description: 'The AWS IAM user name your restic backups run as, which gains the parameter-tree read; blank to leave it alone.'
         required: false
         default: aerie-restic
         type: string
@@ -80,7 +80,7 @@ on:
         required: true
         type: string
       longhorn_bucket:
-        description: 'The dedicated bucket Longhorn backs up into. Neither the WAL bucket nor the restic one - this is 8b.2''s LONGHORN_BACKUP_BUCKET'
+        description: 'The name of the S3 bucket Longhorn backs up into, a new one apart from your WAL and restic buckets; you later set it as LONGHORN_BACKUP_BUCKET.'
         required: true
         type: string
       stage:
@@ -94,7 +94,7 @@ on:
         default: aerie-longhorn
         type: string
       restic_user:
-        description: 'The Phase 0 restic user that gains the parameter-tree read. Blank to leave it alone'
+        description: 'The AWS IAM user name your restic backups run as, which gains the parameter-tree read; blank to leave it alone.'
         required: false
         default: aerie-restic
         type: string
