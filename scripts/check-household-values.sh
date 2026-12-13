@@ -136,12 +136,20 @@ field_paths=(kubernetes cm safe entry stem ctx labels metadata service spec trae
 field_pattern=$(printf '%s|' "${field_paths[@]}")
 field_pattern="${field_pattern%|}"
 
+# jq variable member paths that history cannot change: the tokenizer drops the
+# `$`, so `$w.name` reads as a host under the "name" top-level domain. Exact
+# tokens, not a first label, so a one-letter host elsewhere is still refused. The tip writes
+# these as `($w | .name)`.
+jq_history_paths=('w\.name' '[xy]\.spec\.sourceRef\.name')
+jq_history_pattern=$(printf '%s|' "${jq_history_paths[@]}")
+jq_history_pattern="${jq_history_pattern%|}"
+
 # A vendor host, placeholder or invented example must start its own label -
 # preceded by the colon that opens the token or by a dot - so a hyphenated
 # name ending the same way is not read as the host itself. A file extension
 # already needs a literal dot in front of it. A GitHub context or field path
 # is anchored to the token's first label, right after that same colon.
-domain_allowed_regex="[:.](${vendor_pattern})\$|[:.](example|test|invalid|localhost)\\.(com|net|org|edu|io)\$|[:.](${invented_pattern})\$|\\.(${ext_pattern})\$|:(${github_pattern})\\.|:(${field_pattern})\\."
+domain_allowed_regex="[:.](${vendor_pattern})\$|[:.](example|test|invalid|localhost)\\.(com|net|org|edu|io)\$|[:.](${invented_pattern})\$|\\.(${ext_pattern})\$|:(${github_pattern})\\.|:(${field_pattern})\\.|:(${jq_history_pattern})\$"
 
 # publish.yml's own image list, and the aerie-* names the images carried
 # before Aviary published them as aviary-* - kept, so --history and a stray

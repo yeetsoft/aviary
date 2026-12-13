@@ -1,0 +1,26 @@
+name: Beta
+on:
+  schedule:
+    - cron: '0 9 1 * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run even if one is open
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      force:
+        description: Run even if one is open
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: read
+  issues: write
+jobs:
+  open-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ inputs.force }}"

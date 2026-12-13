@@ -1,0 +1,55 @@
+name: Alpha
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Runner to dispatch from
+        required: true
+        type: string
+      mode:
+        description: How fast to go
+        required: true
+        default: fast
+        type: choice
+        options:
+          - fast
+          - slow
+      dry_run:
+        description: Check and stop
+        required: false
+        default: false
+        type: boolean
+      values_from_caller:
+        description: Read the value files from the calling repository
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      host:
+        description: Runner to dispatch from
+        required: true
+        type: string
+      mode:
+        description: 'How fast to go (one of: fast, slow)'
+        required: true
+        default: fast
+        type: string
+      dry_run:
+        description: Check and stop
+        required: false
+        default: false
+        type: boolean
+      values_from_caller:
+        description: Read the value files from the calling repository
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      EXAMPLE_TOKEN:
+        required: false
+jobs:
+  run:
+    runs-on: ${{ inputs.host }}
+    steps:
+      - run: echo "${{ inputs.mode }} ${{ secrets.EXAMPLE_TOKEN != '' }}"

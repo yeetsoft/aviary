@@ -5,3 +5,5 @@ github.event.repository.name
 metadata.name
 Exception.Message
 cloudbase.it
+w.name
+x.spec.sourceRef.name

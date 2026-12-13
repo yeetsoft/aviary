@@ -298,6 +298,77 @@ links-fixture:
 	fi; \
 	echo "Fixtures refused for every seeded dead link and the tree with no links, as expected."
 
-check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links
+# The starter for a new installation's repository: a caller for each platform
+# workflow, a pointer for each layer, the source for Aviary at a tag, the
+# second repository's root and a README. Written into an empty directory, for
+# the Aviary at <owner>/<repo> and a release tag, and never committed here:
+#
+#   make starter REPO=<owner>/<repo> TAG=<tag> OUT=<empty directory>
+#
+# The Release workflow runs this on each tag and attaches the result to the
+# release. Needs yq and jq, like the checks above.
+starter:
+	set -euo pipefail; \
+	if [ -z "$(REPO)" ] || [ -z "$(TAG)" ] || [ -z "$(OUT)" ]; then \
+		echo "usage: make starter REPO=<owner>/<repo> TAG=<tag> OUT=<empty directory>" >&2; \
+		exit 2; \
+	fi; \
+	bash scripts/new-starter.sh "$(REPO)" "$(TAG)" "$(OUT)"
 
-.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links check
+# Generates a starter into a temporary directory with an invented owner and
+# tag, and fails unless every caller and pointer matches the file it was made
+# from and `kubectl kustomize` builds the starter's roots - see the top of
+# scripts/check-starter.sh. Nothing generated is kept.
+starter-check:
+	set -euo pipefail; \
+	dir=$$(mktemp -d); \
+	trap 'rm -rf "$$dir"' EXIT; \
+	bash scripts/new-starter.sh example-owner/example-aviary v9.9.9 "$$dir/starter"; \
+	bash scripts/check-starter.sh --repo example-owner/example-aviary --tag v9.9.9 . "$$dir/starter"
+
+# scripts/fixtures/starter/aviary/ is a small invented Aviary. This writes a
+# starter from it and expects the check to pass, then expects the check to
+# refuse scripts/fixtures/starter/bad/, a hand-broken starter of it, for each
+# defect by the message that names it - see that directory's README.md. It
+# also expects the generator to refuse a directory that is not empty.
+starter-check-fixture:
+	set -euo pipefail; \
+	dir=$$(mktemp -d); \
+	out=$$(mktemp); \
+	trap 'rm -rf "$$dir"; rm -f "$$out"' EXIT; \
+	bash scripts/new-starter.sh example-owner/example-aviary v9.9.9 "$$dir/starter" scripts/fixtures/starter/aviary; \
+	if ! bash scripts/check-starter.sh --repo example-owner/example-aviary --tag v9.9.9 scripts/fixtures/starter/aviary "$$dir/starter" 2> "$$out"; then \
+		echo "check-starter.sh refused a starter that new-starter.sh wrote from scripts/fixtures/starter/aviary/:" >&2; \
+		cat "$$out" >&2; \
+		exit 1; \
+	fi; \
+	if bash scripts/check-starter.sh --repo example-owner/example-aviary --tag v9.9.9 scripts/fixtures/starter/aviary scripts/fixtures/starter/bad 2> "$$out"; then \
+		echo "check-starter.sh passed on scripts/fixtures/starter/bad/, which seeds every defect it refuses - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	for expected in \
+		"gamma.yml: no caller in the starter" \
+		"alpha.yml: dispatch input host is not the called workflow's" \
+		"alpha.yml: secret EXAMPLE_TOKEN is declared by the called workflow but not passed" \
+		"beta.yml: the job's permissions are null, the called workflow's are" \
+		"layer.yaml: Kustomization layer-one still names the flux-system source" \
+		"deploy/cluster: kubectl kustomize does not build it"; do \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "The fixture was refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	if bash scripts/new-starter.sh example-owner/example-aviary v9.9.9 "$$dir/starter" scripts/fixtures/starter/aviary 2> "$$out"; then \
+		echo "new-starter.sh wrote into a directory that was not empty." >&2; \
+		exit 1; \
+	fi; \
+	if ! grep -qF -- "is not an empty directory" "$$out"; then \
+		echo "new-starter.sh refused a directory that was not empty, but not for that: $$(cat "$$out")" >&2; \
+		exit 1; \
+	fi; \
+	echo "Fixture refused for every seeded defect, as expected."
+
+check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links starter-check-fixture starter-check
+
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links starter starter-check-fixture starter-check check

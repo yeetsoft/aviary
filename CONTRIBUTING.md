@@ -22,3 +22,11 @@ semantic, and the tag is new. The tag is `vMAJOR.MINOR.PATCH` on the tip of
 the default branch, the release notes list the pull requests merged since the
 previous tag, and a tag is never moved. An installation pins an exact tag,
 never the branch, so what it runs is what the notes describe.
+
+Each release also carries `aviary-starter-<tag>.tar.gz`, the starter for a new
+installation: the callers, pointers and source an installation's repository
+needs, for that tag. The Release workflow makes it with `make starter` from the
+tag once the tag exists, and a dry run builds it, lists it and attaches
+nothing. `make starter-check`, part of `make check`, generates a starter for an
+invented owner and tag and fails unless it matches the workflows and layers it
+was made from.
