@@ -298,7 +298,23 @@ business's policy would all change.
 ## The Provision 0 step
 
 The `Ensure Tailscale is installed and running` step, which runs on every
-dispatch of Provision 0 against a host:
+dispatch of Provision 0 against a host. Tailscale is optional, so before it
+installs anything the step checks that it can finish without a person:
+
+- With neither `TAILSCALE_AUTH_KEY` nor `TAILSCALE_ADVERTISE_ROUTES` set, the
+  step is skipped: it installs nothing, prints one line naming the unset values,
+  and the job goes on.
+- With `TAILSCALE_ADVERTISE_ROUTES` set, no key, and Tailscale not installed, it
+  is skipped the same way. A host that is installed but has not joined is
+  skipped later, once `tailscale status --json` shows it, for the same reason:
+  `tailscale up` on a host that has not joined waits for someone to sign in at a
+  web address.
+- With a key set and no routes, the step fails and names
+  `TAILSCALE_ADVERTISE_ROUTES`. `tailscale up` with an empty `--advertise-routes`
+  on a joined host withdraws its route.
+
+A host that has already joined keeps its routes when the step is skipped. Past
+those checks, it does this:
 
 1. Installs the MSI silently if the `Tailscale` service doesn't exist yet
    (`TS_UNATTENDEDMODE=always`, `TS_NOLAUNCH=1` — no GUI to attach to under the
@@ -325,7 +341,8 @@ permanent subnet router.
 
 Both are read by Provision 0 for every host, so the three routers are configured
 from one pair of values rather than three. They belong to the **house's**
-tailnet.
+tailnet. The two go together: set both to build a subnet router, or neither to
+leave Tailscale out of the node build.
 
 The in-cluster operator belongs to the **business's** tailnet and reads a
 different pair, which [Provision 2](../.github/workflows/provision-2-seed-secrets.yml)
