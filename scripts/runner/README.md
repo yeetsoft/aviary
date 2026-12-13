@@ -12,6 +12,7 @@ a Windows runner is preinstalled, so it is installed here.
 | File | What |
 |---|---|
 | [`Set-RunnerExecutionPolicy.ps1`](Set-RunnerExecutionPolicy.ps1) | Runs **before** the entry point, and is the reason it can run at all. Raises the runner account's execution policy if a `shell: powershell` step would otherwise be refused. |
+| [`Test-HostReadiness.ps1`](Test-HostReadiness.ps1) | Tells a newcomer what is left to do before a fresh computer can build a node. One self-contained file; changes nothing. See [Checking a host before you start](#checking-a-host-before-you-start). |
 | [`Install-RunnerDependencies.ps1`](Install-RunnerDependencies.ps1) | Entry point. Ensures the named dependencies, or all of them. |
 | [`lib/AerieRunnerDependencies.ps1`](lib/AerieRunnerDependencies.ps1) | The shared functions — resolve, and install. Dot-sourced by the entry point *and* by the provisioning scripts that need to find a tool without installing it. |
 
@@ -263,6 +264,68 @@ Two things close that gap, both in
 
 Neither writes to the machine PATH — the installer already did, for every
 process started after the next service restart.
+
+## Checking a host before you start
+
+A fresh computer lacks a registered runner, so `preflight_only` on
+`Provision 0` cannot be the first check: it needs the runner. Run this instead.
+Copy the one file, [`Test-HostReadiness.ps1`](Test-HostReadiness.ps1), to the
+computer. It needs no checkout, no runner, no git and no variables, and runs in
+Windows PowerShell 5.1:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Test-HostReadiness.ps1
+```
+
+It prints one table, a row per check, then under it the command that fixes each
+row that did not pass. It does not stop at the first failure. The exit code is
+0 only when every check passed.
+
+What it checks:
+
+| Check | Passes when |
+|---|---|
+| Windows edition | The edition can run Hyper-V (not Home) and Windows is 64-bit. |
+| Firmware | Virtualization is on. A running hypervisor counts as proof, because Windows then reports the firmware field as off. |
+| Hypervisor | The Hyper-V hypervisor is running. If the feature is on but the hypervisor is not, the fix is a restart. |
+| Switch | A virtual switch named `-SwitchName` (default `ExternalSwitch`) exists and is External. |
+| Git | Git for Windows is installed. Found the way [`Install-RunnerDependencies.ps1`](Install-RunnerDependencies.ps1) finds it. |
+| Runner | A service named `actions.runner.*` exists, is running, and runs as `LocalSystem` or an account in the local Administrators group. `NetworkService` and `LocalService` never pass. |
+| Space | Each volume that will hold the VM disks or the template has the room [`Initialize-AerieNode.ps1`](../hyperv/Initialize-AerieNode.ps1) asks for. |
+
+It takes the same names and defaults as `Initialize-AerieNode.ps1`:
+`-SwitchName`, `-VMStoragePath`, `-OsDiskPath`, `-DataDiskPath`,
+`-TemplatePath`, `-OsDiskSizeGB`, `-DataDiskSizeGB` and `-Distro`. Pass the ones
+you will give `Provision 0`.
+
+Three rows are notes, not checks: the Hyper-V PowerShell module, the OpenSSH
+client and the execution policy. The workflows fix those, so a note never fails
+the run. The note rows print the command if you want to do it by hand.
+
+A check that cannot be read counts as not passed, and its row says it could not
+tell.
+
+**It changes nothing.** It reads the registry, WMI, the services list and the
+local Administrators group, and asks Hyper-V about switches. It writes no file,
+no setting and no service.
+
+**Elevation.** Every row it can read without elevation, it reports. The switch
+row needs an elevated session, because `Get-VMSwitch` does. Without one that row
+says so and counts as not passed, and the script names it under the table.
+Open Windows PowerShell as Administrator and run it again.
+
+What it does not do:
+
+- **It follows no nested groups.** An account that is an Administrator only
+  through a group inside the Administrators group reads as not one. So does an
+  account written as `user@domain`. The row says "nested groups are not
+  followed" so you know to look.
+- **It judges every host as a fresh build.** It knows no VM name, so it cannot
+  tell that a VM is only being resumed. A host that already holds the VM may
+  show a space failure that `Provision 0` would not raise.
+- **A folder mount point reads as its drive letter.** The space row looks at
+  the drive the path is on, not at a volume mounted into a folder.
+- **A UNC path has no drive letter**, so the space row says it could not tell.
 
 ## Running it by hand
 

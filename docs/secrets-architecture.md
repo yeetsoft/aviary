@@ -205,7 +205,7 @@ scoped to exactly what it needs.
 |---|---|---|
 | seed writer | `ssm:PutParameter`, `ssm:GetParameter*` on `/aerie/*`, `kms:Decrypt` via SSM | the `SSM_AWS_*` pair — id as a repository variable, secret half as a repository secret — used only by Provision 2 |
 | `aerie-eso` | `ssm:GetParameter*`, `ssm:GetParametersByPath` on `/aerie` **and** `/aerie/*`, `kms:Decrypt` via SSM | the in-cluster bootstrap Secret |
-| Route53 / `aerie-restic` | unchanged from Phase 0 | seeded *as values* into the tree above |
+| Route53 / `aerie-restic` | unchanged from Phase 0; for a newcomer with neither, [`iam/aerie-route53.policy.json`](../scripts/secrets/iam/aerie-route53.policy.json) and [`iam/aerie-restic-bucket.policy.json`](../scripts/secrets/iam/aerie-restic-bucket.policy.json), attached on request | seeded *as values* into the tree above |
 
 Don't hand-write these. They are committed as
 [`scripts/secrets/iam/`](../scripts/secrets/iam/) with the account, region and

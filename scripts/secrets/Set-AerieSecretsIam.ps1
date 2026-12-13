@@ -5,7 +5,8 @@
     WAL archiving user, Longhorn's backup target user, and the parameter-tree
     read 'aerie-restic' grows for Phase 8's export - from the committed
     documents in iam\, scoped to this account, region, parameter prefix and
-    (for the two bucket users) their bucket.
+    (for the bucket users) their bucket. On request it also attaches the
+    certificate solver's Route53 policy and the restic repository bucket's.
 
 .DESCRIPTION
     The policies in iam\*.policy.json are the structural half: identical for
@@ -27,6 +28,11 @@
 
     Idempotent: put-user-policy overwrites an inline policy of the same name,
     so re-running after changing the prefix is the way to move the tree.
+    The exception is the certificate solver's policy and the restic bucket
+    policy (-Route53UserName, -HatchRoute53UserName, -ResticBucketUserName):
+    those are Guarded. An existing policy of the same name that holds the same
+    document is left alone, and one that holds a different document stops the
+    run. Nothing is replaced for them, and nothing is attached unless asked.
 
 .PARAMETER EsoUserName
     The read-only user held by the cluster as the ESO bootstrap Secret.
@@ -63,9 +69,44 @@
 
     This attaches a SECOND inline policy ('aerie-parameter-export-read')
     rather than editing the bucket policy that user already carries. Inline
-    policies union, put-user-policy overwrites by name, and Phase 0's
-    document is not committed here - so rewriting it from this script would
-    replace a policy nobody has a copy of and silently break every backup.
+    policies union, and put-user-policy overwrites by name, so this never
+    touches the bucket policy that user already carries. The bucket document
+    is separate: see -ResticBucketUserName.
+
+.PARAMETER Route53UserName
+    The user cert-manager answers DNS challenges as. Omit to leave it alone;
+    a default run attaches nothing here. Requires -Route53HostedZoneId. The
+    policy is 'aerie-acme-dns01-route53', from iam\aerie-route53.policy.json:
+    three actions, TXT records named '_acme-challenge.*', on one zone. It is
+    Guarded: if the user already has an inline policy of that name with a
+    different document, the script stops and says so rather than replacing it.
+
+.PARAMETER Route53HostedZoneId
+    The id of the hosted zone -Route53UserName is scoped to, such as the one
+    the cluster issuers' first solver names as hostedZoneID.
+
+.PARAMETER HatchRoute53UserName
+    The second solver's user - the one for the standalone Hatch's zone, which
+    may live in another account. Same document and policy name as
+    -Route53UserName, filled in with its own zone. Requires
+    -HatchRoute53HostedZoneId. Guarded in the same way.
+
+.PARAMETER HatchRoute53HostedZoneId
+    The id of the hosted zone -HatchRoute53UserName is scoped to. Route53 ARNs
+    carry no account, so a zone in another account renders from the same file.
+
+.PARAMETER ResticBucketUserName
+    The backup user's access to its own bucket: list it, and read, write and
+    delete its objects, which is what restic needs. For a newcomer who has no
+    such policy yet. Omit to leave it alone. Requires -ResticBucket. The
+    policy is 'aerie-restic-repository-s3', from
+    iam\aerie-restic-bucket.policy.json. It unions with any bucket policy
+    the user already has, so an installation whose backups work should not
+    attach it. Guarded: it will not replace a different policy of that name.
+
+.PARAMETER ResticBucket
+    The S3 bucket -ResticBucketUserName is scoped to. It is neither the WAL
+    bucket nor the Longhorn one, and the script refuses either.
 
 .PARAMETER ParameterPrefix
     Overrides parameters.json's prefix. Must match what Sync-AerieSecrets.ps1
@@ -99,6 +140,19 @@
     .\Set-AerieSecretsIam.ps1 -CnpgUserName aerie-cnpg -WalBucket my-aerie-cnpg-wal
 
 .EXAMPLE
+    # The certificate solver's policy, and the restic repository bucket's -
+    # print them filled in, with no AWS CLI and no credentials
+    .\Set-AerieSecretsIam.ps1 -Render -AwsAccountId 123456789012 -AwsRegion us-east-1 `
+        -EsoUserName '' `
+        -Route53UserName aerie-cert-manager -Route53HostedZoneId ZEXAMPLEZONE01 `
+        -ResticBucketUserName aerie-restic -ResticBucket my-aerie-restic
+
+.EXAMPLE
+    # The same Route53 document for a second zone, another solver's user
+    .\Set-AerieSecretsIam.ps1 -EsoUserName '' `
+        -HatchRoute53UserName aerie-hatch-cert-manager -HatchRoute53HostedZoneId ZEXAMPLEZONE02
+
+.EXAMPLE
     # Phase 8a.1's two policies, and nothing else - an empty -EsoUserName is
     # how to skip the default target. This is what Set-AerieBackupAws.ps1 calls.
     .\Set-AerieSecretsIam.ps1 -EsoUserName '' `
@@ -120,6 +174,21 @@ param(
     [string]$LonghornBucket,
 
     [string]$ResticUserName,
+
+    [string]$Route53UserName,
+
+    [ValidatePattern('^Z[A-Z0-9]{1,31}$')]
+    [string]$Route53HostedZoneId,
+
+    [string]$HatchRoute53UserName,
+
+    [ValidatePattern('^Z[A-Z0-9]{1,31}$')]
+    [string]$HatchRoute53HostedZoneId,
+
+    [string]$ResticBucketUserName,
+
+    [ValidatePattern('^[a-z0-9][a-z0-9.\-]{1,61}[a-z0-9]$')]
+    [string]$ResticBucket,
 
     [string]$MapPath = (Join-Path $PSScriptRoot 'parameters.json'),
 
@@ -151,6 +220,37 @@ if ($LonghornBucket -and -not $LonghornUserName) {
 }
 if ($LonghornBucket -and $LonghornBucket -eq $WalBucket) {
     throw "-LonghornBucket and -WalBucket are both '$LonghornBucket'. They are separate buckets by design (4a.2, 8a.1): each of these two writers assumes it owns the whole prefix layout."
+}
+
+if ($Route53UserName -and -not $Route53HostedZoneId) {
+    throw '-Route53UserName needs -Route53HostedZoneId: the policy scopes to one hosted zone and nothing else.'
+}
+if ($Route53HostedZoneId -and -not $Route53UserName) {
+    throw '-Route53HostedZoneId has no effect without -Route53UserName.'
+}
+if ($HatchRoute53UserName -and -not $HatchRoute53HostedZoneId) {
+    throw '-HatchRoute53UserName needs -HatchRoute53HostedZoneId: the policy scopes to one hosted zone and nothing else.'
+}
+if ($HatchRoute53HostedZoneId -and -not $HatchRoute53UserName) {
+    throw '-HatchRoute53HostedZoneId has no effect without -HatchRoute53UserName.'
+}
+if ($ResticBucketUserName -and -not $ResticBucket) {
+    throw '-ResticBucketUserName needs -ResticBucket: the policy scopes to one bucket and nothing else.'
+}
+if ($ResticBucket -and -not $ResticBucketUserName) {
+    throw '-ResticBucket has no effect without -ResticBucketUserName.'
+}
+if ($ResticBucket -and $ResticBucket -eq $WalBucket) {
+    throw "-ResticBucket and -WalBucket are both '$ResticBucket'. They are separate buckets by design (4a.2): each writer assumes it owns the whole prefix layout."
+}
+if ($ResticBucket -and $ResticBucket -eq $LonghornBucket) {
+    throw "-ResticBucket and -LonghornBucket are both '$ResticBucket'. They are separate buckets by design (8a.1): each writer assumes it owns the whole prefix layout."
+}
+
+. (Join-Path $PSScriptRoot '../lib/AerieIamPolicy.ps1')
+
+if ($Route53UserName -and $Route53UserName -eq $HatchRoute53UserName) {
+    throw "-Route53UserName and -HatchRoute53UserName are both '$Route53UserName'. Each solver's user is scoped to its own zone; one user would be given one policy name twice."
 }
 
 $script:StageNumber = 0
@@ -317,12 +417,66 @@ if ($ResticUserName) {
 else {
     Write-Host 'No -ResticUserName: leaving the parameter-export read untouched.'
 }
+# The three below are asked for by name and never default, and each is
+# Guarded: the Apply stage reads the user's inline policy of that name first
+# and refuses to replace a different document. A newcomer's user has none; an
+# installation that already has working policies under these names keeps them.
+if ($Route53UserName) {
+    $targets.Add([pscustomobject]@{
+            UserName    = $Route53UserName
+            PolicyName  = 'aerie-acme-dns01-route53'
+            FileName    = 'aerie-route53.policy.json'
+            HostedZone  = $Route53HostedZoneId
+            Bucket      = ''
+            Guarded     = $true
+        })
+}
+else {
+    Write-Host 'No -Route53UserName: leaving the certificate solver policy untouched.'
+}
+if ($HatchRoute53UserName) {
+    $targets.Add([pscustomobject]@{
+            UserName    = $HatchRoute53UserName
+            PolicyName  = 'aerie-acme-dns01-route53'
+            FileName    = 'aerie-route53.policy.json'
+            HostedZone  = $HatchRoute53HostedZoneId
+            Bucket      = ''
+            Guarded     = $true
+        })
+}
+else {
+    Write-Host 'No -HatchRoute53UserName: leaving the second certificate solver policy untouched.'
+}
+if ($ResticBucketUserName) {
+    $targets.Add([pscustomobject]@{
+            UserName    = $ResticBucketUserName
+            PolicyName  = 'aerie-restic-repository-s3'
+            FileName    = 'aerie-restic-bucket.policy.json'
+            HostedZone  = ''
+            Bucket      = $ResticBucket
+            Guarded     = $true
+        })
+}
+else {
+    Write-Host 'No -ResticBucketUserName: leaving the restic repository bucket policy untouched.'
+}
 
 if ($targets.Count -eq 0) {
     throw 'Every target was skipped, so there is nothing to do. Name at least one user.'
 }
 
 foreach ($target in $targets) {
+    # The zone and the bucket are per target - two targets can share one file
+    # and differ in the zone - so they cannot come from a script-level value.
+    # The older targets carry neither, nor a Guarded flag.
+    foreach ($default in @(@('HostedZone', ''), @('Bucket', ''), @('Guarded', $false))) {
+        if (-not $target.PSObject.Properties[$default[0]]) {
+            Add-Member -InputObject $target -NotePropertyName $default[0] -NotePropertyValue $default[1]
+        }
+    }
+    $targetZone = [string]$target.HostedZone
+    $targetBucket = [string]$target.Bucket
+
     $path = Join-Path $PSScriptRoot (Join-Path 'iam' $target.FileName)
     if (-not (Test-Path $path)) {
         throw "Missing policy document $path."
@@ -332,11 +486,13 @@ foreach ($target in $targets) {
         Replace('<AWS_ACCOUNT_ID>', $accountId).
         Replace('<PARAMETER_PREFIX>', $prefix).
         Replace('<WAL_BUCKET>', [string]$WalBucket).
-        Replace('<LONGHORN_BUCKET>', [string]$LonghornBucket)
+        Replace('<LONGHORN_BUCKET>', [string]$LonghornBucket).
+        Replace('<HOSTED_ZONE_ID>', $targetZone).
+        Replace('<RESTIC_BUCKET>', $targetBucket)
 
     # Catches a placeholder renamed in the JSON but not here, which would
     # otherwise be applied verbatim and deny everything at runtime.
-    if ($document -match '<[A-Z_]+>') {
+    if ($document -match '<[A-Z0-9_]+>') {
         throw "$($target.FileName) still has an unsubstituted placeholder ($($Matches[0])) after rendering."
     }
     # Proves the result is still valid JSON before IAM sees it.
@@ -367,6 +523,34 @@ foreach ($target in $targets) {
     $user = Invoke-Aws @('iam', 'get-user', '--user-name', $target.UserName, '--output', 'json')
     if ($user.ExitCode -ne 0) {
         throw "IAM user '$($target.UserName)' doesn't exist or isn't readable (exit $($user.ExitCode)). Create it in the console first, then re-run:`n$($user.StdErr)"
+    }
+
+    # A Guarded target is one nobody has had to repair: the user may already
+    # carry a policy of this name from before this repository held the
+    # document, and put-user-policy would silently replace it. Read first.
+    # Never write when the read itself failed.
+    if ($target.Guarded) {
+        $existing = Invoke-Aws @(
+            'iam', 'get-user-policy',
+            '--user-name', $target.UserName,
+            '--policy-name', $target.PolicyName,
+            '--output', 'json'
+        )
+        if ($existing.ExitCode -eq 0) {
+            $found = $existing.StdOut | ConvertFrom-Json
+            $foundDocument = $found.PolicyDocument
+            if ($foundDocument -isnot [string]) {
+                $foundDocument = $foundDocument | ConvertTo-Json -Depth 32 -Compress
+            }
+            if (Test-AerieIamPolicyEqual -Left $foundDocument -Right $target.Document) {
+                Write-Host "  $($target.UserName): inline policy '$($target.PolicyName)' is already this document - unchanged"
+                continue
+            }
+            throw "User '$($target.UserName)' already has inline policy '$($target.PolicyName)' with a different document. Not replacing it. To use this repository's document instead, compare the two (aws iam get-user-policy --user-name $($target.UserName) --policy-name $($target.PolicyName)) and, if the existing one is not needed, delete it with aws iam delete-user-policy and re-run. To keep it, leave this user out of the run."
+        }
+        if ($existing.StdErr -notmatch 'NoSuchEntity') {
+            throw "Couldn't read inline policy '$($target.PolicyName)' on user '$($target.UserName)' (exit $($existing.ExitCode)), so nothing was written:`n$($existing.StdErr)"
+        }
     }
 
     $documentFile = [IO.Path]::GetTempFileName()

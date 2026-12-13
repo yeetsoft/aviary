@@ -66,6 +66,8 @@
 # until it reports INSYNC (verified in cert-manager's own
 # pkg/issuer/acme/dns/route53/route53.go at v1.21.1). An AccessDenied naming
 # GetChange is that permission missing, not a solver misconfiguration.
+# scripts/secrets/iam/aerie-route53.policy.json holds exactly these three, with
+# the zone as a placeholder; scripts/secrets/README.md says how to attach it.
 # ---------------------------------------------------------------------------
 ---
 apiVersion: cert-manager.io/v1
