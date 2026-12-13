@@ -400,6 +400,24 @@ jobs:
           $ErrorActionPreference = "Stop"
           $tailscaleExe = "C:\Program Files\Tailscale\tailscale.exe"
 
+          . .\scripts\lib\AerieTailscale.ps1
+
+          # Tailscale is optional: an installation with no account must still
+          # be able to build a node. `tailscale up` on a host that has not
+          # joined waits for someone to sign in at a web address, and nobody
+          # does here, so the step goes on only when it can finish without a
+          # person. And an empty --advertise-routes on a joined host withdraws
+          # its route, so the routes are required whenever a key is set.
+          $gate = Get-AerieTailscaleGate `
+            -AuthKey $env:TAILSCALE_AUTH_KEY `
+            -Routes $env:TAILSCALE_ADVERTISE_ROUTES `
+            -Installed ([bool](Get-Service -Name Tailscale -ErrorAction SilentlyContinue))
+          if ($gate.Action -eq 'Skip') {
+            Write-Host $gate.Message
+            exit 0
+          }
+          if ($gate.Action -eq 'Fail') { throw $gate.Message }
+
           if (-not (Get-Service -Name Tailscale -ErrorAction SilentlyContinue)) {
             $version = "1.98.10"
             $msiPath = Join-Path $env:TEMP "tailscale-setup-$version-amd64.msi"
@@ -438,11 +456,16 @@ jobs:
           # would break every run after its expiry, not just the one that
           # actually needed it.
           $status = & $tailscaleExe status --json | ConvertFrom-Json
-          if ($status.BackendState -ne "Running") {
-            & $tailscaleExe up --authkey=$env:TAILSCALE_AUTH_KEY --advertise-routes=$env:TAILSCALE_ADVERTISE_ROUTES --accept-routes=false --hostname=$env:TAILSCALE_HOSTNAME --unattended
-          } else {
-            & $tailscaleExe up --advertise-routes=$env:TAILSCALE_ADVERTISE_ROUTES --accept-routes=false --hostname=$env:TAILSCALE_HOSTNAME --unattended
+          $arguments = Get-AerieTailscaleUpArguments `
+            -AuthKey $env:TAILSCALE_AUTH_KEY `
+            -Routes $env:TAILSCALE_ADVERTISE_ROUTES `
+            -Hostname $env:TAILSCALE_HOSTNAME `
+            -BackendState $status.BackendState
+          if ($null -eq $arguments) {
+            Write-Host "Skipping tailscale up: this host has not joined a tailnet and TAILSCALE_AUTH_KEY is unset, so it cannot join without a person."
+            exit 0
           }
+          & $tailscaleExe up @arguments
           if ($LASTEXITCODE -ne 0) { throw "tailscale up failed with exit code $LASTEXITCODE" }
 
       - name: Provision node
