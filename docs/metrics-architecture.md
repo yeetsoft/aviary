@@ -16,9 +16,11 @@ dashboards at `metrics.${DOMAIN}`. Alerting is in
 | Containers | the kubelet's cAdvisor | scraped by the chart |
 | Hyper-V hosts | `windows_exporter` | the `WINDOWS_EXPORTER_TARGETS` list |
 
+[`Install-RunnerDependencies.ps1`](../scripts/runner/Install-RunnerDependencies.ps1)
+(`WindowsExporter`) installs `windows_exporter` natively on each Hyper-V host
+from a pinned, hash-checked MSI and opens its port to the local subnet;
 [`provision-0-new-node.yml`](../.github/workflows/provision-0-new-node.yml)
-installs `windows_exporter` natively on each Hyper-V host and opens its port to
-the local subnet.
+calls it, and so does an operator building a host by hand.
 [`windows-exporter.yaml`](../deploy/cluster/observability/config/scrape/windows-exporter.yaml)
 scrapes the hosts the operator lists in `WINDOWS_EXPORTER_TARGETS`. Their
 dashboard is community dashboard 14510.

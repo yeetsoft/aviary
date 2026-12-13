@@ -34,10 +34,13 @@
     hold AWS credentials, and a container build doesn't drag in a 700MB
     Android SDK.
 
-    The default is everything *except* AndroidSdk - that one is large enough,
-    and needed by few enough jobs, that it should be asked for by name. Note
-    it also has an ordering requirement the others don't: sdkmanager is a Java
-    program, so actions/setup-java has to run before it.
+    The default is everything *except* AndroidSdk, WindowsExporter and
+    Tailscale. AndroidSdk is large enough, and needed by few enough jobs, that
+    it should be asked for by name. Note it also has an ordering requirement
+    the others don't: sdkmanager is a Java program, so actions/setup-java has
+    to run before it. WindowsExporter and Tailscale belong on a Hyper-V host,
+    not on every runner, so they are asked for by name too. Tailscale here is
+    the install only: joining a tailnet is Connect-AerieTailscale.ps1.
 
 .PARAMETER CheckOnly
     Report what's missing and fail without touching the machine. What to use
@@ -53,6 +56,10 @@
     .\Install-RunnerDependencies.ps1 -Dependency OpenSshClient, HyperV
 
 .EXAMPLE
+    # A host built by hand, getting what provision-0-new-node.yml gives it
+    .\Install-RunnerDependencies.ps1 -Dependency WindowsExporter, Tailscale
+
+.EXAMPLE
     # What a workflow that lints a Helm chart might ask for
     .\Install-RunnerDependencies.ps1 -Dependency PowerShell7, Kubectl, Helm, Jq
 
@@ -62,7 +69,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('AwsCli', 'OpenSshClient', 'GitBash', 'HyperV', 'PowerShell7', 'Kubectl', 'Helm', 'Jq', 'GitHubCli', 'Docker', 'AndroidSdk')]
+    [ValidateSet('AwsCli', 'OpenSshClient', 'GitBash', 'HyperV', 'PowerShell7', 'Kubectl', 'Helm', 'Jq', 'GitHubCli', 'Docker', 'AndroidSdk', 'WindowsExporter', 'Tailscale')]
     [string[]]$Dependency = @('AwsCli', 'OpenSshClient', 'GitBash', 'PowerShell7', 'Kubectl', 'Helm', 'Jq', 'GitHubCli', 'Docker'),
 
     [switch]$CheckOnly
@@ -96,6 +103,8 @@ foreach ($name in ($Dependency | Select-Object -Unique)) {
             'GitHubCli' { Install-AerieGitHubCli -CheckOnly:$CheckOnly | Out-Null }
             'Docker' { Install-AerieDocker -CheckOnly:$CheckOnly }
             'AndroidSdk' { Install-AerieAndroidSdk -CheckOnly:$CheckOnly | Out-Null }
+            'WindowsExporter' { Install-AerieWindowsExporter -CheckOnly:$CheckOnly }
+            'Tailscale' { Install-AerieTailscale -CheckOnly:$CheckOnly }
         }
     }
     catch {
