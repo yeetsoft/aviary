@@ -154,7 +154,7 @@ fi
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   base="$(basename "$f")"
-  if ! printf '%s' "$expected_callers" | grep -qxF -- "$base"; then
+  if ! grep -qxF -- "$base" <<< "$expected_callers"; then
     problem "$base: a caller in the starter for a workflow that is not a platform workflow of Aviary"
   fi
 done < <(platform_workflows "$starter/.github/workflows")
@@ -191,6 +191,13 @@ if [ -z "$entries" ]; then
   exit 1
 fi
 
+# The root's resources, read once. Piping yq into grep -q would let grep exit on
+# its first match and yq die of SIGPIPE, which pipefail then reads as "not named".
+starter_resources=""
+if [ -f "$starter_root" ]; then
+  starter_resources=$(yq '.resources[]' "$starter_root")
+fi
+
 while IFS= read -r entry; do
   pointer="$starter/deploy/cluster/$entry"
   if [ ! -f "$pointer" ]; then
@@ -207,7 +214,7 @@ while IFS= read -r entry; do
   fi
   msgs=$(jq -n -r --arg f "$entry" --argjson a "$a" --argjson b "$b" "$pointer_program")
   [ -z "$msgs" ] || problems+="$msgs"$'\n'
-  if [ ! -f "$starter_root" ] || ! yq '.resources[]' "$starter_root" | grep -qxF -- "$entry"; then
+  if ! grep -qxF -- "$entry" <<< "$starter_resources"; then
     problem "deploy/cluster/kustomization.yaml: does not name $entry"
   fi
 done <<< "$entries"
@@ -226,7 +233,7 @@ else
     problem "deploy/cluster/aviary-source.yaml: is $got, expected $want"
   fi
 fi
-if [ -f "$starter_root" ] && ! yq '.resources[]' "$starter_root" | grep -qxF -- "aviary-source.yaml"; then
+if [ -f "$starter_root" ] && ! grep -qxF -- "aviary-source.yaml" <<< "$starter_resources"; then
   problem "deploy/cluster/kustomization.yaml: does not name aviary-source.yaml"
 fi
 
