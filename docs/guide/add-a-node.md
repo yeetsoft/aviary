@@ -229,3 +229,159 @@ It is safe to run again, and you should run it again whenever a YeetBox is
 added, removed or renamed. The same list gives the same schedule.
 
 Written from: read, not run.
+
+## 5. A worker with no data disk
+
+A worker that will never hold data needs no data disk. Give it none, and Longhorn
+will not put replicas on it. The node still runs the iSCSI initiator packages,
+which is how a volume attaches to a pod that runs there.
+
+Two dispatches take the setting, and they must agree:
+
+- `Provision 0`, which builds the node's virtual machine. Set `data_disk_gb` to
+  `0`, so no data disk is made.
+- `Provision 5`, which prepares the node's storage. Set `data_disk_gb` to `0`
+  too. It skips the disk, formats and mounts nothing, and writes nothing to
+  `/etc/fstab`. Do not tick `force` with it, because the run refuses that pair.
+
+**Still run `Provision 5` for such a node.** Without it the iSCSI packages are
+missing, and `longhorn-manager` exits at startup on that node. Then no Longhorn
+record is made for it at all, so the setting below has nothing to change.
+
+Then change one setting straight away. `longhorn-manager` registers the node
+with `allowScheduling` set to `true`, so for a short while the node can be given
+replicas. Turn it off. Run this on a server, over SSH, once the join in step 1
+is done. First, see that the node's record exists:
+
+```
+sudo k3s kubectl -n longhorn-system get nodes.longhorn.io
+```
+
+If `<node-name>` is not in the list, wait a minute and run it again. Then:
+
+```
+sudo k3s kubectl -n longhorn-system patch nodes.longhorn.io <node-name> --type merge -p 'spec: {allowScheduling: false}'
+```
+
+You know it worked when `Provision 5` goes green with a log that says it skipped
+the disk, and this command prints that the node was patched. To see it,
+run `sudo k3s kubectl -n longhorn-system get nodes.longhorn.io <node-name> -o yaml`
+and look for `allowScheduling: false`.
+
+It is safe to run again. `Provision 5` reports that nothing needed changing, and
+setting `allowScheduling` to the value it already has changes nothing.
+
+Written from: read, not run. The advice comes from "A node with no data disk" in
+Aviary's k3s README.
+
+## 6. Node labels
+
+A label says what a node can do, such as `example.com/gpu=none`. A name says
+only which machine it is. If a workload's placement rule asks for a capability
+and not a name, it survives that machine being replaced. A node with a GPU later
+needs a new label and no redesign.
+
+Set labels when the node joins. In the form for step 1, fill in `node_labels`
+with a comma-separated list of `key=value` pairs:
+
+```
+example.com/gpu=none,example.com/storage=none
+```
+
+Use a prefix of your own, such as your domain name. Most keys under
+`kubernetes.io` and `k8s.io` are refused to a node that registers itself. A
+refused key does not fail with its own message. The join ends at "timed out
+waiting for Ready", and the reason is only in the node's journal.
+
+To change a label later, dispatch `Provision 1` again with the same `role` and
+`join_server` as before, and the new `node_labels`. Leave `reinstall` unticked.
+The run sets the labels on the live node as well as at install, so a later
+change does take effect.
+
+Labels are added or overwritten, and never removed. k3s, the kubelet and
+Longhorn put their own labels on the same node, so the run leaves alone any label
+you did not name. To remove one, use `kubectl label node <node-name> <key>-` on a
+server.
+
+You know it worked when `sudo k3s kubectl get nodes --show-labels`, run on a
+server, shows your labels on the node.
+
+It is safe to run again. The same labels give the same node.
+
+Written from: read, not run. The rules come from "Node labels" in Aviary's k3s
+README.
+
+## 7. Run Verify: Cluster platform
+
+Run the platform gate again, now the cluster has more than one node. It is the
+same gate as in step 10 of [New cluster](new-cluster.md#10-run-verify-cluster-platform)
+and takes the same four fields:
+
+| Field | What to type |
+|---|---|
+| `host` | The runner label. The YeetBox must have a route to your floating address. |
+| `ip_address` | The reserved address of any server. |
+| `data_disk_gb` | The same number you gave `Provision 0`. Default `200`. |
+| `values_from_caller` | Leave it unticked. |
+
+You know it worked when every row of the table passes.
+
+**Expect failing rows if a worker has no data disk.** The gate checks every node
+for a mount at the data path and for a Longhorn disk of the `data_disk_gb` size.
+It has no exception for a node you gave no disk, so that worker will fail both.
+Read the `Detail` column. If the failing rows name only that worker, and say it
+has no mount or no disk of that size, they come from step 5 and not from a fault.
+Nobody has run the gate on such a cluster, so check this against your own table.
+The gate is not changed by this page.
+
+Then test the one thing the gate does not: that the cluster survives a node
+leaving. Choose Actions, then **Node drain rehearsal**, then Run workflow:
+
+| Field | What to type |
+|---|---|
+| `host` | The runner label. Any YeetBox works. |
+| `ip_address` | The address of a **server**, and not the node being drained. The probes must keep working while that node is emptied. |
+| `node_name` | The node to cordon and drain. |
+| `drain_timeout_seconds` | How long the drain may take. The default is `90`. This is a guess until a run measures it, so raise it if a healthy drain times out. |
+| `settle_seconds` | How long to keep probing after the drain. The default is `30`. |
+| `proceed_with_singletons` | Leave it unticked. The run refuses while Traefik or CoreDNS is a single copy, because a drain would then cut ingress or DNS. |
+
+This is the only workflow that disturbs a healthy cluster. It makes three
+changes, one cordon, one drain and one uncordon. It deletes nothing, scales
+nothing, and never uses `--force`. It uncordons the node from two exit paths, so
+an interrupted run does not leave it cordoned. Do not run it while someone is
+using the cluster for something that matters.
+
+You know it worked when the run goes green and the node is schedulable again.
+Check it with `sudo k3s kubectl get nodes` on a server, where the node should
+show `Ready` and no `SchedulingDisabled`. A green run is also the dress rehearsal
+for every planned maintenance drain after it.
+
+The platform gate is safe to run again, because it writes nothing. The rehearsal
+is safe to run again too, because each run puts the node back.
+
+Written from: read, not run. Nobody has run the rehearsal, so its timings are
+not known.
+
+## 8. Removing a node
+
+When a node must leave, use **Remove: node from the cluster**. It drains the
+node, uninstalls k3s, stops the virtual machine, and deletes the node's records
+in Kubernetes and in Longhorn. Its `preflight_only` is ticked by default, so a
+first dispatch only prints the plan. [Removing a node](../../scripts/k3s/README.md#removing-a-node)
+in Aviary's k3s README gives the whole of it. No guide page covers removal yet.
+
+Written from: read, not run.
+
+## What next?
+
+- Run the gates [New cluster](new-cluster.md#what-next) lists, if you have not.
+  A second and third node change what some of them can check.
+- When a YeetBox is added or removed, run step 4 again, with every YeetBox's
+  label.
+- The last page in the [guide's list](README.md#the-pages-in-reading-order),
+  "What stays manual", is not written yet.
+
+Written from: this page was written by reading Aviary's workflows, scripts,
+manifests and README files. No workflow, script or gate was run, so every
+statement about what a run prints or does comes from reading.
