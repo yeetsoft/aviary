@@ -1,0 +1,8 @@
+# The root of the tree Flux reconciles from this repository. It is yours: the
+# starter writes the first version, and no later starter replaces it. It names
+# the source for Aviary and one pointer for each of Aviary's layers; add your
+# own layers beside them. A newer release may add a pointer - the README says
+# how to find it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:

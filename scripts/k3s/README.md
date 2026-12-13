@@ -52,8 +52,17 @@ Phase 1 needed for its own post-boot verification.
 An installation runs every provisioning, verify and rehearsal workflow from
 its own repository, on its own runners, with its own variables and secrets.
 The steps still run from Aviary, at the tag the caller names. Each workflow
-declares `workflow_call` beside `workflow_dispatch`, with the same inputs. A
-caller of Provision 4, in your repository:
+declares `workflow_call` beside `workflow_dispatch`, with the same inputs.
+
+You do not write the callers. Each release carries `aviary-starter-<tag>.tar.gz`,
+the files an installation's repository starts from: a caller for every workflow
+Aviary offers, the Flux pointers and source, and a README that says what each is and how
+to move to a newer release. Or, in a checkout of Aviary at the tag,
+`make starter REPO=<owner>/<repo> TAG=<tag> OUT=<an empty directory>`. What
+follows is what a caller does and why, so that you can read one. A caller of
+Provision 4, in your repository, is written like this. The starter's callers
+drop `values_from_caller` from the dispatch inputs, since they always pass
+`true`, and pass each secret by name, so they work from another account:
 
 ```yaml
 name: Provision 4

@@ -34,18 +34,13 @@ if [ "${1:-}" = "--" ]; then
 fi
 dir="${1:-.github/workflows}"
 
-if ! command -v yq >/dev/null 2>&1 || ! yq --version 2>&1 | grep -qi 'mikefarah'; then
-  echo "check-workflows-callable: mikefarah's yq is not on PATH (it is preinstalled on GitHub's hosted runners; https://github.com/mikefarah/yq). The Python yq of the same name is not the one." >&2
-  exit 1
-fi
+# shellcheck source=lib/workflow-files.sh
+. scripts/lib/workflow-files.sh
+require_yq check-workflows-callable || exit 1
 
 # shellcheck source=lib/require-jq.sh
 . scripts/lib/require-jq.sh
 require_jq check-workflows-callable || exit 1
-
-# Workflows that are not platform entry points: this repository's own build,
-# its image publishing, and its release.
-exempt_re='^(ci|publish|release)\.ya?ml$'
 
 # Reads one workflow as JSON on stdin; prints one message per problem, each
 # beginning with the file named by --arg f.
@@ -111,16 +106,11 @@ def dflt: if has("default") then .default else null end;
   ] | .[]
 JQ
 
-shopt -s nullglob
 checked=0
 status=0
-for f in "$dir"/*.yml "$dir"/*.yaml; do
-  base="$(basename "$f")"
-  if [[ "$base" =~ $exempt_re ]]; then
-    continue
-  fi
+while IFS= read -r f; do
   checked=$((checked + 1))
-  if ! json=$(yq -o=json '.' "$f" 2>&1); then
+  if ! json=$(workflow_json "$f"); then
     echo "$f: not YAML yq can read: $json" >&2
     status=1
     continue
@@ -130,7 +120,7 @@ for f in "$dir"/*.yml "$dir"/*.yaml; do
     printf '%s\n' "$problems" >&2
     status=1
   fi
-done
+done < <(platform_workflows "$dir")
 
 if [ "$checked" -eq 0 ]; then
   echo "No workflow under $dir to check - this guard is looking at nothing." >&2

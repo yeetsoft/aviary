@@ -65,6 +65,17 @@ jobs:
       - name: Platform workflows are dispatchable and callable
         run: make workflows-callable
 
+      # The starter an installation begins from is generated, never committed.
+      # The fixture step proves the check refuses each seeded defect; the live
+      # step writes a starter for an invented owner and tag and fails unless
+      # every caller and pointer matches the file it was made from and the
+      # starter's roots build.
+      - name: The starter check refuses the seeded fixture
+        run: make starter-check-fixture
+
+      - name: The starter matches the workflows and layers it is made from
+        run: make starter-check
+
       # A relative link in the docs that leads nowhere fails here, before
       # anyone reads the page - see the top of scripts/check-links.sh.
       - name: The link check refuses the seeded fixture
