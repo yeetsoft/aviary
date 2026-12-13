@@ -54,11 +54,11 @@
     {
       "name": "TAILSCALE_ADVERTISE_ROUTES",
       "kind": "variable",
-      "required": true,
+      "required": false,
       "readBy": [
         { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
       ],
-      "description": "The LAN range each Hyper-V host advertises into the tailnet as a subnet router, as a CIDR. Every host advertises the same range, for redundancy. Not a secret.",
+      "description": "The LAN range each Hyper-V host advertises into the tailnet as a subnet router, as a CIDR. Every host advertises the same range, for redundancy. Set it together with TAILSCALE_AUTH_KEY: with neither set, the Tailscale step is skipped. Not a secret.",
       "example": "192.0.2.0/24"
     },
     {
@@ -127,7 +127,7 @@
       "readBy": [
         { "kind": "workflow", "path": ".github/workflows/provision-0-new-node.yml" }
       ],
-      "description": "Reusable, tagged Tailscale auth key for the subnet router, which runs directly on each Hyper-V host (set up by provision-0-new-node.yml) rather than in the cluster - a subnet router advertising the LAN belongs on a machine with the LAN interface."
+      "description": "Reusable, tagged Tailscale auth key for the subnet router, which runs directly on each Hyper-V host (set up by provision-0-new-node.yml) rather than in the cluster - a subnet router advertising the LAN belongs on a machine with the LAN interface. Set it together with TAILSCALE_ADVERTISE_ROUTES: with neither set, the Tailscale step is skipped."
     },
     {
       "name": "VM_LOG_SHIPPER_TOKEN",
