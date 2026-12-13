@@ -5,9 +5,13 @@
 Remote access to the home LAN — and therefore every `*.${DOMAIN}` host Traefik
 routes to — is provided by [Tailscale](https://tailscale.com), running **natively on each
 of the three Hyper-V hosts** as a subnet router. It is installed and brought up
-idempotently by [`provision-0-new-node.yml`](../.github/workflows/provision-0-new-node.yml),
-the same "converge on every run" pattern used for `windows_exporter` in the same
-workflow. DNS for `${DOMAIN}` is handled by a tailnet-wide split-DNS nameserver
+idempotently by [`Connect-AerieTailscale.ps1`](../scripts/runner/Connect-AerieTailscale.ps1),
+which [`provision-0-new-node.yml`](../.github/workflows/provision-0-new-node.yml)
+calls on every dispatch and an operator can run by hand. The MSI is the
+`Tailscale` dependency of
+[`Install-RunnerDependencies.ps1`](../scripts/runner/Install-RunnerDependencies.ps1),
+pinned and hash-checked in `scripts/versions.json`. It is the same "converge on
+every run" pattern used for `windows_exporter`. DNS for `${DOMAIN}` is handled by a tailnet-wide split-DNS nameserver
 entry that forwards to pfSense's existing Unbound resolver — no changes to
 Traefik, Route53, or pfSense were needed.
 
@@ -298,8 +302,12 @@ business's policy would all change.
 ## The Provision 0 step
 
 The `Ensure Tailscale is installed and running` step, which runs on every
-dispatch of Provision 0 against a host. Tailscale is optional, so before it
-installs anything the step checks that it can finish without a person:
+dispatch of Provision 0 against a host, is one call into
+[`Connect-AerieTailscale.ps1`](../scripts/runner/Connect-AerieTailscale.ps1).
+That script installs the MSI through `Install-RunnerDependencies.ps1`'s
+`Tailscale` dependency, and a host built by hand runs the same script. Tailscale
+is optional, so before it installs anything the script checks that it can finish
+without a person:
 
 - With neither `TAILSCALE_AUTH_KEY` nor `TAILSCALE_ADVERTISE_ROUTES` set, the
   step is skipped: it installs nothing, prints one line naming the unset values,

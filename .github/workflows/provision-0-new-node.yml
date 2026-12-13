@@ -290,105 +290,30 @@ jobs:
       # Post-boot verification SSHes into the new VM, so the host needs an SSH
       # client. Installed here rather than listed as a prerequisite somebody
       # has to have read - see scripts/runner/README.md.
+      #
+      # windows_exporter is the host-level metrics exporter. It belongs here
+      # because this is what already owns "make a Windows host ready", and it
+      # runs against every Hyper-V host, so no host goes unmonitored. Its
+      # install, service and firewall rule are Install-AerieWindowsExporter's.
       - name: Ensure runner dependencies
         timeout-minutes: 10
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-          & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient, HyperV
-
-      # Host-level metrics run natively on Windows (not in Docker Desktop -
-      # see docs/metrics-architecture.md's "Windows Server detour" note: a
-      # container's /proc, /sys, and root filesystem under the WSL2 backend
-      # are the VM's, not the real host's). Install-if-missing, then converge
-      # the service state on every run. It belongs here because this is what
-      # already owns "make a Windows host ready", and it runs against every
-      # Hyper-V host, so no host goes unmonitored. The Grafana dashboard's
-      # hostname template variables key off windows_os_hostname, which the
-      # `os` collector already emits as part of the built-in default set - no
-      # extra collectors needed.
-      - name: Ensure windows_exporter is installed and running
-        timeout-minutes: 5
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $version = "0.31.8"
-          if (-not (Get-Service -Name windows_exporter -ErrorAction SilentlyContinue)) {
-            $msiPath = Join-Path $env:TEMP "windows_exporter-$version-amd64.msi"
-            $logPath = Join-Path $env:TEMP "windows_exporter-install.log"
-            $msiUrl = "https://github.com/prometheus-community/windows_exporter/releases/download/v$version/windows_exporter-$version-amd64.msi"
-            Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath
-            $proc = Start-Process msiexec.exe -ArgumentList "/i `"$msiPath`" /qn /L*V `"$logPath`"" -Wait -PassThru
-            if ($proc.ExitCode -ne 0) {
-              Get-Content $logPath -Tail 40 -ErrorAction SilentlyContinue | Write-Output
-              throw "windows_exporter install failed with exit code $($proc.ExitCode)"
-            }
-            Remove-Item $msiPath -ErrorAction SilentlyContinue
-            Remove-Item $logPath -ErrorAction SilentlyContinue
-          }
-
-          Set-Service -Name windows_exporter -StartupType Automatic
-          if ((Get-Service -Name windows_exporter).Status -ne 'Running') {
-            Start-Service -Name windows_exporter
-          }
-
-      # The MSI does not open the port. windows_exporter's firewall exception
-      # is an opt-in installer feature (`ADDLOCAL=FirewallException`, see the
-      # project README's installer property table), so the plain /qn install
-      # above leaves Windows Defender Firewall silently dropping inbound 9182:
-      # a scrape from off-host times out rather than being refused, which reads
-      # like a dead host instead of a closed port. It never showed up while
-      # Prometheus ran in a container on this same host and scraped
-      # host.docker.internal - that path never left the machine. Phase 6
-      # scrapes from a pod on another VM, which is a different network path
-      # with a different firewall answer.
-      #
-      # The rule is converged here rather than handed to `ADDLOCAL` because
-      # the install above is skipped when the service already exists, so an
-      # installer-owned rule would never reach a host provisioned before this
-      # step existed - and its scope would be frozen at install time.
-      #
-      # LocalSubnet, not Any: Phase 1 puts the node VMs on an external switch,
-      # so they are on the host's own LAN subnet by design. A topology that
-      # separates them needs this widened to that CIDR, not to Any.
-      - name: Ensure windows_exporter is reachable off-host
-        timeout-minutes: 2
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $ruleName = "aerie-windows-exporter"
-          $params = @{
-            Protocol      = "TCP"
-            LocalPort     = 9182
-            RemoteAddress = "LocalSubnet"
-            Profile       = "Any"
-            Action        = "Allow"
-            Enabled       = "True"
-          }
-          if (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue) {
-            Set-NetFirewallRule -Name $ruleName @params
-          } else {
-            New-NetFirewallRule -Name $ruleName `
-              -DisplayName "windows_exporter (Aviary)" `
-              -Description "Prometheus scrapes of windows_exporter from the cluster nodes." `
-              -Direction Inbound @params | Out-Null
-          }
+          & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient, HyperV, WindowsExporter
 
       # Native Windows install, not a container: Docker Desktop's WSL2 backend
       # gives every container the WSL VM's own network namespace, not the real
       # host's - a containerized Tailscale could join the tailnet but could
       # only ever advertise the VM's private subnet, never the actual LAN.
-      # Same underlying constraint as the windows_exporter step above. This
-      # makes the host a Tailscale subnet router, so any tailnet device can
+      # This makes the host a Tailscale subnet router, so any tailnet device can
       # reach the LAN (and therefore every *.${DOMAIN} host Traefik routes to)
       # once the advertised route is approved in the admin console. This runs
       # on every Hyper-V host: a subnet router belongs on a machine with the
       # LAN interface, and the hosts outlive any cluster rebuild (the design
-      # decision that keeps this workload off the cluster).
-      # Each host advertises the same route under its own Tailscale hostname,
-      # for redundancy - Tailscale supports more than one subnet router for
-      # a given CIDR.
+      # decision that keeps this workload off the cluster). What it does, and
+      # when it does nothing, is scripts/runner/Connect-AerieTailscale.ps1.
       - name: Ensure Tailscale is installed and running
         timeout-minutes: 5
         shell: powershell
@@ -398,75 +323,8 @@ jobs:
           TAILSCALE_HOSTNAME: aerie-${{ inputs.host }}
         run: |
           $ErrorActionPreference = "Stop"
-          $tailscaleExe = "C:\Program Files\Tailscale\tailscale.exe"
-
-          . .\scripts\lib\AerieTailscale.ps1
-
-          # Tailscale is optional: an installation with no account must still
-          # be able to build a node. `tailscale up` on a host that has not
-          # joined waits for someone to sign in at a web address, and nobody
-          # does here, so the step goes on only when it can finish without a
-          # person. And an empty --advertise-routes on a joined host withdraws
-          # its route, so the routes are required whenever a key is set.
-          $gate = Get-AerieTailscaleGate `
-            -AuthKey $env:TAILSCALE_AUTH_KEY `
-            -Routes $env:TAILSCALE_ADVERTISE_ROUTES `
-            -Installed ([bool](Get-Service -Name Tailscale -ErrorAction SilentlyContinue))
-          if ($gate.Action -eq 'Skip') {
-            Write-Host $gate.Message
-            exit 0
-          }
-          if ($gate.Action -eq 'Fail') { throw $gate.Message }
-
-          if (-not (Get-Service -Name Tailscale -ErrorAction SilentlyContinue)) {
-            $version = "1.98.10"
-            $msiPath = Join-Path $env:TEMP "tailscale-setup-$version-amd64.msi"
-            $logPath = Join-Path $env:TEMP "tailscale-install.log"
-            $msiUrl = "https://pkgs.tailscale.com/stable/tailscale-setup-$version-amd64.msi"
-            Invoke-WebRequest -Uri $msiUrl -OutFile $msiPath
-            # TS_UNATTENDEDMODE keeps tailscaled running with nobody logged
-            # into the console - this host never has an interactive desktop
-            # session. TS_NOLAUNCH skips starting the GUI client post-install,
-            # which has nothing to attach to under the runner service account.
-            $proc = Start-Process msiexec.exe -ArgumentList "/i `"$msiPath`" TS_UNATTENDEDMODE=always TS_NOLAUNCH=1 /qn /L*V `"$logPath`"" -Wait -PassThru
-            if ($proc.ExitCode -ne 0) {
-              Get-Content $logPath -Tail 40 -ErrorAction SilentlyContinue | Write-Output
-              throw "Tailscale install failed with exit code $($proc.ExitCode)"
-            }
-            Remove-Item $msiPath -ErrorAction SilentlyContinue
-            Remove-Item $logPath -ErrorAction SilentlyContinue
-          }
-
-          Set-Service -Name Tailscale -StartupType Automatic
-          if ((Get-Service -Name Tailscale).Status -ne 'Running') {
-            Start-Service -Name Tailscale
-          }
-
-          # `tailscale up` flags aren't cumulative - every call must restate
-          # the full desired flag set, or an omitted flag resets to default.
-          # --unattended must be restated too: TS_UNATTENDEDMODE=always at
-          # install time makes it a persistent non-default setting, and
-          # `tailscale up` refuses to run if any non-default flag goes
-          # unmentioned.
-          # --authkey is included only on first auth: re-passing it on every
-          # run is tempting for idempotency, but tailscaled unconditionally
-          # attempts to register with a supplied key even when a valid
-          # authenticated state already exists on disk
-          # (tailscale/tailscale#19501) - so a since-expired reusable key
-          # would break every run after its expiry, not just the one that
-          # actually needed it.
-          $status = & $tailscaleExe status --json | ConvertFrom-Json
-          $arguments = Get-AerieTailscaleUpArguments `
-            -AuthKey $env:TAILSCALE_AUTH_KEY `
-            -Routes $env:TAILSCALE_ADVERTISE_ROUTES `
-            -Hostname $env:TAILSCALE_HOSTNAME `
-            -BackendState $status.BackendState
-          if ($null -eq $arguments) {
-            Write-Host "Skipping tailscale up: this host has not joined a tailnet and TAILSCALE_AUTH_KEY is unset, so it cannot join without a person."
-            exit 0
-          }
-          & $tailscaleExe up @arguments
-          if ($LASTEXITCODE -ne 0) { throw "tailscale up failed with exit code $LASTEXITCODE" }
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+          & .\scripts\runner\Connect-AerieTailscale.ps1 -AuthKey $env:TAILSCALE_AUTH_KEY -Routes $env:TAILSCALE_ADVERTISE_ROUTES -Hostname $env:TAILSCALE_HOSTNAME
 
       - name: Provision node
         timeout-minutes: 75
