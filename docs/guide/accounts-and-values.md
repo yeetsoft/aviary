@@ -813,9 +813,9 @@ Written from: read, not run.
 
 ## What next?
 
-The next page is "New cluster", item 7 in the
+The next page is [New cluster](new-cluster.md), item 7 in the
 [guide's list](README.md#the-pages-in-reading-order). It builds the cluster on
-the node you made. It is not written yet.
+the node you made.
 
 Written from: this page was written by reading Aviary's workflows, scripts,
 manifests and README files, and by running the four commands marked "run on"
