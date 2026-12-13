@@ -31,6 +31,12 @@ no repo clone, no runner, no network path back to GitHub.
 Neither flow automates these — they're per-host setup, done once, and two of
 them can knock the host off the network if scripted carelessly.
 
+To see what is left on a fresh computer, copy
+[`Test-HostReadiness.ps1`](../runner/Test-HostReadiness.ps1) to it and run it.
+It checks the items below that a computer must have before a runner can build
+a node, and names the command that fixes each one. See
+[Checking a host before you start](../runner/README.md#checking-a-host-before-you-start).
+
 **Two of them only bite on a Windows client SKU**, which is why the first three
 hosts never met them and the fourth met both on its first dispatch: a Server
 install defaults to a `RemoteSigned` execution policy and brings the Hyper-V
