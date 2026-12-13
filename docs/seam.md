@@ -186,6 +186,7 @@ belong to the other half, the Note column says so.
 | `docs/file-share.md` | house |  |
 | `docs/game.md` | house |  |
 | `docs/gather.md` | house |  |
+| `docs/guide/` | platform |  |
 | `docs/hatch-at-home.md` | house |  |
 | `docs/hatch-instance.md` | platform |  |
 | `docs/hatch-planning.md` | house |  |

@@ -1,0 +1,33 @@
+# The Aviary guide
+
+This guide takes you from nothing to a working home cloud, one page at a
+time. It is for someone who can follow written steps and use a web browser. You
+do not need to be an engineer, and you do not need to have run a cluster
+before.
+
+When you reach the end, you will have three pages open in your browser:
+
+- `metrics.<domain>`, the charts that show how your machines are doing.
+- `logs.<domain>`, the place every machine's written record is collected.
+- `status.<domain>`, a page that says what is up and what is down.
+
+`<domain>` stands for the domain you own. Wherever this guide writes it, you
+put your own.
+
+## The pages, in reading order
+
+Read them in this order. A page that is not written yet is listed as plain
+text; it becomes a link when it lands.
+
+1. [Concepts](concepts.md) — what a YeetBox, a node and a cluster are.
+2. Before you start
+3. Your repository
+4. Prepare a YeetBox
+5. Build a node
+6. Accounts and values
+7. New cluster
+8. Add a node
+9. What stays manual
+
+Start with Concepts. Every later page uses its words without explaining them
+again.
