@@ -93,7 +93,7 @@ domain_suffix_regex=":($domain_label\\.)+($tlds)\$"
 # vendor hosts the platform actually pulls images, charts or packages from,
 # plus two others - qemu-img's download host and the URL the TLD list above
 # comes from, and vendors whose documentation and price pages the guide links
-# (amazon.com, microsoft.com). Anything the live scan still flags needs a structural reason
+# (amazon.com, microsoft.com, nvidia.com). Anything the live scan still flags needs a structural reason
 # added here (or to the ranges above) - never a one-off path exclusion.
 vendor_hosts=(
   amazon.com amazonaws.com cattle.io cert-manager.io cloudbase.it cloudnative-pg.io
@@ -101,7 +101,7 @@ vendor_hosts=(
   fluxcd.io gcr.io ghcr.io git-scm.com github.com github.io
   githubusercontent.com google.com grafana.com helm.sh iana.org jetstack.io
   k3s.io k8s.io kube-vip.io kubernetes.io letsencrypt.org longhorn.io
-  microsoft.com schwab.com socket.io tailscale.com traefik.io ts.net ubuntu.com
+  microsoft.com nvidia.com schwab.com socket.io tailscale.com traefik.io ts.net ubuntu.com
 )
 vendor_pattern=""
 for host in "${vendor_hosts[@]}"; do
