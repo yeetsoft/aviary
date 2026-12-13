@@ -419,7 +419,7 @@ meets:
 
 ## What next?
 
-The next page is "Accounts and values", item 6 in the
+The next page is [Accounts and values](accounts-and-values.md), item 6 in the
 [guide's list](README.md#the-pages-in-reading-order). It sets every other
 value the cluster needs. When you want a second node, come back to "Build the
 node" on this page and repeat it for that node, on its own YeetBox.

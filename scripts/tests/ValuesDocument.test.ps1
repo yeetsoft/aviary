@@ -35,7 +35,7 @@ function Get-RowNames {
     param([string]$Path)
     $names = New-Object Collections.Generic.List[string]
     foreach ($line in [IO.File]::ReadAllLines($Path)) {
-        if ($line -match '^\| `([^`]+)` \|') { $names.Add($Matches[1]) }
+        if ($line -match '^\| (?:<a id="[^"]*"></a>)?`([^`]+)` \|') { $names.Add($Matches[1]) }
     }
     return $names.ToArray()
 }
@@ -44,7 +44,7 @@ function Get-Row {
     param([string]$Path, [string]$Name)
     # The comma keeps a single match an array: a lone string would unroll, and
     # its [0] would be its first character.
-    return , @([IO.File]::ReadAllLines($Path) | Where-Object { $_.StartsWith("| ``$Name`` |") })
+    return , @([IO.File]::ReadAllLines($Path) | Where-Object { $_.StartsWith("| <a id=""$Name""></a>``$Name`` |") })
 }
 
 function Write-Json {
@@ -79,7 +79,7 @@ try {
     Assert-Equal 10 $names.Count 'the fixture names ten values, so there are ten rows'
     Assert-Equal 10 @($names | Sort-Object -Unique).Count 'no name has two rows'
     Assert-Equal ($expected -join ',') (($names | Sort-Object { $_ }) -join ',') 'every name the three maps carry has a row, and nothing else does'
-    Assert-True ((Get-Row $out 'BOOT_KEY_ID')[0] -match '^\| `BOOT_KEY_ID` \| yes \|') 'a bootstrap key is required'
+    Assert-True ((Get-Row $out 'BOOT_KEY_ID')[0] -match '^\| <a id="BOOT_KEY_ID"></a>`BOOT_KEY_ID` \| yes \|') 'a bootstrap key is required'
     Assert-True ((Get-Row $out 'OTHER_VAR')[0] -match '\| no \|') 'an optional value says so'
     Assert-Match (Get-Row $out 'OTHER_VAR')[0] 'Shape: `invented-value`' 'a variable shows the map''s own example'
     Assert-True ((Get-Row $out 'OTHER_SECRET')[0] -notmatch 'Shape:') 'a secret shows no shape'
@@ -248,7 +248,7 @@ $document = [IO.File]::ReadAllText((Join-Path $realRoot 'docs/values.md'))
 foreach ($stale in '[Pp]hase \d', '\b\d[ab]\.\d', 'cd\.yml', 'compose\.[a-z.]*yml', 'docs[/]plans', 'cluster plan', 'pfSense') {
     Assert-True ($document -notmatch $stale) "docs/values.md matches none of: $stale"
 }
-Assert-True ($document -notmatch '(?m)^\| `GITHUB_TOKEN` \|') 'docs/values.md has no GITHUB_TOKEN row'
+Assert-True ($document -notmatch '(?m)^\| (?:<a id="[^"]*"></a>)?`GITHUB_TOKEN` \|') 'docs/values.md has no GITHUB_TOKEN row'
 $names = @(Get-RowNames (Join-Path $realRoot 'docs/values.md'))
 Assert-Equal $names.Count @($names | Sort-Object -Unique).Count 'docs/values.md has one row for each name'
 Assert-True (@($names | Where-Object { $_ -ceq 'HATCH_IMAGE_TAG' }).Count -eq 1) 'the site ConfigMap''s value has its row'

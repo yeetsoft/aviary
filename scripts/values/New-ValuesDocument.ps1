@@ -40,6 +40,9 @@
     it: that is how the readme tables this document replaces went stale.
     The guard is skipped when the root has no .github/workflows directory.
 
+    Each row's Name cell opens with an HTML anchor whose id is the name, in its
+    own case, so a guide page can link to one row as values.md#NAME.
+
 .PARAMETER ClusterConfigPath
     cluster-config.json.
 
@@ -316,7 +319,7 @@ function New-Section {
         $readBy = ($record.Readers | ForEach-Object { ConvertTo-Cell $_ }) -join '<br>'
         $purpose = ($record.Descriptions | ForEach-Object { ConvertTo-Cell $_ }) -join '<br><br>'
         if ($record.Example) { $purpose += "<br><br>Shape: ``$(ConvertTo-Cell $record.Example)``" }
-        $lines.Add("| ``$name`` | $(if ($record.Required) { 'yes' } else { 'no' }) | $readBy | $purpose |")
+        $lines.Add("| <a id=""$name""></a>``$name`` | $(if ($record.Required) { 'yes' } else { 'no' }) | $readBy | $purpose |")
     }
     $lines.Add('')
     return ,$lines
