@@ -264,10 +264,11 @@ failure.
 ### The IAM policies are committed, not retyped
 
 [`iam/`](iam/) holds one document per identity — the two this workflow needs
-(`aerie-eso`, the seed writer), CNPG's WAL user from Phase 4, and Phase 8's
-pair — with `<AWS_REGION>`, `<AWS_ACCOUNT_ID>`, `<PARAMETER_PREFIX>`,
-`<WAL_BUCKET>` and `<LONGHORN_BUCKET>` left as placeholders, so nothing
-installation-specific is committed.
+(`aerie-eso`, the seed writer), CNPG's WAL user from Phase 4, Phase 8's
+pair, the certificate solver's, and the backup user's own bucket — with
+`<AWS_REGION>`, `<AWS_ACCOUNT_ID>`, `<PARAMETER_PREFIX>`, `<WAL_BUCKET>`,
+`<LONGHORN_BUCKET>`, `<HOSTED_ZONE_ID>` and `<RESTIC_BUCKET>` left as
+placeholders, so nothing installation-specific is committed.
 [`Set-AerieSecretsIam.ps1`](Set-AerieSecretsIam.ps1) fills them in from
 `sts get-caller-identity` and `parameters.json`, then attaches them:
 
@@ -291,16 +292,39 @@ access keys, because minting a key means printing one.
 | [`iam/aerie-cnpg.policy.json`](iam/aerie-cnpg.policy.json) | `aerie-cnpg` | `aerie-cnpg-wal-s3` | the WAL bucket, and nothing else |
 | [`iam/aerie-longhorn.policy.json`](iam/aerie-longhorn.policy.json) | `aerie-longhorn` | `aerie-longhorn-backup-s3` | the Longhorn backup bucket, and nothing else |
 | [`iam/aerie-restic-ssm.policy.json`](iam/aerie-restic-ssm.policy.json) | `aerie-restic` | `aerie-parameter-export-read` | read the tree, decrypt via SSM |
+| [`iam/aerie-route53.policy.json`](iam/aerie-route53.policy.json) | the user cert-manager answers DNS challenges as — once per zone | `aerie-acme-dns01-route53` | change TXT records named `_acme-challenge.*` on one hosted zone, list that zone's records, and poll a change |
+| [`iam/aerie-restic-bucket.policy.json`](iam/aerie-restic-bucket.policy.json) | the backup user | `aerie-restic-repository-s3` | list one bucket, and read, write and delete its objects — what restic needs |
 
-The last row is an **addition**, not a replacement: it attaches a second inline
-policy beside the bucket policy Phase 0 gave that user. Inline policies union,
-`put-user-policy` overwrites by name, and Phase 0's document is not committed
-here — so rewriting it from this script would replace a policy nobody has a
-copy of and break every backup at 2am. The reason `aerie-restic` gets the tree
-at all is that the repository that identity writes to *contains* the tree, so
-a credential that can read the tree and one that can read the repo holding it
+The `aerie-parameter-export-read` row is an **addition**, not a replacement: it
+attaches a second inline policy beside the bucket policy Phase 0 gave that
+user. Inline policies union and `put-user-policy` overwrites by name, so it
+never touches the bucket policy. The reason `aerie-restic` gets the tree at all
+is that the repository that identity writes to *contains* the tree, so a
+credential that can read the tree and one that can read the repo holding it
 have the same blast radius, and one fewer IAM user is one fewer thing to
 rotate.
+
+The last two rows are **asked for by name**: a default run attaches neither.
+
+- **The Route53 document** is for a newcomer who has no solver user yet.
+  `-Route53UserName` with `-Route53HostedZoneId` fills it in for the zone the
+  first issuer solver names. `-HatchRoute53UserName` with
+  `-HatchRoute53HostedZoneId` fills in the *same file* for the second solver's
+  zone, which may be in another account — a Route53 ARN carries no account.
+  The permissions are the three cert-manager's solver needs, and the comment in
+  [`cluster-issuers.yaml`](../../deploy/cluster/infrastructure/config/cluster-issuers.yaml)
+  says why each is there.
+- **The restic bucket document** is for a newcomer who has no bucket policy on
+  the backup user yet. `-ResticBucketUserName` with `-ResticBucket` fills it
+  in. It unions with whatever Phase 0 gave that user, so **an installation
+  whose backups already work should not attach it**. The bucket is neither the
+  WAL bucket nor the Longhorn one, and the script refuses either.
+- **Both are guarded.** Before it writes either, the script reads the user's
+  inline policy of that name. The same document is reported unchanged and not
+  written. A different one stops the run, naming the user and the policy, and
+  nothing is replaced. A read that fails for any other reason stops it too.
+  The older rows are not guarded: repairing `aerie-eso` by overwriting it is
+  what this script is for.
 
 ### Phase 8's backup bucket, and the one credential that outranks the others
 
@@ -397,9 +421,10 @@ and statuses only.
 
 ## Still manual
 
-- **Creating the IAM users themselves, and their access keys.** One-time AWS
-  console work, same tier as generating `K3S_CLUSTER_TOKEN`. Their *policies*
-  are no longer manual — [`Set-AerieSecretsIam.ps1`](Set-AerieSecretsIam.ps1)
+- **Creating the IAM users themselves, their access keys, and the buckets and
+  hosted zones.** One-time AWS console work, same tier as generating
+  `K3S_CLUSTER_TOKEN`. Their *policies*, including the certificate solver's
+  and the backup user's bucket policy, are no longer manual — [`Set-AerieSecretsIam.ps1`](Set-AerieSecretsIam.ps1)
   applies the committed documents, for the reason
   [above](#the-iam-policies-are-committed-not-retyped). Phase 8's
   `aerie-longhorn` is the one user that *is* created for you, because it is new
