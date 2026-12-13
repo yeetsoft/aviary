@@ -23,7 +23,7 @@ text; it becomes a link when it lands.
 2. [Before you start](before-you-start.md) — what you need to have ready.
 3. [Your repository](your-repository.md) — the private repository your install runs from, and what each file in it is for.
 4. [Prepare a YeetBox](prepare-a-yeetbox.md) — turn a fresh computer into a YeetBox your workflows can run on.
-5. Build a node
+5. [Build a node](build-a-node.md) — build your first node on a prepared YeetBox, and prepare its data disk.
 6. Accounts and values
 7. New cluster
 8. Add a node

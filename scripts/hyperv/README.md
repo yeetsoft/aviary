@@ -530,4 +530,5 @@ you pass with `-SshPrivateKeyPath` needs its own ACL to grant only you.
 
 **The run seems stuck creating the data disk.** A fixed-size VHDX is zeroed up
 front, so a 200GB disk takes a long time on spinning storage. This is why the
-workflow's `timeout-minutes` is 360.
+workflow gives the whole job 80 minutes (`timeout-minutes: 80`) and its
+`Provision node` step 75.
