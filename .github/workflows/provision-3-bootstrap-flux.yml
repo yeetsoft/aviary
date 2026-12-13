@@ -40,7 +40,7 @@ on:
         required: true
         type: string
       ip_address:
-        description: 'The k3s server to bootstrap from (node 1 today - see the apiserver-VIP gap in docs/secrets-architecture.md)'
+        description: 'The LAN address of the k3s server to run the Flux bootstrap on, which the runner reaches over SSH.'
         required: true
         type: string
       path:
@@ -69,7 +69,7 @@ on:
         required: true
         type: string
       ip_address:
-        description: 'The k3s server to bootstrap from (node 1 today - see the apiserver-VIP gap in docs/secrets-architecture.md)'
+        description: 'The LAN address of the k3s server to run the Flux bootstrap on, which the runner reaches over SSH.'
         required: true
         type: string
       path:

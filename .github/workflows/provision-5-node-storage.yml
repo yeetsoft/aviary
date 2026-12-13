@@ -62,7 +62,7 @@ on:
         required: true
         type: string
       data_disk_gb:
-        description: 'Size the data disk was created at in Phase 1 (-DataDiskSizeGB). Used to recognise the disk, not to pick it by name. 0 means the node has no data disk: host packages only, nothing formatted or mounted'
+        description: 'The data disk size in GB you gave Provision 0 as data_disk_gb, used to recognise the disk and not to pick it by name; 0 means the node has no data disk, so only host packages are installed and nothing is formatted or mounted.'
         required: false
         default: '200'
         type: string
@@ -95,7 +95,7 @@ on:
         required: true
         type: string
       data_disk_gb:
-        description: 'Size the data disk was created at in Phase 1 (-DataDiskSizeGB). Used to recognise the disk, not to pick it by name. 0 means the node has no data disk: host packages only, nothing formatted or mounted'
+        description: 'The data disk size in GB you gave Provision 0 as data_disk_gb, used to recognise the disk and not to pick it by name; 0 means the node has no data disk, so only host packages are installed and nothing is formatted or mounted.'
         required: false
         default: '200'
         type: string
