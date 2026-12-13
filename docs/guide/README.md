@@ -20,7 +20,7 @@ Read them in this order. A page that is not written yet is listed as plain
 text; it becomes a link when it lands.
 
 1. [Concepts](concepts.md) — what a YeetBox, a node and a cluster are.
-2. Before you start
+2. [Before you start](before-you-start.md) — what you need to have ready.
 3. Your repository
 4. Prepare a YeetBox
 5. Build a node
