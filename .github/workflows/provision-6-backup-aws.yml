@@ -1,13 +1,15 @@
+# Provision 6 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
 # The cluster plan Phase 8a step 1: the S3 bucket Longhorn backs up into, the
 # IAM user scoped to it, and the parameter-tree read 'aerie-restic' grows so
 # 8b.7's export can dump /aerie/* into the backup repository.
 #
-# Numbered, unlike the verify-*.yml family, because it writes cloud resources -
-# but it is not the sixth step of the linear build. It is a prerequisite,
-# dispatched once before Phase 8b, in the same sense provision-2 is a
-# prerequisite for anything that reads a Secret. A cluster built before Phase 8
-# never needed it; one built after runs it whenever the backup path is being
-# stood up or repaired.
+# Numbered, unlike the verify-*.yml family, because it writes cloud resources.
+# On a fresh install it runs after Provision 5 and before Provision 1: it needs
+# no node, and Provision 2 seeds the Longhorn and restic keys it makes. Run it
+# again as `verify-only` once Provision 1 has run and those keys exist. Later,
+# run it whenever the backup path is being stood up or repaired.
 #
 # Same thin-wrapper rule as every other workflow here: this checks out the
 # repo, maps repository secrets and variables onto environment names, and
@@ -32,6 +34,10 @@
 #
 # Billing: `runs-on` pins `self-hosted`, so runs never land on a GitHub-hosted
 # runner and never consume Actions minutes.
+#
+# Previous step: provision-5-node-storage.yml.
+# Next step: provision-1-install-k3s.yml, then this one again as `verify-only`
+# once the Longhorn and restic keys exist. It needs no node.
 name: 'Provision 6: Backup AWS resources'
 
 on:

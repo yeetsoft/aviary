@@ -1,8 +1,10 @@
-# Step 5 of the provisioning pipeline, and the second step of the cluster plan
-# Phase 3b: prepare one node for Longhorn. Installs the host packages Longhorn
-# needs and, unless the node has no data disk, finds that disk by shape rather
-# than by name, formats it ext4, and mounts it at /var/lib/longhorn from
-# /etc/fstab by UUID.
+# Provision 5 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Prepares one node for Longhorn. Installs the host packages Longhorn needs
+# and, unless the node has no data disk, finds that disk by shape rather than by
+# name, formats it ext4, and mounts it at /var/lib/longhorn from /etc/fstab by
+# UUID.
 #
 # **Run it against every node, including ones with no data disk.** The two
 # halves of this step belong to opposite sides of a Longhorn volume, and only
@@ -14,11 +16,11 @@
 # nodes.longhorn.io object, and an error message about iSCSI rather than about
 # the disk it is really about.
 #
-# **Once per node**, unlike Provision 2, 3 and 4. This is the last step in the
-# pipeline that is: everything it does lives on a single node's own filesystem
-# and systemd, so running it against node 1 does nothing for node 2. Anything
-# that writes to etcd is shared the moment one server accepts it; a mounted
-# disk is not. Dispatch it once for each node before step 3b.11.
+# **Once per node**, unlike Provision 2, 3 and 4. Everything it does lives on a
+# single node's own filesystem and systemd, so running it against node 1 does
+# nothing for node 2. Anything that writes to etcd is shared the moment one
+# server accepts it; a mounted disk is not. Dispatch it once for each node
+# before Provision 1 on that node.
 #
 # **Before Longhorn, unavoidably.** Longhorn's default data path is
 # /var/lib/longhorn on the root filesystem, so a cluster that gets Longhorn
@@ -42,8 +44,8 @@
 # runner (which has no route to the node's LAN address anyway) and never
 # consume Actions minutes.
 #
-# Previous step: provision-4-cluster-config.yml.
-# Next step: the deploy/ tree itself - from here the cluster changes by commit.
+# Previous step: provision-0-new-node.yml and its check, verify-node-vm.yml.
+# Next step: provision-6-backup-aws.yml.
 name: 'Provision 5: Node storage'
 
 on:

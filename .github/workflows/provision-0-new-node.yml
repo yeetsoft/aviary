@@ -1,5 +1,8 @@
-# Step 0 of the provisioning pipeline: build a Hyper-V node VM
-# (the cluster plan Phase 1). Dispatched or called, one host per run.
+# Provision 0 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Builds a Hyper-V node VM (the cluster plan Phase 1). Dispatched or called,
+# one host per run.
 #
 # This is the primary way to run Initialize-AerieNode.ps1 - the workflow is
 # deliberately thin, checking out the repo on the target Hyper-V host and
@@ -26,7 +29,8 @@
 # Provision 2, the AWS CLI) is installed by the "Ensure runner dependencies"
 # step below - scripts/runner/README.md.
 #
-# Next step: provision-1-install-k3s.yml, once this node answers SSH.
+# Previous step: none; this is where a fresh install starts.
+# Next step: verify-node-vm.yml, then provision-5-node-storage.yml.
 name: 'Provision 0: New node VM'
 
 on:

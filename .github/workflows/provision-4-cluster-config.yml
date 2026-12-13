@@ -1,5 +1,7 @@
-# Step 4 of the provisioning pipeline, and the first step of the cluster plan
-# Phase 3b: plant this installation's operator values in the cluster as the
+# Provision 4 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Plants this installation's operator values in the cluster as the
 # `aerie-cluster-config` ConfigMap, which every Kustomization under deploy/
 # then reads through postBuild.substituteFrom.
 #
@@ -8,10 +10,10 @@
 # Nothing bridged that gap. This is the bridge - the values arrive out of band,
 # once, and the manifests stay identical for every installation.
 #
-# **Run this before the first commit under deploy/.** A Kustomization whose
-# substitution source is missing fails to reconcile rather than degrading
-# gracefully, so planting the ConfigMap after the manifests means watching the
-# whole tree fail on a variable that was never going to be there yet.
+# **Run this straight after Provision 3.** Flux then applies the whole deploy/
+# tree, and a Kustomization whose substitution source is missing fails until
+# this lands; Flux retries it. Planting the ConfigMap late means watching the
+# tree fail on a variable that was never going to be there yet.
 #
 # Same thin-wrapper rule as Provision 0-3: this file checks out the repo, hands
 # the repository variables over as one JSON document - it names none of them;
@@ -37,14 +39,16 @@
 #
 # Cluster-scoped, not per node: this writes one object to etcd, which every
 # server shares. Run it once, against any k3s server. (Provision 5, node
-# storage prep, is the next one that genuinely runs once per node.)
+# storage prep, also runs once per node, and runs earlier.)
 #
 # Billing: `runs-on` pins `self-hosted`, so runs never land on a
 # GitHub-hosted runner (which has no route to the node's LAN address anyway)
 # and never consume Actions minutes.
 #
 # Previous step: provision-3-bootstrap-flux.yml.
-# Next step: provision-5-node-storage.yml, then the deploy/ tree itself.
+# Next step: none to dispatch. Flux applies deploy/; then verify-name-resolution.yml,
+# provision-2-seed-secrets.yml again, verify-cluster-platform.yml and
+# verify-observability.yml.
 name: 'Provision 4: Cluster configuration'
 
 on:
