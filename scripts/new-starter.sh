@@ -94,7 +94,7 @@ read -r -d '' caller_program <<'JQ' || true
 | ($w.on.workflow_call.inputs // {}) as $called
 | ($w.on.workflow_call.secrets // {} | keys_unsorted) as $secrets
 | {
-    name: $w.name,
+    name: ($w | .name),
     on: { workflow_dispatch: (if ($inputs | length) > 0 then { inputs: $inputs } else null end) },
     jobs: { call: (
       (if $w.permissions != null then { permissions: $w.permissions } else {} end)

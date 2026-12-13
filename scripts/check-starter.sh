@@ -82,7 +82,7 @@ def ws: gsub("\\s+"; "");
 | ($jobs | to_entries | map(.value)) as $list
 | ($list[0] // {}) as $job
 | [
-    (if .name != $w.name then "\($f): name is \(.name | tojson), expected \($w.name | tojson)" else empty end),
+    (if .name != ($w | .name) then "\($f): name is \(.name | tojson), expected \($w | .name | tojson)" else empty end),
 
     ( ($wantIn | keys[]) as $k
       | if $gotIn[$k] == null then "\($f): dispatch input \($k) is missing"
@@ -172,7 +172,7 @@ def tag: "\(.kind) \(.metadata.name)";
       | if ($x | tag) != ($y | tag) then "\($f): object \($i + 1) is \($y | tag), Aviary's is \($x | tag)"
         elif ($x | strip) != ($y | strip) then "\($f): \($y | tag) differs from Aviary's beyond its sourceRef"
         else
-          ($x.spec.sourceRef.name // null) as $was | ($y.spec.sourceRef.name // null) as $now
+          ($x | .spec.sourceRef.name // null) as $was | ($y | .spec.sourceRef.name // null) as $now
           | if $was == "flux-system" then
               (if $now == "flux-system" then "\($f): \($y | tag) still names the flux-system source"
                elif $now != "aviary" then "\($f): \($y | tag) names the source \($now | tojson), expected aviary"
