@@ -49,6 +49,17 @@ can fail and gained no protection. A fourth server does not help either: it
 adds one more machine that can fail and the cluster still tolerates the loss
 of only one. When you want more capacity after three servers, add workers.
 
+## A cluster across sites
+
+Aviary does not support a cluster across sites yet. Three servers, and a
+majority of them staying up, works the same no matter how many sites you
+spread them across. Three things change once you add a second site: the
+floating address only answers on its own local network, so you need another
+way to reach a working address when a site is down; surviving the loss of an
+entire site takes servers at three sites, not just three servers in one
+place; and storage needs its own copy at each site, not one copy shared
+between all of them. The design for this is still open.
+
 ## The picture
 
 ```
