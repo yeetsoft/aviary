@@ -1,0 +1,21 @@
+name: 'Gamma: the plain one'
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to check
+        required: true
+        default: ""
+        type: string
+  workflow_call:
+    inputs:
+      target:
+        description: What to check
+        required: true
+        default: ""
+        type: string
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ inputs.target }}"

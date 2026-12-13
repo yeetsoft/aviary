@@ -14,6 +14,11 @@ name: Release
 # the commit. A tag is created once and never moved: there is no force and no
 # tag push here, only `gh release create`. It uses the workflow's own token
 # and nothing else.
+#
+# Once the tag exists it checks the tag out and attaches the starter for a new
+# installation, aviary-starter-<tag>.tar.gz, made by `make starter` from the
+# tag itself (scripts/new-starter.sh). A dry run builds it from the commit it
+# was dispatched on, lists it, and attaches nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -118,8 +123,37 @@ jobs:
           gh release create "$NEXT" --target "$GITHUB_SHA" --title "$NEXT" \
             --notes-file "$RUNNER_TEMP/notes.md"
 
+      # The starter is made from the tag, not from the commit the run started
+      # on, so what is attached is what the tag holds. The release exists by
+      # now: if this step fails, the starter is the only thing missing, and
+      # `gh release upload` attaches it by hand.
+      - name: Check out the tag
+        if: ${{ inputs.dry_run == false }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.version.outputs.next }}
+          path: tagged
+          persist-credentials: false
+
+      - name: Attach the starter
+        if: ${{ inputs.dry_run == false }}
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          archive="aviary-starter-$NEXT"
+          make -C tagged starter REPO="$GITHUB_REPOSITORY" TAG="$NEXT" OUT="$RUNNER_TEMP/starter/$archive"
+          tar -C "$RUNNER_TEMP/starter" -czf "$RUNNER_TEMP/$archive.tar.gz" "$archive"
+          tar -tzf "$RUNNER_TEMP/$archive.tar.gz"
+          gh release upload "$NEXT" "$RUNNER_TEMP/$archive.tar.gz" --repo "$GITHUB_REPOSITORY"
+
       - name: Dry run - nothing written
         if: ${{ inputs.dry_run }}
         env:
           NEXT: ${{ steps.version.outputs.next }}
-        run: echo "Dry run, $NEXT was not tagged and no release was created."
+        run: |
+          echo "Dry run, $NEXT was not tagged and no release was created."
+          archive="aviary-starter-$NEXT"
+          make starter REPO="$GITHUB_REPOSITORY" TAG="$NEXT" OUT="$RUNNER_TEMP/starter/$archive"
+          tar -C "$RUNNER_TEMP/starter" -czf "$RUNNER_TEMP/$archive.tar.gz" "$archive"
+          tar -tzf "$RUNNER_TEMP/$archive.tar.gz"
+          echo "Dry run, would attach $archive.tar.gz to the release of $NEXT."

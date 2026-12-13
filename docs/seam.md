@@ -25,6 +25,14 @@ installation's own `GitRepository` for Aviary, at the tag it has pinned.
 Both are the installation's own files, never a copy of Aviary's, and its
 manifest calls them house.
 
+An installation does not write them by hand. `scripts/new-starter.sh` reads
+Aviary's workflows and its root resource list and writes a caller for each
+platform workflow, a pointer for each layer file the list names, the source
+for Aviary at a tag and the first root list of its own. Each release carries the
+result as `aviary-starter-<tag>.tar.gz`, and `make starter-check` fails unless
+what it writes matches the files it was read from. Callers and pointers come
+from there, and are replaced from the next release's starter, never edited.
+
 An installation keeps a third kind of file of its own under a platform path:
 its **root resource list**, at `deploy/cluster/kustomization.yaml`. It is a
 plain kustomize `Kustomization`, so it is neither a caller nor a pointer. The
@@ -226,6 +234,7 @@ belong to the other half, the Note column says so.
 | `scripts/k3s/cluster-config.house.json` | house | This installation's own cluster-config keys, split out of cluster-config.json along the seam. scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
 | `scripts/k3s/lib/` | platform |  |
 | `scripts/lib/` | platform |  |
+| `scripts/new-starter.sh` | platform | The generator of an installation's callers, pointers and source; run by `make starter`. Writes into an empty directory and is never committed to. |
 | `scripts/runner/` | platform |  |
 | `scripts/secrets/New-ExternalSecrets.ps1` | platform |  |
 | `scripts/secrets/README.md` | platform |  |
@@ -237,6 +246,7 @@ belong to the other half, the Note column says so.
 | `scripts/secrets/parameters.json` | platform |  |
 | `scripts/secrets/parameters.house.json` | house | This installation's own parameters, and the house targets of a parameter it shares with the platform, split out of parameters.json along the seam. scripts/lib/AerieOperatorMaps.ps1 merges the two for every reader; a stranger's checkout has no sibling here. |
 | `scripts/test-web.sh` | house |  |
+| `scripts/starter/` | platform | The templates `scripts/new-starter.sh` fills in: the starter's README, its source for Aviary, the house directory's README and the second repository's root. |
 | `scripts/tests/` | platform | Plain pwsh tests run by `make script-tests`. |
 | `scripts/values/` | platform | The renderer of `docs/values.md`, and `other-values.json`, the names no other map declares. Structural: no values, and no `*.house.json` sibling is ever read. |
 | `scripts/versions.json` | platform |  |

@@ -1,0 +1,11 @@
+# The image tags this installation runs, which Flux's image automation rewrites
+# when a new image is published. The marker comment on each line tells it which
+# image policy to read; it can move a value beside a marker, never add a marker.
+# The tag starts as a placeholder until the automation writes the first one.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aerie-image-tags
+  namespace: flux-system
+data:
+  HATCH_IMAGE_TAG: "pending" # {"$imagepolicy": "flux-system:hatch:tag"}
