@@ -22,8 +22,8 @@
          rendering engine and the committed documents in iam\ have one
          implementation. 'aerie-longhorn' gets the bucket; 'aerie-restic'
          gets a SECOND inline policy for the tree rather than an edit of the
-         bucket policy Phase 0 gave it, which is not committed here and would
-         be destroyed by a blind put-user-policy.
+         bucket policy Phase 0 gave it, which an installation may already have
+         and a blind put-user-policy would destroy.
 
     What it deliberately does not do, matching Set-AerieSecretsIam.ps1's rule:
     create an access key. Minting one means printing one. The step that needs
