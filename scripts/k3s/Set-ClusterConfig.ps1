@@ -5,8 +5,10 @@
     every Kustomization under deploy/ reads through postBuild.substituteFrom.
 
 .DESCRIPTION
-    the cluster plan Phase 3b's first step, and the one that has to run before the
-    first commit under deploy/. Flux reconciles from git, where docs/ethos.md
+    Provision 4 of the provisioning pipeline, run straight after Provision 3.
+    Flux then applies the whole deploy/ tree, and a Kustomization whose
+    substitution source is missing fails until this lands; Flux retries it.
+    Flux reconciles from git, where docs/ethos.md
     forbids operator values; Phases 0-2 passed them as vars.* at deploy time,
     which a Flux-reconciled manifest has no equivalent of. This is the bridge:
     the values arrive out of band as one ConfigMap in flux-system, and the
@@ -446,7 +448,7 @@ try {
     Write-Host 'Every Kustomization under deploy/ can now reference these as ${NAME} and reach them'
     Write-Host "through postBuild.substituteFrom the $configMapName ConfigMap. A Kustomization whose"
     Write-Host 'substitution source is missing fails to reconcile rather than degrading gracefully,'
-    Write-Host 'which is why this step comes before the first commit under deploy/.'
+    Write-Host 'which is why this step runs straight after Provision 3, while Flux applies deploy/.'
     Write-Host ''
     Write-Host 'If a value changed and something is already reconciling it, the next pass picks it up'
     Write-Host 'on its own interval. To not wait:'

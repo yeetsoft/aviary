@@ -1,7 +1,10 @@
-# Step 1 of the provisioning pipeline: install k3s on one node (the cluster
-# plan Phase 2) - as a server that forms the cluster's embedded etcd or joins
-# an existing one, or as an agent (worker) that joins without becoming an etcd
-# member at all. Dispatched or called, one node per run.
+# Provision 1 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Installs k3s on one node (the cluster plan Phase 2) - as a server that forms
+# the cluster's embedded etcd or joins an existing one, or as an agent (worker)
+# that joins without becoming an etcd member at all. Dispatched or called, one
+# node per run.
 #
 # `role: agent` makes "add a worker" a normal operation for any installation,
 # which until that role existed here was not expressible. An agent is a
@@ -45,8 +48,9 @@
 # after a node has joined, since --node-label alone applies at registration
 # and never again.
 #
-# Previous step: provision-0-new-node.yml, once the node answers SSH.
-# Next step: provision-2-seed-secrets.yml, then provision-3-bootstrap-flux.yml.
+# Previous step: provision-6-backup-aws.yml.
+# Next step: provision-6-backup-aws.yml again as `verify-only`, then
+# provision-2-seed-secrets.yml.
 name: 'Provision 1: Install k3s'
 
 on:

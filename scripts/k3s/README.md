@@ -4,16 +4,19 @@ The cluster's own provisioning scripts, in the order they run:
 
 | Script | Workflow | Scope |
 |---|---|---|
+| [`Initialize-NodeStorage.ps1`](Initialize-NodeStorage.ps1) | *Provision 5: Node storage* | **once per node** |
 | [`Install-K3sNode.ps1`](Install-K3sNode.ps1) | *Provision 1: Install k3s* | **once per node** |
 | [`Set-ClusterConfig.ps1`](Set-ClusterConfig.ps1) | *Provision 4: Cluster configuration* | **once per cluster** |
-| [`Initialize-NodeStorage.ps1`](Initialize-NodeStorage.ps1) | *Provision 5: Node storage* | **once per node** |
 | [`Add-BulkDisk.ps1`](Add-BulkDisk.ps1) | *Provision 7: Bulk disk* | **once, on one node** |
 | [`Test-ClusterPlatform.ps1`](Test-ClusterPlatform.ps1) | *Verify: Cluster platform* | **read-only, any time** |
 | [`Invoke-DrainRehearsal.ps1`](Invoke-DrainRehearsal.ps1) | *Node drain rehearsal* | **disturbs one node, deliberately** |
 | [`Remove-K3sNode.ps1`](Remove-K3sNode.ps1) | *Remove: node from the cluster* | **disturbs one node, deliberately** |
 
-Between them sit [`scripts/secrets/`](../secrets/) (Provision 2) and
-[`scripts/flux/`](../flux/) (Provision 3), which are also once per cluster.
+Between them sit [`scripts/secrets/`](../secrets/) (Provision 6, after
+Provision 5 and before Provision 1, and Provision 2, after Provision 1) and
+[`scripts/flux/`](../flux/) (Provision 3, between Provision 2 and Provision 4),
+which are also once per cluster. The whole order, with Provision 0 before all
+of these, is in the root [`README.md`](../../README.md#provisioning-in-order).
 Getting that column wrong is the usual confusion: anything that writes to
 etcd — a Secret, a ConfigMap, Flux itself — is shared by every server the
 moment one node accepts it, so running it again against a second node is a
@@ -472,10 +475,11 @@ equivalent of — nothing in the original plan bridged that. This is the
 bridge: the values arrive out of band, once, and the committed manifests stay
 identical for every installation.
 
-> **Run it before the first commit under `deploy/`.** A Kustomization whose
-> substitution source is missing fails to reconcile rather than degrading
-> gracefully, so planting the ConfigMap afterwards means watching the whole
-> tree fail on a variable that was never going to be there yet.
+> **Run it straight after Provision 3.** Flux then applies the whole
+> `deploy/` tree, and a Kustomization whose substitution source is missing
+> fails to reconcile until the ConfigMap lands; Flux retries it. Planting the
+> ConfigMap late means watching the tree fail on a variable that was never
+> going to be there yet.
 
 ### The variables
 
@@ -612,11 +616,12 @@ before it does it.
 Runs **once per node**: it prepares the Longhorn data disk that VM creation
 attached and left unformatted.
 
-> **Run it before step 3b.11 installs Longhorn.** Longhorn's default data path
-> is `/var/lib/longhorn` *on the root filesystem*, so a cluster that gets
-> Longhorn first quietly fills every node's OS disk with replica data while the
-> 200GB disk attached for exactly this purpose sits idle. The first symptom is a
-> node under disk pressure, not a storage error.
+> **Run it before Provision 1 on that node.** Longhorn arrives later, with the
+> `deploy/` tree. Its default data path is `/var/lib/longhorn` *on the root
+> filesystem*, so a cluster that gets Longhorn first quietly fills every node's
+> OS disk with replica data while the 200GB disk attached for exactly this
+> purpose sits idle. The first symptom is a node under disk pressure, not a
+> storage error.
 
 Dispatch it once per node. Nothing it does is shared through etcd — a mounted
 disk lives on one node's own filesystem — which is what puts it in the "once per

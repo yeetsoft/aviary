@@ -390,17 +390,22 @@ rebuilding the repository secrets when the offline copies of *those* are gone.
 # Full disaster recovery
 
 **If the cluster is gone but AWS is not**, the rebuild is the ordinary
-provisioning sequence — which is the whole argument for pull-based delivery:
+provisioning sequence — which is the whole argument for pull-based delivery.
+It is the same order as a fresh install, in `README.md`'s "Provisioning, in
+order", with one difference: Provision 6 runs on a fresh install, and on a
+recovery only when the cloud side is rebuilt.
 
 1. **Provision 0** per host — the node VM.
 2. **Provision 5** per node — the Longhorn data disk, *before* the join.
-3. **Provision 1** per node — k3s, first node then joins.
-4. **Provision 2** — seed SSM. Needs the repository secrets from wherever they
+3. **Provision 6** — the backup bucket, the `aerie-longhorn` user, and the two
+   IAM policy documents. Only if the AWS side is being rebuilt too. It sits here,
+   before Provision 1, because Provision 2 seeds the keys it makes. It needs no
+   node.
+4. **Provision 1** per node — k3s, first node then joins.
+5. **Provision 2** — seed SSM. Needs the repository secrets from wherever they
    are stored offline; GitHub Actions will not hand them back.
-5. **Provision 3** — install Flux and point it at the repo.
-6. **Provision 4** — plant the `aerie-cluster-config` ConfigMap.
-7. **Provision 6** — the backup bucket, the `aerie-longhorn` user, and the two
-   IAM policy documents. Only if the AWS side is being rebuilt too.
+6. **Provision 3** — install Flux and point it at the repo.
+7. **Provision 4** — plant the `aerie-cluster-config` ConfigMap.
 8. **Wait.** Flux reconciles the entire tree: controllers, ingress,
    certificates, observability, the app. Nothing here is a manual apply.
 9. **Recover Postgres** with procedure 2 against the surviving bucket, or

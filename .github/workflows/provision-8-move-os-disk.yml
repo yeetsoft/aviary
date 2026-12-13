@@ -1,5 +1,8 @@
-# Step 8 of the provisioning pipeline: move one node's OS disk onto its host's
-# fastest volume as a fixed VHDX, and grow it.
+# Provision 8 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Moves one node's OS disk onto its host's fastest volume as a fixed VHDX, and
+# grows it.
 #
 # For a node built before scripts/hyperv/README.md's on-disk layout rule, or
 # one whose host has gained a faster volume since. Nodes built by Provision 0
@@ -58,7 +61,8 @@
 # the window, by alertname and never by receiver. EtcdMemberDown fires at
 # `for: 15m` and the node is down for longer than that.
 #
-# Previous step: provision-7-bulk-disk.yml.
+# Previous step: not in the fresh-install order; for a node built before the
+# current disk layout.
 name: 'Provision 8: Move node OS disk'
 
 on:
