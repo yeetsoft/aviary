@@ -107,3 +107,45 @@ Older pages and some files call a YeetBox a "Hyper-V host" and a worker an
 
 Names inside the platform still read `aerie`, which is the platform's own
 older name, and you change none of them.
+
+## What about a second site?
+
+A second cluster is a second installation repository today. Run two clusters,
+one per site, and give each its own copy of this repository. Each copy keeps
+its own Actions variables and secrets, because no workflow under
+`.github/workflows/` uses `environment:`, so one repository holds only one
+value for each name. The reasons are in
+[docs/multi-site-architecture.md](../multi-site-architecture.md), which
+recommends one cluster per site.
+
+These values must differ between the two clusters (`docs/values.md` says what
+each one is):
+
+- `INGRESS_VIP`, `NODE_INTERFACE` and `TAILSCALE_ADVERTISE_ROUTES`: each site
+  has its own subnet, its own golden image and its own LAN range.
+- `RESTIC_S3_REPOSITORY`, `RESTIC_LOCAL_SUBPATH`, `SHARE_HOST` and
+  `SHARE_NAME`: each cluster backs up to its own repository and its own share.
+  Sharing one would mix the retention of two clusters.
+- `WAL_BUCKET` and `LONGHORN_BACKUP_BUCKET`: each bucket has exactly one
+  writer.
+- `K3S_SERVER_ADDRESSES`, `K3S_CLUSTER_TOKEN`, `NODE_SSH_PUBLIC_KEY` and
+  `NODE_SSH_PRIVATE_KEY`: they belong to each cluster's own nodes.
+
+These values may be shared:
+
+- `DOMAIN` and `ROUTE53_HOSTED_ZONE_ID`: the names are the same, and each
+  site's own resolver answers them with its own address. The zone is the one
+  for `DOMAIN`, so it follows it.
+- `AWS_REGION`: both clusters read one parameter-store tree in one region.
+
+The `HATCH_*` and `TAILSCALE_OPERATOR_*` values are a smaller case. They belong
+to whichever one site runs the standalone Hatch and the Tailscale operator.
+The other site's repository leaves them unset. `docs/seam.md` lists the layers
+a cluster runs.
+
+Provision 2 (`.github/workflows/provision-2-seed-secrets.yml`) has a `stage`
+input, and its `bootstrap-only` choice is described there as "re-plant the
+Secret without touching the tree". That suggests it can be run for the second
+cluster. This has not been run, and whether `bootstrap-only` suits a second
+installation is still open in
+[docs/multi-site-architecture.md](../multi-site-architecture.md).
