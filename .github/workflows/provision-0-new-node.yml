@@ -45,16 +45,16 @@ on:
         required: true
         type: string
       expected_ip:
-        description: 'The LAN address pfSense reserves for that MAC. Register the reservation BEFORE running.'
+        description: 'The LAN address your DHCP server reserves for that MAC; register the reservation BEFORE running.'
         required: true
         type: string
       memory_gb:
-        description: 'RAM in GB (the cluster plan: 16 / 24 / 24 across the three hosts)'
+        description: 'RAM for the VM in GB; size it to what the Hyper-V host can spare.'
         required: true
         default: '16'
         type: string
       os_disk_gb:
-        description: 'Fixed OS disk in GB. 100 is the plan default; 32 was the old template size and is what filled.'
+        description: 'Fixed OS disk in GB; keep the default of 100 unless you know the root filesystem needs less.'
         required: true
         default: '100'
         type: string
@@ -149,16 +149,16 @@ on:
         required: true
         type: string
       expected_ip:
-        description: 'The LAN address pfSense reserves for that MAC. Register the reservation BEFORE running.'
+        description: 'The LAN address your DHCP server reserves for that MAC; register the reservation BEFORE running.'
         required: true
         type: string
       memory_gb:
-        description: 'RAM in GB (the cluster plan: 16 / 24 / 24 across the three hosts)'
+        description: 'RAM for the VM in GB; size it to what the Hyper-V host can spare.'
         required: true
         default: '16'
         type: string
       os_disk_gb:
-        description: 'Fixed OS disk in GB. 100 is the plan default; 32 was the old template size and is what filled.'
+        description: 'Fixed OS disk in GB; keep the default of 100 unless you know the root filesystem needs less.'
         required: true
         default: '100'
         type: string

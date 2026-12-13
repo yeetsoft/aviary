@@ -44,7 +44,7 @@ on:
         required: true
         type: string
       drain_timeout_seconds:
-        description: "kubectl drain --timeout, and the number Phase 4.1's deadline starts at"
+        description: "Seconds to pass to kubectl drain --timeout; a drain that needs longer than this fails the check."
         required: true
         default: '90'
         type: string
@@ -77,7 +77,7 @@ on:
         required: true
         type: string
       drain_timeout_seconds:
-        description: "kubectl drain --timeout, and the number Phase 4.1's deadline starts at"
+        description: "Seconds to pass to kubectl drain --timeout; a drain that needs longer than this fails the check."
         required: true
         default: '90'
         type: string

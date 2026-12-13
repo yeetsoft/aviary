@@ -45,7 +45,7 @@ on:
         required: true
         type: string
       data_disk_gb:
-        description: 'Size the Longhorn data disk was created at in Phase 1. Used to recognise the mount as the data disk rather than the root filesystem'
+        description: 'The data disk size in GB you gave Provision 0 as data_disk_gb, used to recognise the mount as the data disk rather than the root filesystem.'
         required: false
         default: '200'
         type: string
@@ -69,7 +69,7 @@ on:
         required: true
         type: string
       data_disk_gb:
-        description: 'Size the Longhorn data disk was created at in Phase 1. Used to recognise the mount as the data disk rather than the root filesystem'
+        description: 'The data disk size in GB you gave Provision 0 as data_disk_gb, used to recognise the mount as the data disk rather than the root filesystem.'
         required: false
         default: '200'
         type: string

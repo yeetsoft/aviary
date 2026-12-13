@@ -29,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       host:
-        description: 'Runner to dispatch from (any host works - it needs SSH to the nodes, the house resolver, and a route to the ingress VIP)'
+        description: 'Runner to dispatch from (any host works - it needs SSH to the nodes, your LAN''s resolver, and a route to the ingress VIP)'
         required: true
         type: string
       ip_address:
@@ -37,11 +37,11 @@ on:
         required: true
         type: string
       legacy_host_address:
-        description: 'LAN address of the Docker host this phase retired - the one value the portability check greps the tree for'
+        description: 'LAN address of the host your services ran on before the cluster, which the portability check greps the tree for.'
         required: true
         type: string
       resolver:
-        description: 'Optional: a resolver address to query directly (defaults to whatever this runner is configured to use, which on the LAN is pfSense)'
+        description: 'Optional: a DNS resolver address to query directly; blank uses the resolver this runner is configured with.'
         required: false
         type: string
   # Called from an installation's own repository, at a tag: see "Calling
@@ -51,7 +51,7 @@ on:
   workflow_call:
     inputs:
       host:
-        description: 'Runner to dispatch from (any host works - it needs SSH to the nodes, the house resolver, and a route to the ingress VIP)'
+        description: 'Runner to dispatch from (any host works - it needs SSH to the nodes, your LAN''s resolver, and a route to the ingress VIP)'
         required: true
         type: string
       ip_address:
@@ -59,11 +59,11 @@ on:
         required: true
         type: string
       legacy_host_address:
-        description: 'LAN address of the Docker host this phase retired - the one value the portability check greps the tree for'
+        description: 'LAN address of the host your services ran on before the cluster, which the portability check greps the tree for.'
         required: true
         type: string
       resolver:
-        description: 'Optional: a resolver address to query directly (defaults to whatever this runner is configured to use, which on the LAN is pfSense)'
+        description: 'Optional: a DNS resolver address to query directly; blank uses the resolver this runner is configured with.'
         required: false
         type: string
     secrets:
