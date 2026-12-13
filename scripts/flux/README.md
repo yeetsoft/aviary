@@ -1,8 +1,10 @@
 # Flux install
 
-Step 3 of the provisioning pipeline: installs Flux on the cluster and points
-it at this repository. After this run, changing the cluster means committing
-to `deploy/` — there is no further `kubectl apply` in the design.
+Provision 3 of the provisioning pipeline: installs Flux on the cluster and
+points it at this repository. After this run, changing the cluster means
+committing to `deploy/` — there is no further `kubectl apply` in the design.
+The number is the workflow's name, not its place; the root
+[`README.md`](../../README.md#provisioning-in-order) gives the order.
 
 ## Why this doesn't run `flux bootstrap`
 
@@ -68,6 +70,9 @@ is ever copied onto a runner.
    is committed for exactly this reason: bootstrap used to create the directory
    on its way past, and nothing does now.
 4. This.
+
+Provision 4 follows it, straight away: it plants the `aerie-cluster-config`
+ConfigMap that every layer under `deploy/` reads.
 
 ## One-time setup
 
@@ -181,9 +186,11 @@ later inside a controller.
 ## After it succeeds
 
 Nothing new appears in this repo — that's the point. The cluster holds a
-`GitRepository` and a `Kustomization` pointing at `deploy/cluster`, and Phase 3
-starts by adding the External Secrets Operator `HelmRelease` under that path,
-as a commit rather than a command.
+`GitRepository` and a `Kustomization` pointing at `deploy/cluster`, and Flux now
+applies every layer under `deploy/`, starting with the External Secrets Operator
+`HelmRelease`. A layer whose substitution source is missing fails until the
+`aerie-cluster-config` ConfigMap lands, and Flux retries it. The ConfigMap comes
+next: dispatch Provision 4.
 
 To see what the cluster thinks it's syncing:
 

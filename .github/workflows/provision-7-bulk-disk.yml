@@ -1,6 +1,8 @@
-# Step 7 of the provisioning pipeline: prepare the dedicated disk the bulk
-# volume lives on (a photo library, say), and register it with Longhorn under
-# the `bulk` tag.
+# Provision 7 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Prepares the dedicated disk the bulk volume lives on (a photo library, say),
+# and registers it with Longhorn under the `bulk` tag.
 #
 # **Once, on one node**, unlike Provision 5's once-per-node. The bulk volume is
 # a single volume with a single replica, so the disk exists on exactly one
@@ -44,7 +46,8 @@
 # to its maximum must not be able to fill the volume it shares with that
 # node's Longhorn data disk.
 #
-# Previous step: provision-6-backup-aws.yml.
+# Previous step: not in the fresh-install order. Run it after
+# verify-cluster-platform.yml passes.
 name: 'Provision 7: Bulk disk'
 
 on:

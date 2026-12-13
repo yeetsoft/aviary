@@ -1,8 +1,10 @@
 # Secret seeding
 
-Step 2 of the provisioning pipeline: pushes this installation's secrets into
-the AWS SSM Parameter Store tree, then plants the one bootstrap Secret the
-cluster needs to read that tree back.
+Provision 2 of the provisioning pipeline: pushes this installation's secrets
+into the AWS SSM Parameter Store tree, then plants the one bootstrap Secret the
+cluster needs to read that tree back. The number is the workflow's name, not
+its place; the root [`README.md`](../../README.md#provisioning-in-order) gives
+the order.
 
 The *why* — naming convention, IAM split, rotation story, what deliberately
 stays out of the store — is [`docs/secrets-architecture.md`](../../docs/secrets-architecture.md).
@@ -334,6 +336,11 @@ setup end to end — the dedicated bucket Longhorn backs up into, the
 policies above (delegated to `Set-AerieSecretsIam.ps1`, so the rendering engine
 has one implementation), and then the step's own exit criteria asserted rather
 than assumed. Dispatch it from **Actions → *Provision 6: Backup AWS resources***.
+
+Its place in the order: after Provision 5 and **before Provision 1**, because
+Provision 2 seeds the Longhorn and restic keys it makes, and it needs no node.
+Run it again as `verify-only` once Provision 1 has run and those keys exist,
+and before Provision 2.
 
 ```powershell
 # The whole step

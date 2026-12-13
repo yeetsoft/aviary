@@ -1,7 +1,9 @@
-# Step 3 of the provisioning pipeline: install Flux on the cluster and point
-# it at this repository (the cluster plan Phase 2's last item). After this runs,
-# changing the cluster means committing to deploy/ - there is no further
-# kubectl apply in the design.
+# Provision 3 of the provisioning pipeline. The number is the workflow's name,
+# not its place; README.md, "Provisioning, in order", gives the order.
+#
+# Installs Flux on the cluster and points it at this repository (the cluster
+# plan Phase 2's last item). After this runs, changing the cluster means
+# committing to deploy/ - there is no further kubectl apply in the design.
 #
 # The cluster plan originally wrote this step as "run once from an operator
 # machine", which would have made it the only provisioning step with no
@@ -29,7 +31,7 @@
 # and never consume Actions minutes.
 #
 # Previous step: provision-2-seed-secrets.yml.
-# Next: Phase 3 - platform services, entirely as commits under deploy/.
+# Next step: provision-4-cluster-config.yml.
 name: 'Provision 3: Bootstrap Flux'
 
 on:

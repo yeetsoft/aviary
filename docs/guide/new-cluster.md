@@ -13,6 +13,12 @@ what the files say should happen, and trust your own screen over this page.
 Where the page says nobody has measured something, such as how long the layers
 take, it does not guess a figure.
 
+This page, and the guides before it, follow the order in the
+[README](../../README.md#provisioning-in-order). Rebuilding after a disaster
+uses the same order with one difference: `Provision 6` runs on a fresh
+install, and on a recovery only when the cloud side is rebuilt. See
+[Disaster recovery](../disaster-recovery.md#full-disaster-recovery).
+
 Words such as node, cluster and layer are explained in
 [Concepts](concepts.md).
 
