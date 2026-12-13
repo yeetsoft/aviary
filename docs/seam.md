@@ -196,6 +196,7 @@ belong to the other half, the Note column says so.
 | `docs/media-library.md` | house |  |
 | `docs/metrics-architecture.md` | platform |  |
 | `docs/monitoring-alerting-architecture.md` | platform |  |
+| `docs/multi-site-architecture.md` | platform |  |
 | `docs/purpose.md` | house |  |
 | `docs/quill.md` | house |  |
 | `docs/race-control.md` | house |  |
