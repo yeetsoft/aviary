@@ -39,7 +39,7 @@ on:
         default: ''
         type: string
       os_disk_gb:
-        description: 'What the OS disk was asked for. 100 is the layout rule; 32 is the old template size that filled.'
+        description: 'The OS disk size in GB you gave Provision 0 as os_disk_gb.'
         required: true
         default: '100'
         type: string
@@ -89,7 +89,7 @@ on:
         default: ''
         type: string
       os_disk_gb:
-        description: 'What the OS disk was asked for. 100 is the layout rule; 32 is the old template size that filled.'
+        description: 'The OS disk size in GB you gave Provision 0 as os_disk_gb.'
         required: true
         default: '100'
         type: string

@@ -55,7 +55,7 @@ on:
         required: true
         type: string
       ip_address:
-        description: 'A k3s server''s LAN address - where the ConfigMap is applied (node 1 today). Cluster-scoped: once is enough, whichever server it targets'
+        description: 'A k3s server''s LAN address - where the ConfigMap is applied. Cluster-scoped: once is enough, whichever server it targets'
         required: true
         type: string
       preflight_only:
@@ -79,7 +79,7 @@ on:
         required: true
         type: string
       ip_address:
-        description: 'A k3s server''s LAN address - where the ConfigMap is applied (node 1 today). Cluster-scoped: once is enough, whichever server it targets'
+        description: 'A k3s server''s LAN address - where the ConfigMap is applied. Cluster-scoped: once is enough, whichever server it targets'
         required: true
         type: string
       preflight_only:
