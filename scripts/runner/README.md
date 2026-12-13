@@ -109,10 +109,14 @@ resolved and reported, never reinstalled.
 | `Jq` | `jq.exe`. Used by the [`detect-image-changes`](../../.github/actions/detect-image-changes) and [`wait-for-ci`](../../.github/actions/wait-for-ci) composite actions. A bash script run outside a workflow fetches the same pinned jq for itself through [`require-jq.sh`](../lib/require-jq.sh). | Yes — `jq`, URL and SHA256 (jq's own). |
 | `GitHubCli` | `gh.exe`. [`wait-for-ci`](../../.github/actions/wait-for-ci) polls the Actions API with it, which is the gate an image push can wait on. | Yes — `githubCli`, URL and SHA256 (the cli project's own). |
 | `AndroidSdk` | Google's command-line tools, then `platform-tools`, `platforms;android-34` and `build-tools;34.0.0` fetched by `sdkmanager`. For a workflow that builds an Android app; the pins follow that app's `compileSdk`. | The bootstrap zip, yes — `androidSdk`, URL and SHA256. The packages `sdkmanager` then downloads are verified by `sdkmanager` against Google's own manifest, which is the only integrity story on offer for them. |
+| `WindowsExporter` | The Prometheus exporter for a Hyper-V host's own metrics, from the version-specific MSI. Also converges the service (automatic, running) and the `aerie-windows-exporter` firewall rule (TCP 9182, local subnet), so a host built by hand matches a workflow-built one. | Yes — `windowsExporter`, URL and SHA256 (the project's own `sha256sums.txt`), verified before the MSI runs. A host that already has the service is not reinstalled. |
+| `Tailscale` | The Tailscale MSI, installed with unattended mode and no GUI launch. **Install only:** joining a tailnet, and deciding not to when no auth key or routes are set, is [`Connect-AerieTailscale.ps1`](Connect-AerieTailscale.ps1), not this entry point. | Yes — `tailscale`, URL and SHA256 (Tailscale's own `.sha256` beside the installer), verified before the MSI runs. A host that already has the service is not reinstalled. |
 | `Docker` | **Checked, never installed.** Verifies `docker.exe` exists, the daemon answers, and it is in *Linux*-container mode. | n/a — see below. |
 
-`AndroidSdk` is the one dependency left out of the default set: it is ~700MB,
-and only a workflow that builds an Android app wants it. Ask for it by name.
+`AndroidSdk`, `WindowsExporter` and `Tailscale` are left out of the default set.
+`AndroidSdk` is ~700MB, and only a workflow that builds an Android app wants it.
+The other two belong on a Hyper-V host, not on every runner. Ask for each by
+name.
 It also has an ordering requirement the others don't — `sdkmanager` is a Java program, so
 `actions/setup-java` has to run *before* it.
 

@@ -280,6 +280,234 @@ function Install-AerieAwsCli {
     return $installedPath
 }
 
+function Install-AerieMsiService {
+    <#
+    .SYNOPSIS
+        Downloads a pinned MSI, checks its hash, and runs it silently.
+
+    .DESCRIPTION
+        The shared body of Install-AerieWindowsExporter and
+        Install-AerieTailscale, which install a Windows service from a pinned
+        MSI and need nothing else of it. The hash is checked by
+        Save-AeriePinnedArtifact before msiexec is ever started, so a download
+        that does not match scripts\versions.json stops the run with the
+        expected and the actual SHA-256 printed.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Label,
+        [Parameter(Mandatory)][string]$ManifestKey,
+        [string[]]$Property = @()
+    )
+
+    $pinnedVersion = Get-AerieVersion -Name "$ManifestKey.version" -Pattern '^\d+\.\d+\.\d+$'
+    $url = Get-AerieVersion -Name "$ManifestKey.url" -Pattern '^https://'
+    $sha256 = Get-AerieVersion -Name "$ManifestKey.sha256" -Pattern '^[0-9a-fA-F]{64}$'
+
+    $stamp = [Guid]::NewGuid().ToString('N')
+    $msiPath = Join-Path ([IO.Path]::GetTempPath()) "aerie-$ManifestKey-$pinnedVersion-$stamp.msi"
+    $logPath = Join-Path ([IO.Path]::GetTempPath()) "aerie-$ManifestKey-$pinnedVersion-$stamp.log"
+
+    Write-Host "${Label}: not installed - installing $pinnedVersion."
+
+    try {
+        Save-AeriePinnedArtifact -Url $url -Sha256 $sha256 -OutFile $msiPath
+
+        # /norestart because this runs mid-job on a machine that may be part
+        # way through provisioning a node; a reboot is reported (3010) and left
+        # to the operator rather than taken.
+        $arguments = @('/i', "`"$msiPath`"") + $Property + @('/qn', '/norestart', '/L*V', "`"$logPath`"")
+        $process = Start-Process msiexec.exe -Wait -PassThru -ArgumentList $arguments
+
+        switch ($process.ExitCode) {
+            0 { }
+            3010 {
+                Write-Warning "$Label installed, but Windows reports a reboot is pending. $Label itself is usable now; the pending reboot is from something else on this machine."
+            }
+            default {
+                Get-Content $logPath -Tail 40 -ErrorAction SilentlyContinue | Write-Output
+                throw "$Label install failed with msiexec exit code $($process.ExitCode). The last 40 lines of $logPath are above."
+            }
+        }
+    }
+    finally {
+        Remove-Item $msiPath -Force -ErrorAction SilentlyContinue
+        Remove-Item $logPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Test-AerieWindowsExporterRule {
+    <#
+    .SYNOPSIS
+        $true when the aerie-windows-exporter firewall rule already says what
+        Install-AerieWindowsExporter would write.
+
+    .DESCRIPTION
+        Lets a host that is already converged be left untouched rather than
+        have an identical rule written over itself. Any doubt - a property
+        that reads back differently than it was written - answers $false,
+        which costs one harmless rewrite and never a missing rule.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Name)
+
+    $rule = Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue
+    if (-not $rule) { return $false }
+
+    $port = $rule | Get-NetFirewallPortFilter
+    $address = $rule | Get-NetFirewallAddressFilter
+
+    return (
+        ([string]$rule.Enabled -eq 'True') -and
+        ([string]$rule.Direction -eq 'Inbound') -and
+        ([string]$rule.Action -eq 'Allow') -and
+        ([string]$rule.Profile -eq 'Any') -and
+        ([string]$port.Protocol -eq 'TCP') -and
+        ((@($port.LocalPort) -join ',') -eq '9182') -and
+        ((@($address.RemoteAddress) -join ',') -eq 'LocalSubnet')
+    )
+}
+
+function Install-AerieWindowsExporter {
+    <#
+    .SYNOPSIS
+        Ensures windows_exporter is installed from the pin in
+        scripts\versions.json, running, and reachable off-host.
+
+    .PARAMETER CheckOnly
+        Report that it is missing and fail rather than touching the machine.
+
+    .NOTES
+        Host-level metrics run natively on Windows (not in Docker Desktop -
+        see docs/metrics-architecture.md's "Windows Server detour" note: a
+        container's /proc, /sys, and root filesystem under the WSL2 backend
+        are the VM's, not the real host's). Install-if-missing, then converge
+        the service state and the firewall rule on every run. The Grafana
+        dashboard's hostname template variables key off windows_os_hostname,
+        which the `os` collector already emits as part of the built-in default
+        set - no extra collectors needed.
+
+        A host that already carries the service is not reinstalled, and a
+        service that is already automatic and running is not restarted.
+    #>
+    [CmdletBinding()]
+    param([switch]$CheckOnly)
+
+    $installed = [bool](Get-Service -Name windows_exporter -ErrorAction SilentlyContinue)
+
+    if (-not $installed) {
+        if ($CheckOnly) {
+            throw "windows_exporter is not installed, and -CheckOnly was passed. Run scripts\runner\Install-RunnerDependencies.ps1 -Dependency WindowsExporter from an elevated shell on this machine."
+        }
+        if (-not (Test-AerieAdministrator)) {
+            throw "windows_exporter is not installed, and installing it needs an elevated session. Re-run this from an elevated PowerShell, or dispatch the workflow - the runner service runs as a local Administrator."
+        }
+
+        # No ADDLOCAL - see the firewall note below for why the rule is not
+        # left to the installer.
+        Install-AerieMsiService -Label 'windows_exporter' -ManifestKey 'windowsExporter'
+    }
+    elseif ($CheckOnly) {
+        Write-Host 'windows_exporter: present.'
+        return
+    }
+    elseif (-not (Test-AerieAdministrator)) {
+        throw "windows_exporter is installed, but converging its service and firewall rule needs an elevated session. Re-run this from an elevated PowerShell, or dispatch the workflow - the runner service runs as a local Administrator."
+    }
+
+    $service = Get-Service -Name windows_exporter
+    if ([string]$service.StartType -ne 'Automatic') {
+        Set-Service -Name windows_exporter -StartupType Automatic
+    }
+    if ((Get-Service -Name windows_exporter).Status -ne 'Running') {
+        Start-Service -Name windows_exporter
+    }
+
+    # The MSI does not open the port. windows_exporter's firewall exception
+    # is an opt-in installer feature (`ADDLOCAL=FirewallException`, see the
+    # project README's installer property table), so the plain /qn install
+    # above leaves Windows Defender Firewall silently dropping inbound 9182:
+    # a scrape from off-host times out rather than being refused, which reads
+    # like a dead host instead of a closed port. It never showed up while
+    # Prometheus ran in a container on this same host and scraped
+    # host.docker.internal - that path never left the machine. Phase 6
+    # scrapes from a pod on another VM, which is a different network path
+    # with a different firewall answer.
+    #
+    # The rule is converged here rather than handed to `ADDLOCAL` because
+    # the install above is skipped when the service already exists, so an
+    # installer-owned rule would never reach a host provisioned before this
+    # step existed - and its scope would be frozen at install time.
+    #
+    # LocalSubnet, not Any: Phase 1 puts the node VMs on an external switch,
+    # so they are on the host's own LAN subnet by design. A topology that
+    # separates them needs this widened to that CIDR, not to Any.
+    $ruleName = 'aerie-windows-exporter'
+    if (Test-AerieWindowsExporterRule -Name $ruleName) {
+        Write-Host "windows_exporter: running, firewall rule $ruleName in place - nothing to do."
+        return
+    }
+
+    $params = @{
+        Protocol      = 'TCP'
+        LocalPort     = 9182
+        RemoteAddress = 'LocalSubnet'
+        Profile       = 'Any'
+        Action        = 'Allow'
+        Enabled       = 'True'
+    }
+    if (Get-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue) {
+        Set-NetFirewallRule -Name $ruleName @params
+    } else {
+        New-NetFirewallRule -Name $ruleName `
+            -DisplayName 'windows_exporter (Aviary)' `
+            -Description 'Prometheus scrapes of windows_exporter from the cluster nodes.' `
+            -Direction Inbound @params | Out-Null
+    }
+    Write-Host "windows_exporter: running, firewall rule $ruleName converged."
+}
+
+function Install-AerieTailscale {
+    <#
+    .SYNOPSIS
+        Ensures the Tailscale Windows service is installed from the pin in
+        scripts\versions.json.
+
+    .PARAMETER CheckOnly
+        Report that it is missing and fail rather than touching the machine.
+
+    .NOTES
+        Installs only. Starting the service and signing in are
+        scripts\runner\Connect-AerieTailscale.ps1's job, because they depend
+        on whether an installation supplied an auth key at all - and an
+        installation without one must get no Tailscale.
+
+        A host that already has the service is left alone: Tailscale updates
+        itself, and the sign-in state on the host must not be disturbed.
+    #>
+    [CmdletBinding()]
+    param([switch]$CheckOnly)
+
+    if (Get-Service -Name Tailscale -ErrorAction SilentlyContinue) {
+        Write-Host 'Tailscale: present - nothing to do.'
+        return
+    }
+
+    if ($CheckOnly) {
+        throw "Tailscale is not installed, and -CheckOnly was passed. Run scripts\runner\Install-RunnerDependencies.ps1 -Dependency Tailscale from an elevated shell on this machine."
+    }
+    if (-not (Test-AerieAdministrator)) {
+        throw "Tailscale is not installed, and installing it needs an elevated session. Re-run this from an elevated PowerShell, or dispatch the workflow - the runner service runs as a local Administrator."
+    }
+
+    # TS_UNATTENDEDMODE keeps tailscaled running with nobody logged
+    # into the console - this host never has an interactive desktop
+    # session. TS_NOLAUNCH skips starting the GUI client post-install,
+    # which has nothing to attach to under the runner service account.
+    Install-AerieMsiService -Label 'Tailscale' -ManifestKey 'tailscale' `
+        -Property @('TS_UNATTENDEDMODE=always', 'TS_NOLAUNCH=1')
+}
+
 function Install-AerieOpenSshClient {
     <#
     .SYNOPSIS
