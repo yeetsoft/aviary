@@ -379,8 +379,8 @@ Written from: read, not run.
   A second and third node change what some of them can check.
 - When a YeetBox is added or removed, run step 4 again, with every YeetBox's
   label.
-- The last page in the [guide's list](README.md#the-pages-in-reading-order),
-  "What stays manual", is not written yet.
+- Read the last page in the [guide's list](README.md#the-pages-in-reading-order),
+  [What stays manual](what-stays-manual.md).
 
 Written from: this page was written by reading Aviary's workflows, scripts,
 manifests and README files. No workflow, script or gate was run, so every
