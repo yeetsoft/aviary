@@ -44,7 +44,7 @@ image is the ready-made Linux disk that every node is copied from.
 How many YeetBoxes? One is enough to start. Three give you a cluster that
 survives losing one of them.
 
-The next page after this one, "Prepare a YeetBox", turns Hyper-V on and runs
+The next page after this one, [Prepare a YeetBox](prepare-a-yeetbox.md), turns Hyper-V on and runs
 `scripts/runner/Test-HostReadiness.ps1`, a check that tells you whether the
 computer is ready. You do not need to do either yet.
 

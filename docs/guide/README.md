@@ -22,7 +22,7 @@ text; it becomes a link when it lands.
 1. [Concepts](concepts.md) — what a YeetBox, a node and a cluster are.
 2. [Before you start](before-you-start.md) — what you need to have ready.
 3. [Your repository](your-repository.md) — the private repository your install runs from, and what each file in it is for.
-4. Prepare a YeetBox
+4. [Prepare a YeetBox](prepare-a-yeetbox.md) — turn a fresh computer into a YeetBox your workflows can run on.
 5. Build a node
 6. Accounts and values
 7. New cluster

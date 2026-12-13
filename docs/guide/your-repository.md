@@ -102,7 +102,7 @@ You know it worked when you see two tabs there, **Secrets** and **Variables**.
 The next sections explain why there are two. Do not fill either in yet:
 "Accounts and values" lists every name and says which tab each belongs on.
 
-The next page, "Prepare a YeetBox", is where you register the computer that
+The next page, [Prepare a YeetBox](prepare-a-yeetbox.md), is where you register the computer that
 runs your workflows. Do not start it from here.
 
 ## What is each file for?
