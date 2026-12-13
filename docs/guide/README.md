@@ -27,7 +27,7 @@ text; it becomes a link when it lands.
 6. [Accounts and values](accounts-and-values.md) — create each outside account the platform uses, and set every variable and secret.
 7. [New cluster](new-cluster.md) — install k3s and Flux on your node, bring the cluster up, and open its dashboards, log search and uptime page.
 8. [Add a node](add-a-node.md) — join a second or third server or a worker to the cluster, and raise its settings to match.
-9. What stays manual
+9. [What stays manual](what-stays-manual.md) — every step the automation leaves to you, and every account it needs from outside, with the reason for each.
 
 Start with Concepts. Every later page uses its words without explaining them
 again.
