@@ -84,6 +84,8 @@ LAN, stay on the three hosts.
   (`TAILSCALE_ADVERTISE_ROUTES`, e.g. `192.0.2.0/24`) via
   `tailscale up --advertise-routes=...`. Any tailnet device can then reach the
   whole LAN, including `${INGRESS_VIP}` and therefore every hostname on it.
+  `TAILSCALE_ADVERTISE_ROUTES` is a per-site value: each site's own hosts
+  advertise that site's own range.
 - **Per-host tailnet names** — `--hostname=aerie-<host>`, from the workflow's
   own `host` input, so the three devices are distinguishable in the admin
   console and one of them can be identified when a route needs approving.
@@ -98,6 +100,18 @@ LAN, stay on the three hosts.
   instead of the public resolver. Required because these subdomains have **no
   public DNS records at all**, deliberately; a tailnet client with no split DNS
   gets NXDOMAIN for `metrics.${DOMAIN}`.
+
+  The entry is not limited to one. With more than one site (one cluster per
+  site, as [the multi-site design](multi-site-architecture.md) recommends), the
+  domain lists one nameserver per site, each pointing at that site's own
+  resolver, and each resolver answers with that site's own ingress address.
+  Two things are not covered. Whether Tailscale falls through to the next entry
+  when one site's resolver cannot be reached was not run, so assume a client may
+  need its nameserver list edited by a person. And a site whose network is up
+  while its cluster is down is worse than an absent answer: its resolver still
+  redirects every name under the domain to its ingress address, so the client
+  gets a dead address, not no address. Nothing here detects that or routes
+  around it.
 - **A second, host-scoped entry for `${HATCH_HOST}`.** The standalone Hatch is
   not under `${DOMAIN}`, and a nameserver scoped to one domain forwards nothing
   for another — so it needs an entry of its own, pointing at the same pfSense
@@ -151,7 +165,11 @@ resolver.
   },
   // New routers' routes are approved on join, with no click.
   "autoApprovers": {
-    "routes": { "<LAN CIDR>": ["<router tag>"] },
+    // One line per site. Each site's own routers advertise its own range.
+    "routes": {
+      "<first site's LAN CIDR>":  ["<router tag>"],
+      "<second site's LAN CIDR>": ["<router tag>"],
+    },
   },
   "grants": [
     // Admins reach everything, the house network included.
@@ -173,7 +191,9 @@ The placeholders, and where each comes from:
   admin console's Machines page. Keep an existing `tagOwners` entry for it.
 - **`<INGRESS_VIP>`** — the `INGRESS_VIP` Actions variable.
 - **`<pfSense LAN IP>`** — the address the split-DNS nameservers already point at.
-- **`<LAN CIDR>`** — the `TAILSCALE_ADVERTISE_ROUTES` Actions variable.
+- **`<first site's LAN CIDR>`, `<second site's LAN CIDR>`** — each site's
+  `TAILSCALE_ADVERTISE_ROUTES` Actions variable. A house with one site keeps one
+  line.
 - **`<each family member's login>`** — the family, and only the family.
 
 What each piece is for:
@@ -183,7 +203,8 @@ What each piece is for:
   advertised by a machine carrying `<router tag>` is approved on join, so a
   rebuilt host is a Provision 0 run and not a Provision 0 run followed by a
   click. It is also why the ACL is written against the tag and not against
-  devices: a host rebuild is not a policy edit.
+  devices: a host rebuild is not a policy edit. A second site is a second line in
+  the `routes` map, not an edit to the first's.
 - **The admin grant** keeps the operator able to reach every device and the
   whole LAN, so a lockdown for the family cannot lock out the person who has to
   repair it.
@@ -474,11 +495,15 @@ subnet and reports which vantage point it just proved.
 
 ## Open ends
 
-- **A second site or VLAN needs its own advertisement.** Subnet routing is
+- **A VLAN needs its own advertisement.** Subnet routing is
   per-LAN-segment, not per-server: the three hosts share one CIDR and one
   approval each. A machine on a *different* network needs its own
   `--advertise-routes` for its own CIDR, approved separately: by hand, or by
   another `autoApprovers` entry in [the house's policy](#the-houses-policy).
+- **A second site needs its own nameserver and its own route range.** What to
+  set is under Split DNS in [Components](#components) and in
+  [the house's policy](#the-houses-policy); the two gaps, an unrun fallthrough
+  and a dead address from a site whose cluster is down, are under Split DNS.
 - **Nothing here is monitored.** No alert fires if a host's route is
   un-approved, if `tailscaled` stops, or if the tailnet loses its last router —
   which would present as "remote access is broken" and nothing else. That is a
