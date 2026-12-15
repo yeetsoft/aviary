@@ -85,12 +85,20 @@ spec:
           # Sized for the process this image runs - an ASP.NET
           # Core host serving a board and a bundle. The memory limit is 2x the
           # request as every limit in this repository is.
+          #
+          # 768Mi was the limit until a board with a busy merge train and a
+          # dozen runners polling it outgrew it: the GC's heap ceiling is 75%
+          # of the container limit, and a few large reads at once reached it
+          # within a minute of a pod starting, so every replica died with "Out
+          # of memory." in turn and the Service was left with none Ready. The
+          # .NET process prints that line itself; it is not the kernel's OOM
+          # kill, and the pod's restart count is where it shows.
           resources:
             requests:
               cpu: 100m
-              memory: 384Mi
-            limits:
               memory: 768Mi
+            limits:
+              memory: 1536Mi
           env:
             # Docker, which ../migrate/job.yaml also sets, and it reads like
             # a mistake without this note: the image's
