@@ -1,5 +1,7 @@
 # The instance itself: three replicas of the upstream api image, one per node,
-# behind ../migrate's Job.
+# behind ../migrate's Job. A deploy briefly runs a fourth, surging copy so the
+# board stays up through the whole rollout - see the strategy and the spread
+# constraint below, both bent around that fourth copy.
 #
 # Two things make this silo different from an ordinary tenant, and both are
 # the point of it: the image is upstream's rather than this repository's,
@@ -15,18 +17,19 @@ metadata:
     app.kubernetes.io/part-of: aerie
 spec:
   replicas: 3
-  # maxSurge: 0 is not a preference - it is what the DoNotSchedule below
-  # makes mandatory, and the two travel together: 3 replicas at maxSkew 1
-  # over 3 nodes fill the spread exactly, so a surge pod is skew 2 wherever
-  # it lands and a hard constraint refuses to place it. The default
-  # maxSurge: 1 / maxUnavailable: 0 would then wait forever for a fourth pod
-  # that can never schedule. Removing one replica first is what frees a
-  # node for its replacement, and the deadlock would otherwise surface at
-  # some later image bump rather than here.
+  # maxSurge: 1 / maxUnavailable: 0 is the house's "no gap" shape: a fourth
+  # pod comes up and passes its readiness probe before any of the three
+  # already serving is touched, so the Service never drops below three
+  # Ready endpoints. It depends on the spread constraint below giving up its
+  # DoNotSchedule - 3 replicas at maxSkew 1 over 3 nodes fill the spread
+  # exactly, so the surge pod has nowhere to land that keeps skew at 1
+  # unless doubling a node up is allowed. HA-3511's own Quartz instance id
+  # and HA-3512's readiness-fails-on-stop are what make a fourth, overlapping
+  # copy safe to run at all.
   strategy:
     rollingUpdate:
-      maxSurge: 0
-      maxUnavailable: 1
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: hatch
@@ -47,15 +50,17 @@ spec:
       # upstream's package visibility rather than a missing Secret here -
       # ./image-automation.yaml's footer has it.
       #
-      # DoNotSchedule rather than ScheduleAnyway: 3 replicas over 3 nodes
-      # satisfy an even 1-1-1 spread exactly, so the hard constraint costs
-      # nothing and stops the scheduler packing two replicas onto one node
-      # whenever some other signal outscores an even spread. See the rollout
-      # strategy above, which this makes mandatory.
+      # ScheduleAnyway, not DoNotSchedule: a hard constraint on 3 nodes
+      # already holding one pod each refuses the rollout's fourth, surging
+      # pod outright, which is the stuck rollout the strategy above exists
+      # to avoid. ScheduleAnyway keeps the same 1-1-1 preference in steady
+      # state - the scheduler still spreads 3 replicas over 3 nodes evenly
+      # when it can - and only lets a node double up for the length of a
+      # rollout, when there is nowhere else for the surge pod to go.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: DoNotSchedule
+          whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels:
               app.kubernetes.io/name: hatch
@@ -125,30 +130,33 @@ spec:
             #
             # One keyword here is not in that file: Maximum Pool Size. Npgsql's
             # default is 100 connections per connection string per process, so
-            # the two strings below across three replicas may ask for 600 of
+            # the two strings below across four copies may ask for 800 of
             # the 100 connections ../database/cluster.yaml's Postgres has -
             # and each is a backend process holding memory inside that
             # cluster's limit. An ordinary day comes nowhere near it. A
             # stalled database is when it happens: every request that cannot
             # finish keeps its connection while the next request opens
             # another, and that pile-up is what turns a slow primary into an
-            # OOM-killed one. Capped, a replica that has used its share fails
+            # OOM-killed one. Capped, a copy that has used its share fails
             # its own requests once Npgsql's 15 second wait for a free
             # connection runs out, and the outage stays in the tier that can
             # shed load instead of reaching the one that cannot.
             #
-            #   Hatch   20 x 3 replicas = 60
-            #   Quartz  10 x 3 replicas = 30
-            #                             90 of max_connections: 100
+            #   Hatch   15 x 4 copies = 60
+            #   Quartz   7 x 4 copies = 28
+            #                           88 of max_connections: 100
             #
-            # Three is the most replicas there ever are - maxSurge: 0 above -
-            # and the ten left over are Postgres's three reserved for a
-            # superuser plus room for the migration Job and an operator's own
-            # psql. Together the caps are more than twice the most backends
-            # that cluster has been seen to hold on a working day. The Job
-            # carries no cap because it is one short-lived process that opens
-            # a handful, and because a Job's spec cannot change without the
-            # migration running again.
+            # Four is the most copies there ever are - the steady three plus
+            # the one maxSurge: 1 above lets run alongside them for the
+            # length of a rollout - and the twelve left over are Postgres's
+            # three reserved for a superuser plus room for the migration Job
+            # and an operator's own psql. The caps were 20/10 against three
+            # replicas before this story's rollout strategy added a fourth,
+            # overlapping copy; cut proportionally, they still sit well above
+            # the steady three's ordinary load. The Job carries no cap
+            # because it is one short-lived process that opens a handful, and
+            # because a Job's spec cannot change without the migration
+            # running again.
             - name: PGUSER
               valueFrom:
                 secretKeyRef:
@@ -160,9 +168,9 @@ spec:
                   name: hatch-pg-app
                   key: password
             - name: ConnectionStrings__Hatch
-              value: "Host=hatch-pg-rw;Port=5432;Database=hatch;Username=$(PGUSER);Password='$(PGPASSWORD)';Maximum Pool Size=20"
+              value: "Host=hatch-pg-rw;Port=5432;Database=hatch;Username=$(PGUSER);Password='$(PGPASSWORD)';Maximum Pool Size=15"
             - name: ConnectionStrings__Quartz
-              value: "Host=hatch-pg-rw;Port=5432;Database=quartz;Username=$(PGUSER);Password='$(PGPASSWORD)';Maximum Pool Size=10"
+              value: "Host=hatch-pg-rw;Port=5432;Database=quartz;Username=$(PGUSER);Password='$(PGPASSWORD)';Maximum Pool Size=7"
             - name: TZ
               value: "${TZ}"
             # Written though the image's appsettings.json already defaults to
@@ -236,16 +244,17 @@ spec:
           # The readiness probe doubles as the startup probe, so a slow first
           # boot - a pod that came up while its database was still electing a
           # primary - is a startup probe still trying rather than a crash loop.
-          # livenessProbe on /health/live never touches the database: a
-          # liveness probe that checks the database restarts every replica
-          # at once during a failover, which makes the outage longer rather
-          # than shorter.
+          # 30 x 5s matches the figure on Hatch's own "Rolling out with no
+          # gap" page. livenessProbe on /health/live never touches the
+          # database: a liveness probe that checks the database restarts
+          # every replica at once during a failover, which makes the outage
+          # longer rather than shorter.
           startupProbe:
             httpGet:
               path: /health/ready
               port: http
             failureThreshold: 30
-            periodSeconds: 2
+            periodSeconds: 5
           readinessProbe:
             httpGet:
               path: /health/ready
@@ -256,6 +265,20 @@ spec:
               path: /health/live
               port: http
             periodSeconds: 10
+          # HA-3512's /health/ready answers 503 the moment stopping begins,
+          # but kube-proxy and the Ingress controller learn that
+          # asynchronously - a request already routed here can land after
+          # SIGTERM. The sleep holds the container up long enough for that
+          # to propagate before the process is told to go, so it stops
+          # taking new traffic before it stops existing.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
+      # 150s is HA-3512's own in-flight shutdown timeout, once the preStop
+      # sleep above has run its course; this is a few seconds past both so
+      # the process is never killed mid-shutdown.
+      terminationGracePeriodSeconds: 180
       volumes:
         # readOnlyRootFilesystem above leaves nowhere for .NET's own
         # Path.GetTempPath() writes to land - the same reasoning
