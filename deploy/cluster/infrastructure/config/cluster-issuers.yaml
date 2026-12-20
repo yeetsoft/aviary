@@ -1,7 +1,8 @@
-# The cluster plan Phase 3b.10, part 1 of 3 - the two ACME issuers.
+# Part 1 of 3 (with ./wildcard-certificate.yaml and ./traefik-tlsstore.yaml) -
+# the two ACME issuers.
 #
 # Both are committed and only one is ever referenced at a time. That asymmetry
-# is the whole shape of this step: ./wildcard-certificate.yaml points at
+# is the whole shape of this file: ./wildcard-certificate.yaml points at
 # letsencrypt-staging until a human has read a completed DNS-01 challenge, and
 # is then flipped to letsencrypt-prod in a second commit. The flip, and the
 # reasoning for stopping in the middle at all, lives in that file.
@@ -41,8 +42,8 @@
 #
 # A ClusterIssuer is cluster-scoped, so the secretRefs below carry no namespace.
 # They resolve in cert-manager's `clusterResourceNamespace`, set explicitly to
-# `cert-manager` in ../controllers/cert-manager.yaml, which is where 3b.6's
-# generated ExternalSecrets put `route53-credentials` and
+# `cert-manager` in ../controllers/cert-manager.yaml, which is where the
+# generated ExternalSecrets in ./external-secrets/ put `route53-credentials` and
 # `hatch-route53-credentials`. Three files have to agree on that and only the
 # controller's can say so; the comment there is the one that explains it.
 #
@@ -218,12 +219,13 @@ spec:
 # whatever the server's directory advertises as its default, which is the one
 # behaviour that stays correct as Let's Encrypt retires and replaces profile
 # names on its own schedule. This is the opposite of the pinning rule the rest
-# of the phase follows, and deliberately: a chart version is ours to hold still,
-# a CA's profile catalogue is not.
+# of the platform follows, and deliberately: a chart version is ours to hold
+# still, a CA's profile catalogue is not.
 #
-# No ordering against 3b.6's ExternalSecret, which is applied in the same layer
-# and could easily land after these. A ClusterIssuer whose credential Secret is
-# not there yet reports Ready=False once, and the issuer controller retries; by
+# No ordering against the credential's ExternalSecret (./external-secrets/),
+# which is applied in the same layer and could easily land after these. A
+# ClusterIssuer whose credential Secret is not there yet reports Ready=False
+# once, and the issuer controller retries; by
 # the time the Certificate next door has an Order to solve, it has resolved.
 # What that retry does not survive is infra-config's 5m wait - see the timing
 # note in ./wildcard-certificate.yaml, which is the object that actually spends
