@@ -8,18 +8,17 @@
 .DESCRIPTION
     A command that asserts the layout rule, rather than two blocks of
     PowerShell in a runbook that someone pastes and reads with their eyes.
-    It exists because of one discovery: **every node that exists today was
-    retrofitted rather than built correctly**, by Move-NodeOsDisk.ps1, so "a
-    node built by Provision 0 comes out right" is a claim nobody has
-    observed. This is what observes it.
+    "A node built by Provision 0 comes out right" is a claim until something
+    observes it. This is what observes it.
 
-    Written to be worth running against any node, diskless or not. Three of
-    its checks caught real defects on the three permanent nodes -
-    an automatic checkpoint quietly layering a dynamic .avhdx over a fixed OS
-    disk, a template built at 32 GB, and a root filesystem that never grew -
-    and every one of them looked identical to a healthy node in every
-    dashboard. That is the property that makes them worth a gate: the failure
-    mode is silence.
+    Written to be worth running against any node, diskless or not. A
+    checkpoint quietly layering a dynamic .avhdx over a fixed OS disk, an
+    undersized template and a root filesystem that never grew all look
+    identical to a healthy node in every dashboard. That is the property that
+    makes them worth a gate: the failure mode is silence.
+
+    Step ids such as `3.6.disk` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
     Same three rules as every gate under scripts/:
 
@@ -52,16 +51,16 @@
     The VM to read. Must exist on this host.
 
 .PARAMETER OsDiskSizeGB
-    What the OS disk was asked for. The layout rule's default is 100; 32 was
-    the old template size and is what filled every node's root filesystem, so
-    a node reporting 32 here is reporting the bug rather than a preference.
+    What the OS disk was asked for. The layout rule's default is 100. 32GB is
+    an undersized template that leaves the root filesystem filling up, so a
+    node reporting 32 here is reporting the bug rather than a preference.
 
 .PARAMETER DataDiskSizeGB
     What the Longhorn data disk was asked for. 0 asserts the *absence* of a
     second disk, which is a diskless worker's case: it joins Longhorn with
     allowScheduling false and holds no replicas, so a data disk on it would
-    be a fixed VHDX doing nothing on a host short of space. A data disk found
-    when 0 was asked for is a failure, not a bonus.
+    be a fixed VHDX doing nothing but taking up space on the host. A data disk
+    found when 0 was asked for is a failure, not a bonus.
 
 .PARAMETER AutomaticStartAction
     What the VM should do when the host boots. `Nothing` means something
@@ -205,7 +204,7 @@ try {
         Add-Check -Step '3.6.disk' -Name 'OS disk virtual size' -Status 'Pass' -Detail "${actualSizeGB}GB"
     }
     else {
-        $extra = if ($actualSizeGB -le 33) { ' 32GB is the old template default, which put every node root filesystem at 80-85% used - so this is almost certainly a resize that did not happen rather than a choice.' } else { '' }
+        $extra = if ($actualSizeGB -le 33) { ' 32GB is an undersized template that leaves the root filesystem filling up - so this is almost certainly a resize that did not happen rather than a choice.' } else { '' }
         Add-Check -Step '3.6.disk' -Name 'OS disk virtual size' -Status 'Fail' -Detail "${actualSizeGB}GB, want ${OsDiskSizeGB}GB.$extra"
     }
 
@@ -257,7 +256,7 @@ try {
         Add-Check -Step '3.6.ckpt' -Name 'No checkpoints' -Status 'Pass' -Detail 'none'
     }
     else {
-        Add-Check -Step '3.6.ckpt' -Name 'No checkpoints' -Status 'Fail' -Detail "$($snapshots.Count): $(($snapshots | ForEach-Object { $_.Name }) -join ', '). While one exists the guest writes to a dynamic .avhdx layered over the fixed OS disk, which is the entire cost the fixed disk removed. Move-NodeOsDisk.ps1 is what cleaned this off the three existing nodes"
+        Add-Check -Step '3.6.ckpt' -Name 'No checkpoints' -Status 'Fail' -Detail "$($snapshots.Count): $(($snapshots | ForEach-Object { $_.Name }) -join ', '). While one exists the guest writes to a dynamic .avhdx layered over the fixed OS disk, which is the entire cost the fixed disk removed. Merge it with Remove-VMSnapshot, or with Move-NodeOsDisk.ps1 -MergeCheckpoints"
     }
 
     # Guarded, like New-AerieVM.ps1's own write of it: the property does not
@@ -268,7 +267,7 @@ try {
             Add-Check -Step '3.6.ckpt' -Name 'Automatic checkpoints off' -Status 'Pass' -Detail 'False'
         }
         else {
-            Add-Check -Step '3.6.ckpt' -Name 'Automatic checkpoints off' -Status 'Fail' -Detail 'True. Hyper-V takes a checkpoint when the VM starts and removes it on a clean shutdown - so a node up for weeks, which is what a node is for, runs on a differencing disk the whole time. This was a default that caught all three existing nodes'
+            Add-Check -Step '3.6.ckpt' -Name 'Automatic checkpoints off' -Status 'Fail' -Detail 'True. Hyper-V takes a checkpoint when the VM starts and removes it on a clean shutdown - so a node up for weeks, which is what a node is for, runs on a differencing disk the whole time. Hyper-V can have this on by default; turn it off with Set-VM -AutomaticCheckpointsEnabled $false'
         }
     }
     else {
@@ -381,8 +380,8 @@ lsblk -b -o NAME,SIZE,TYPE,MOUNTPOINT
                 # and filesystem metadata off the top, so the root filesystem
                 # is always a little under the disk. 90% is generous enough
                 # not to be a tuning knob and tight enough to separate "grew"
-                # from "did not": a 100GB disk whose root is still the
-                # template's 32GB reports 32%.
+                # from "did not": a 100GB disk whose root is still the size of an
+                # undersized 32GB template reports 32%.
                 if ($rootBytes -ge ($OsDiskSizeGB * 1GB * 0.90)) {
                     Add-Check -Step '3.8.guest' -Name 'Root filesystem grew' -Status 'Pass' -Detail "${rootGB}GB on / of a ${OsDiskSizeGB}GB disk ($($fields[3]) used)"
                 }
