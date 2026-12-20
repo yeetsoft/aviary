@@ -1,15 +1,14 @@
 # Provision 3 of the provisioning pipeline. The number is the workflow's name,
 # not its place; README.md, "Provisioning, in order", gives the order.
 #
-# Installs Flux on the cluster and points it at this repository (the cluster
-# plan Phase 2's last item). After this runs, changing the cluster means
-# committing to deploy/ - there is no further kubectl apply in the design.
+# Installs Flux on the cluster and points it at this repository. After this
+# runs, changing the cluster means committing to deploy/ - there is no further
+# kubectl apply in the design.
 #
-# The cluster plan originally wrote this step as "run once from an operator
-# machine", which would have made it the only provisioning step with no
-# repeatable, auditable path. It is scripted instead, same thin-wrapper shape
-# as Provision 0-2: this file checks out the repo and hands every decision to
-# scripts/flux/Bootstrap-Flux.ps1.
+# This step is scripted rather than run once from an operator machine, which
+# would make it the only provisioning step with no repeatable, auditable path.
+# Same thin-wrapper shape as Provision 0-2: this file checks out the repo and
+# hands every decision to scripts/flux/Bootstrap-Flux.ps1.
 #
 # The install itself runs *on the node*, over SSH, using k3s's own kubeconfig
 # - so no cluster credential is ever copied onto a runner.
@@ -110,11 +109,11 @@ jobs:
     # reconciliation all happen inside one run. Failing at 25m means a
     # controller never went Ready.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). Thin history (5 green runs).
-    # 'Install Flux' stays above the 15-minute SyncTimeoutMinutes; two past
-    # failures ended at 15-16 minutes.
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
+    # 'Install Flux' stays above the 15-minute SyncTimeoutMinutes, so a sync
+    # that fails reports its own error instead of being cut off.
     timeout-minutes: 25
 
     steps:
