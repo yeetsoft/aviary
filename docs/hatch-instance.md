@@ -1,7 +1,7 @@
 # The standalone Hatch instance
 
 This page covers an instance of the Hatch **product**, built from the
-upstream `hatch` repository's own images, running on the house k3s cluster at
+upstream `hatch` repository's own images, running on your k3s cluster at
 `${HATCH_HOST}`, with its own database, its own certificate and its own name.
 
 This page is the architecture and the reasons for it, written for somebody who
@@ -17,7 +17,7 @@ was not there when it was decided.
 | Source | the upstream Hatch repository, followed at its `main` through image automation |
 | Images | `ghcr.io/yeetsoft/hatch-api`, public, pulled with no credential |
 | Database | `hatch-pg`, a CloudNativePG `Cluster` of three instances, holding `hatch` and `quartz` |
-| Access | the wall is up: Google sign-in in a browser, a `hatch_ak_` key for a runner. Reached from the house network, the house's tailnet, and the business tailnet's shared machine |
+| Access | the wall is up: Google sign-in in a browser, a `hatch_ak_` key for a runner. Reached from your network, the hosts' tailnet, and the operator's tailnet's shared machine |
 | Manifests | [`deploy/cluster/hatch/`](../deploy/cluster/hatch/), listed by [`hatch.yaml`](../deploy/cluster/hatch.yaml) |
 
 ## The three layers
@@ -107,8 +107,8 @@ carrying only a key cannot answer.
 
 The `Ingress` names three entrypoints,
 `traefik.ingress.kubernetes.io/router.entrypoints: web,websecure,hatch-tailnet`.
-The third is how the business tailnet's shared machine reaches it, and it is
-the only `Ingress` in the house that names one — that entrypoint terminates
+The third is how the operator's tailnet's shared machine reaches it, and it is
+the only `Ingress` in the cluster that names one — that entrypoint terminates
 TLS itself
 ([`traefik-helmchartconfig.yaml`](../deploy/cluster/infrastructure/config/traefik-helmchartconfig.yaml));
 see [the host, and the three things that are different about
@@ -131,7 +131,7 @@ registry is, in
 `${IMAGE_REGISTRY}` is the platform's own and is the wrong key for it.
 
 So this instance updates itself when upstream publishes, with no commit here.
-Which means the only thing in the house that says *which* build is live is the
+Which means the only thing that says *which* build is live is the
 `aerie_revision` field on its own log lines — see [Where it shows
 up](#where-it-shows-up) below.
 
@@ -145,13 +145,13 @@ HATCH_IMAGE_TAG: "<tag>" # {"$imagepolicy": "flux-system:hatch:tag"}
 
 ## The host, and the three things that are different about it
 
-Everything else the house serves is `<name>.${DOMAIN}`, and three things in the
+Everything else the cluster serves is `<name>.${DOMAIN}`, and three things in the
 platform assume that. `${HATCH_HOST}` is not, so each one gains a narrow second
 case with the `${DOMAIN}` path untouched. This is the shape.
 
 **A certificate of its own.** The one wildcard `Certificate` in `kube-system`
 covers `*.${DOMAIN}` and is served by the Traefik default `TLSStore` to every
-host in the house. RFC 6125 is unambiguous that it cannot cover a name in
+host in the cluster. RFC 6125 is unambiguous that it cannot cover a name in
 another domain, so this host carries
 [its own `Certificate`](../deploy/cluster/hatch/app/certificate.yaml) — one
 `dnsName`, `${HATCH_HOST}`, writing the `hatch-tls` Secret that the
@@ -188,19 +188,19 @@ The selector names the **host**, not the domain above it. A zone match is a
 suffix match rooted at the value, and an installation may own just the one name
 in that domain.
 
-**Two resolver entries, for the host alone.** Inside the house, pfSense Unbound
-gets a `local-zone: "<host>." redirect` / `local-data` pair beside the
-`${DOMAIN}` one, pointing at the same ingress VIP. Over Tailscale, a second
+**Two resolver entries, for the host alone.** On your network, your network's
+resolver answers `${HATCH_HOST}` alone, beside the answer for `${DOMAIN}` and
+everything under it, with the same ingress VIP. Over Tailscale, a second
 split-DNS nameserver entry scoped to `${HATCH_HOST}`, pointing at that same
-pfSense resolver ([`tailscale-vpn-architecture.md`](tailscale-vpn-architecture.md)).
-Both are scoped to the host and **not** to the domain above it: a `redirect`
-zone permits one `local-data` at its apex, so a zone for the parent would
-answer the VIP for that apex and hide every other name under it from inside the
-house. An installation may not own those names, and they are not its to
-shadow.
+resolver ([`tailscale-vpn-architecture.md`](tailscale-vpn-architecture.md)).
+Both are scoped to the host and **not** to the domain above it: a resolver zone
+that redirects a whole domain permits one answer at its apex, so a zone for the
+parent would answer the VIP for that apex and hide every other name under it
+from inside your network. An installation may not own those names, and they are
+not its to shadow.
 
 **One public record, which is the one exception.** The host has a public `A`
-record whose value is a tailnet address, not the house's, and there is no
+record whose value is a tailnet address, not your network's, and there is no
 forwarded port. The address is the shared `hatch` machine's tailnet address,
 which the public internet does not route. A hosts file would need editing on
 every device, and a `ts.net` name would not match the Ingress host,
@@ -275,14 +275,14 @@ Two kinds of caller, and they present different things:
 
 There are three ways to reach the page that asks for either:
 
-1. **From the house network**, where the name resolves through pfSense to
-   `${INGRESS_VIP}`.
-2. **From the house's tailnet**, through its subnet routers, where split DNS
+1. **From your network**, where the name resolves through your network's
+   resolver to `${INGRESS_VIP}`.
+2. **From the hosts' tailnet**, through its subnet routers, where split DNS
    sends the name to the same resolver and so to the same address.
-3. **From the business tailnet's shared machine**, which is how somebody outside
-   the family reaches it: Tailscale shares one machine, `hatch`, into their own
-   tailnet, and the one public DNS record points the name at it. They are
-   neither on the house's tailnet nor on the house's network, and see nothing of
+3. **From the operator's tailnet's shared machine**, which is how somebody
+   outside your network reaches it: Tailscale shares one machine, `hatch`, into
+   their own tailnet, and the one public DNS record points the name at it. They
+   are neither on the hosts' tailnet nor on your network, and see nothing of
    either. See
    [`tailscale-vpn-architecture.md`](tailscale-vpn-architecture.md#sharing-hatch-one-machine-many-tailnets).
 
@@ -335,7 +335,7 @@ into an issue or a plan ([`ethos.md`](ethos.md)). `config --show` reports the
 key as set, and which layer set it. With no key, or a refused one, a call is a
 `401`: the wall is doing its job, and `X-Hatch-Runner` is not a way round it.
 
-The person's machine must also be able to reach the host. From outside the house
+The person's machine must also be able to reach the host. From outside your network
 that means Tailscale connected, with `hatch` shared in
 ([`tailscale-vpn-architecture.md`](tailscale-vpn-architecture.md#sharing-hatch-one-machine-many-tailnets)).
 
@@ -378,7 +378,7 @@ change for `hatch-pg`.
 ## Where it shows up
 
 No dashboard was written for this instance, and that is the point: it joins the
-views the house already has.
+views the installation already has.
 
 - **Metrics.** The CNPG
   [`PodMonitor`](../deploy/cluster/observability/config/scrape/cloudnative-pg.yaml)
@@ -394,7 +394,7 @@ views the house already has.
   [`service_tag.lua`](../deploy/cluster/observability/controllers/fluent-bit/service_tag.lua)
   reads, an `aerie_revision` naming the *upstream* commit that built them. On
   an instance that follows upstream automatically, that field is the only
-  thing in the house that says which build is live. Another application may
+  thing that says which build is live. Another application may
   name its container `api` too, so filter on namespace `hatch`:
   `kubernetes.namespace_name: hatch` is the query, and it needs no new index,
   template or saved search.
