@@ -1,7 +1,11 @@
 <#
 .SYNOPSIS
-    Asserts 7c.11's checklist in one run - the Phase 7 gate. "The cutover is
+    Asserts 7c.11's checklist in one run. "The cutover is
     done" as a command rather than as a memory.
+
+    This gate is for an installation that moved its services off an older
+    host onto the cluster. One that never ran anything outside the cluster
+    has nothing for the Tree stage to verify.
 
 .DESCRIPTION
     The same shape scripts/k3s/Test-ClusterPlatform.ps1 (3b.13),
@@ -14,10 +18,13 @@
     it exists as its own script rather than as more assertions bolted onto the
     others: **it resolves names normally.** Every earlier gate reaches the
     cluster by dialling ${INGRESS_VIP} directly and sending the hostname as
-    SNI - curl's --resolve by another name - because until 7b.4 pointed
-    pfSense Unbound at the VIP there was no record to follow. This one must
-    not: the property under test is that the house's own resolver sends the
-    house to the cluster, and a check that supplies the answer cannot see it.
+    SNI - curl's --resolve by another name - because until your network's
+    resolver was pointed at the VIP there was no record to follow. This one
+    must not: the property under test is that the house's own resolver sends
+    the house to the cluster, and a check that supplies the answer cannot see it.
+
+    Step ids such as `7c.11` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
     So the Resolution and Fetch stages below are lifted from
     Test-NameResolution.ps1 (7b.6) rather than written again - its DNS query,
@@ -58,12 +65,12 @@
                       committed tree. It is a file check, not a cluster one.
       8. Report     - one table, one exit code.
 
-    **This run is the LAN half.** A self-hosted runner is a client on the
-    house LAN, resolving through the same pfSense Unbound 7b.4 repointed,
-    which is the vantage point 7c.11 names. The tailnet half stays with
-    Test-NameResolution.ps1, run by hand from a tailnet client - this script
-    reports which vantage point it ran from rather than letting a green table
-    imply both.
+    **This run is the run from your network.** A self-hosted runner is a
+    client on your network, resolving through the same resolver that was
+    pointed at the VIP, which is the vantage point 7c.11 names. The hosts'
+    tailnet half, if there is one, stays with Test-NameResolution.ps1, run by
+    hand from a client on it - this script reports which vantage point it
+    ran from rather than letting a green table imply both.
 
     ASCII only, in code and in comments. Windows PowerShell 5.1 decodes a
     BOM-less script as the ANSI code page rather than as UTF-8, and an em
@@ -91,8 +98,9 @@
 
 .PARAMETER Resolver
     One or more resolver addresses to query directly, in addition to this
-    client's own stack. Defaults to whatever this client is configured to
-    use - on the LAN that is pfSense, which is the resolver 7c.11 means.
+    client's own stack. Pass your network's resolver's address; defaults to
+    whatever this client is already configured to use, which is the resolver
+    7c.11 means.
 
 .EXAMPLE
     .\Test-Cutover.ps1 -IPAddress 192.0.2.21 -SshPrivateKeyPath ~\.ssh\id_ed25519 -LegacyHostAddress 192.0.2.9
@@ -1144,7 +1152,7 @@ try {
     $r3Claims = @($pvcs | Where-Object { [string](Get-Path $_ 'spec.storageClassName') -eq 'longhorn-r3' })
     if ($r3Claims.Count -eq 0) {
         Add-Check -Step $step -Name 'Every longhorn-r3 volume has 3 replicas on 3 nodes (7c.8)' -Status 'Fail' `
-            -Detail 'no PersistentVolumeClaim names longhorn-r3 - grafana, kuma and alertmanager (Phase 6) should, so either the class was renamed or nothing was read'
+            -Detail 'no PersistentVolumeClaim names longhorn-r3 - grafana, kuma and alertmanager should, so either the class was renamed or nothing was read'
     }
     else {
         $r3Problems = New-Object Collections.Generic.List[string]
@@ -1189,8 +1197,8 @@ try {
         }
     }
 
-    # --- Finding 3: every Windows host is up, including the rebuilt one --
-    # The check that catches 7c.4's omission. The pfSense reservation was
+    # --- Every Windows host is up, including the rebuilt one --
+    # The check that catches 7c.4's omission. Your router's reservation was
     # made against the old physical NIC's MAC; New-VMSwitch -AllowManagementOS
     # moves the host's traffic onto a vEthernet adapter with a new one, and
     # WINDOWS_EXPORTER_TARGETS is a static list discovered by nothing - so a
@@ -1267,8 +1275,8 @@ try {
         if ($vantageSummary.Count -eq 0) { $vantageSummary += 'neither on the VIP subnet nor on the tailnet - a routed client' }
         Write-Host "  This client: $($vantageSummary -join ', ')"
 
-        # The hosts file, before anything is resolved. A stale line from a
-        # Phase 5 spot-check would make every check below pass while proving
+        # The hosts file, before anything is resolved. A stale line from an
+        # earlier spot-check would make every check below pass while proving
         # nothing about DNS, so it is a precondition of the stage rather than
         # one finding among several.
         $hostsPath = Get-HostsFilePath
@@ -1304,7 +1312,7 @@ try {
             if ($resolvers.Count -gt 0) { Write-Host "  Querying this client's configured resolver(s): $($resolvers -join ', ')" }
         }
         if ($resolvers.Count -eq 0) {
-            Add-Check -Step $step -Name 'A resolver to query directly' -Status 'Fail' -Detail 'could not discover this client''s configured resolver - pass -Resolver <address> (the pfSense LAN address on the LAN)'
+            Add-Check -Step $step -Name 'A resolver to query directly' -Status 'Fail' -Detail 'could not discover this client''s configured resolver - pass -Resolver <address>: the resolver address on your network'
         }
         else {
             Add-Check -Step $step -Name 'A resolver to query directly' -Status 'Pass' -Detail ($resolvers -join ', ')
@@ -1460,7 +1468,7 @@ if ($failed -gt 0) {
 if ($env:GITHUB_STEP_SUMMARY) {
     $tick = [char]0x60
     $lines = @(
-        "## Phase 7 cutover gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
+        "## Cutover gate (7c.11) - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
         ''
         "$passed passed, $warned warning(s), $failed failed, against $tick$IPAddress$tick in ${elapsed} min."
         ''
@@ -1474,19 +1482,19 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        "_The cluster plan, Phase 7c.11. Read-only: ${tick}kubectl get${tick}, one proxied GET to Prometheus, DNS queries and TLS handshakes - all of them by name, with no ${tick}--resolve${tick} anywhere. A self-hosted runner is a LAN client, so the name checks above are the LAN vantage point; ${tick}scripts/k3s/Test-NameResolution.ps1${tick} run by hand from a tailnet client is the other one._"
+        "_Read-only: ${tick}kubectl get${tick}, one proxied GET to Prometheus, DNS queries and TLS handshakes - all of them by name, with no ${tick}--resolve${tick} anywhere. A self-hosted runner is a client on your network, so the name checks above are that vantage point; ${tick}scripts/k3s/Test-NameResolution.ps1${tick} run by hand from a client on the hosts' tailnet, if there is one, is the other one._"
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
 
 Write-Host ''
 if ($failed -gt 0) {
-    Write-Host "Phase 7 cutover gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
+    Write-Host "Cutover gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
     Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 
-Write-Host "Phase 7 cutover gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
+Write-Host "Cutover gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
 if ($warned -gt 0) {
     Write-Host "$warned advisory warning(s) above - they do not fail the gate, and each says why."
 }

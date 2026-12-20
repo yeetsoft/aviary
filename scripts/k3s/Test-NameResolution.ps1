@@ -1,18 +1,18 @@
 <#
 .SYNOPSIS
-    Asserts the cluster plan Phase 7b.6: the asserted hostnames resolve to
+    Asserts 7b.6: the asserted hostnames resolve to
     ${INGRESS_VIP} through the house's own resolver, and answer from it -
     with no --resolve, no /etc/hosts, and no answer supplied by this script.
 
 .DESCRIPTION
-    The first time in the entire plan this check is possible. Every gate
-    before it - Test-ClusterPlatform.ps1 (3b.13), Test-DataTier.ps1 (4b.11),
+    The first time this check is possible. Every gate before it -
+    Test-ClusterPlatform.ps1 (3b.13), Test-DataTier.ps1 (4b.11),
     Test-Observability.ps1 (6b.15) - reaches the cluster by dialling the VIP
     directly and sending the hostname as SNI, which is curl's --resolve by
-    another name, because until 7b.4 pointed pfSense Unbound at the VIP no DNS
-    record existed to follow. This script is the one that must not do that: the
-    property under test is that the resolver sends the house to the cluster,
-    and a check that supplies the answer cannot see it.
+    another name, because until your network's resolver was pointed at the
+    VIP no DNS record existed to follow. This script is the one that must not
+    do that: the property under test is that the resolver sends the house to
+    the cluster, and a check that supplies the answer cannot see it.
 
     That single property is why this is its own script rather than more
     assertions in one of those, and why it deliberately breaks the rule every
@@ -52,11 +52,11 @@
        accepted "the VIP is in the set" would pass for a house that is broken
        half the time.
     2. **The resolver itself**, queried directly over UDP/53 with the
-       recursion-desired bit set - the `dig @<pfsense-lan-ip>` half of 7b.6.
+       recursion-desired bit set - the `dig @<resolver-ip>` half of 7b.6.
        This bypasses the client's cache and its hosts file entirely, so a
        disagreement between this and (1) localises the fault to the client
-       rather than to pfSense. The query is built and parsed here rather than
-       shelled out to `dig` or `Resolve-DnsName`: `dig` is absent on Windows,
+       rather than to the resolver. The query is built and parsed here
+       rather than shelled out to `dig` or `Resolve-DnsName`: `dig` is absent on Windows,
        `Resolve-DnsName` is absent everywhere else, and this script has to run
        on both a Windows Server runner and whatever laptop is on the tailnet.
     3. **The fetch, by name.** One TLS connection per hostname, opened against
@@ -67,8 +67,8 @@
        address proves it was the cluster.
 
     Plus one negative check that keeps (1) and (3) honest: **no hosts-file
-    entry names any of them**. Without it, a stale line left over from a
-    Phase 5 spot-check would make every other check in this script pass while
+    entry names any of them**. Without it, a stale line left over from an
+    earlier spot-check would make every other check in this script pass while
     proving nothing about DNS at all.
 
     Stages:
@@ -87,12 +87,17 @@
     failure rather than a skip; and it writes nothing, so it is safe to run
     at any time, as many times as you like.
 
-    **One run cannot satisfy 7b.6 on its own.** The exit condition is "from
-    the LAN *and* from the tailnet", and no client is both at once from DNS's
-    point of view - a tailnet client's resolver is Tailscale's 100.100.100.100
-    forwarding ${DOMAIN} on to this same pfSense by split DNS. So the script
-    reports which vantage point it just ran from, and says so again at the
-    end. Run it twice, from two places.
+    **One run alone may not satisfy 7b.6.** A client on your network proves
+    the first half; a client on the hosts' tailnet, if there is one, proves
+    the second - no client is both at once from DNS's point of view, because
+    a tailnet client's resolver is Tailscale's 100.100.100.100 forwarding
+    ${DOMAIN} on to your network's resolver by split DNS. An installation
+    with no tailnet has nothing further to prove once the first run passes.
+    So the script reports which vantage point it just ran from, and says so
+    again at the end.
+
+    Step ids such as `7b.6` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
     ASCII only, in code and in comments. Windows PowerShell 5.1 decodes a
     BOM-less script as the ANSI code page rather than as UTF-8, and an em
@@ -115,10 +120,10 @@
     is a usage error rather than a skipped row. Defaults to $env:HATCH_HOST.
 
 .PARAMETER Resolver
-    One or more resolver addresses to query directly for check (2). Defaults
-    to whatever this client is configured to use, discovered per-platform -
-    which on the LAN is pfSense and on the tailnet is Tailscale's stub
-    resolver, and both are worth asserting against.
+    One or more resolver addresses to query directly for check (2). Pass the
+    resolver's address - it defaults to what this client already uses,
+    discovered per-platform; 100.100.100.100 is the one a tailnet client
+    uses.
 
 .PARAMETER TimeoutSeconds
     Per-connection budget for both the DNS queries and the TLS fetches.
@@ -215,14 +220,15 @@ function Get-ConfiguredResolver {
         Windows first, through Get-DnsClientServerAddress, filtered to
         interfaces that are actually up: a laptop carries DNS settings on
         every adapter it has ever seen, and querying a disconnected VPN
-        adapter's resolver produces a timeout that reads as a pfSense
+        adapter's resolver produces a timeout that reads as a resolver
         failure.
 
         Everywhere else, /etc/resolv.conf, which both macOS and Linux keep
         pointed at the current primary resolver. On a tailnet client with
         MagicDNS this is Tailscale's 100.100.100.100 stub, and that is the
         correct thing to query from there - forwarding ${DOMAIN} on to
-        pfSense is precisely the split-DNS behaviour 7b.6 wants proven.
+        your network's resolver is precisely the split-DNS behaviour 7b.6
+        wants proven.
 
         Loopback stubs other than Tailscale's are dropped: systemd-resolved's
         127.0.0.53 answers, but answers out of its own cache with no way to
@@ -750,7 +756,7 @@ if ($vantage.TailnetAddress) { $vantageSummary += "on the tailnet ($($vantage.Ta
 if ($vantageSummary.Count -eq 0) { $vantageSummary += 'neither on the VIP subnet nor on the tailnet - a routed client' }
 Write-Host "  This client : $($vantageSummary -join ', ')"
 
-# The hosts file, before anything is resolved. A stale line from a Phase 5
+# The hosts file, before anything is resolved. A stale line from an earlier
 # spot-check would make every check below pass while proving nothing, so this
 # is a precondition of the run rather than one finding among several.
 $hostsPath = Get-HostsFilePath
@@ -796,7 +802,7 @@ if ($resolvers.Count -eq 0) {
     # Unproven is a failure, not a skip - the same rule every gate in this
     # phase's lineage states. Half of 7b.6 is "ask the resolver itself", and
     # a run that could not find one has not asked.
-    Add-Check -Step '7b.6' -Name 'A resolver to query directly' -Status 'Fail' -Detail 'could not discover this client''s configured resolver - pass -Resolver <address> (the pfSense LAN address on the LAN, 100.100.100.100 on a tailnet client)'
+    Add-Check -Step '7b.6' -Name 'A resolver to query directly' -Status 'Fail' -Detail 'could not discover this client''s configured resolver - pass -Resolver <address>: the resolver address on your network, or 100.100.100.100 on a tailnet client'
 }
 else {
     Add-Check -Step '7b.6' -Name 'A resolver to query directly' -Status 'Pass' -Detail ($resolvers -join ', ')
@@ -905,7 +911,7 @@ if ($failed -gt 0) {
 if ($env:GITHUB_STEP_SUMMARY) {
     $tick = [char]0x60
     $lines = @(
-        "## Phase 7b.6 name resolution - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
+        "## Name resolution (7b.6) - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
         ''
         "$passed passed, $warned warning(s), $failed failed, in ${elapsed} min."
         ''
@@ -921,29 +927,31 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        "_The cluster plan, Phase 7b.6. Read-only: DNS queries and TLS handshakes, all of them by name. A self-hosted runner is a LAN client, so this run is the LAN half of the step; run ${tick}scripts/k3s/Test-NameResolution.ps1${tick} by hand from a tailnet client for the other half._"
+        "_Read-only: DNS queries and TLS handshakes, all of them by name. A self-hosted runner is a client on your network, so this run is that half; run ${tick}scripts/k3s/Test-NameResolution.ps1${tick} by hand from a client on the hosts' tailnet, if there is one, for the other half._"
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
 
 Write-Host ''
 if ($failed -gt 0) {
-    Write-Host "Phase 7b.6 name resolution FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
+    Write-Host "Name resolution FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
     Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 
-Write-Host "Phase 7b.6 name resolution passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
+Write-Host "Name resolution passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
 Write-Host ''
 if ($vantage.TailnetAddress -and -not $vantage.OnVipSubnet) {
-    Write-Host 'That was the tailnet half. Run it again from a client on the LAN to finish 7b.6.'
+    Write-Host "That was the hosts' tailnet half. Run it again from a client on your network to finish 7b.6."
 }
 elseif ($vantage.OnVipSubnet -and -not $vantage.TailnetAddress) {
-    Write-Host 'That was the LAN half. Run it again from a tailnet client to finish 7b.6 -'
-    Write-Host 'split DNS forwards the domain - and, separately, the standalone Hatch''s own host - to this same'
-    Write-Host 'resolver, and confirming that is cheaper than assuming it.'
+    Write-Host 'That was the run from your network. If the hosts also have a tailnet, run this again from a'
+    Write-Host 'client on it to finish 7b.6 - split DNS forwards the domain, and separately the standalone'
+    Write-Host 'Hatch''s own host, to that same resolver, and confirming that is cheaper than assuming it.'
+    Write-Host 'An installation with no tailnet has nothing further to prove: this run alone finishes 7b.6.'
 }
 else {
-    Write-Host 'Run this from both vantage points before ticking 7b.6: a client on the LAN, and a client on the tailnet.'
+    Write-Host 'Run this from both vantage points before ticking 7b.6: a client on your network, and, if the'
+    Write-Host 'hosts have a tailnet, a client on it.'
 }
 exit 0
