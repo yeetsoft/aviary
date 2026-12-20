@@ -28,5 +28,6 @@ spec:
   backupOwnerReference: self
   # Take the first base backup on apply rather than waiting for 02:30 - which
   # is what lets the backup check in scripts/k3s/Test-HatchInstance.ps1 pass in
-  # the same sitting this is committed in, rather than after the first night.
+  # the sitting this layer is first applied in, rather than after the first
+  # night.
   immediate: true

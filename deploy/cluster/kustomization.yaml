@@ -13,36 +13,35 @@
 #
 # What this root contains is deliberately only pointers. It applies no workload
 # of its own, because the Kustomization Provision 3 created for it carries no
-# postBuild.substituteFrom - that lives on the child Kustomizations in
-# infrastructure.yaml and data.yaml, which is the only place a ${...} token
-# resolves.
+# postBuild.substituteFrom - that lives on the child Kustomizations the files
+# below declare, which is the only place a ${...} token resolves.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - infrastructure.yaml
-  # The cluster plan Phase 4: data-cluster -> data-backup, depending on
-  # infra-config the same way infra-config depends on infra-controllers.
+  # data-cluster -> data-backup, depending on infra-config the same way
+  # infra-config depends on infra-controllers.
   - data.yaml
-  # The cluster plan Phase 5b.4: site-source -> site-config, reaching the
-  # private per-installation site repo that 5b.12's image automation
-  # depends on.
+  # site-source -> site-config, reaching the private per-installation site
+  # repository, which is where image automation (./hatch/app/image-automation.yaml
+  # plus ./site/image-update-automation.yaml) writes image tags.
   - site.yaml
-  # The cluster plan Phase 6b.4: observability-controllers -> observability-
-  # config, depending on infra-config the same way data.yaml does - and
-  # deliberately not on an application layer in either direction, per that
-  # step's note.
+  # observability-controllers -> observability-config, depending on infra-config
+  # the same way data.yaml does - and deliberately not on an application layer
+  # in either direction, per observability.yaml's header.
   - observability.yaml
   # The hatch silo: one standalone Hatch instance, its database and its API.
   # hatch-database -> hatch-migrate -> hatch, depending on infra-config and
   # site-config, with nothing depending on any of the three - the same
   # containment every top-level layer here has, and for a sharper reason:
   # this tenant's source is another repository entirely, so an edge into it
-  # from the app tier would couple the house's site to a build this
-  # repository does not produce.
+  # from another layer would couple that layer to a build this repository
+  # does not produce.
   - hatch.yaml
   # The Tailscale Kubernetes operator. Depends on infra-config and nothing
   # else, and nothing depends on it - the same containment every top-level
   # layer here has, for a sharper reason again: its OAuth credential arrives
-  # by hand, once its tailnet has been set up, so the layer that waits for it
-  # must be one nothing else waits on. See tailscale.yaml's own header.
+  # by hand, once the operator's tailnet has been set up, so the layer that
+  # waits for it must be one nothing else waits on. See tailscale.yaml's own
+  # header.
   - tailscale.yaml

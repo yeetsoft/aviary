@@ -1,17 +1,18 @@
-# The cluster plan Phase 3b.10, part 3 of 3 - what actually serves the wildcard.
+# Part 3 of 3 (with ./cluster-issuers.yaml and ./wildcard-certificate.yaml) -
+# what actually serves the wildcard.
 #
-# Missing from the original plan, and the failure it causes is the quiet kind:
-# the Certificate is issued, the Secret exists, everything reports Ready, and
+# Easy to leave out, and the failure it causes is the quiet kind: the
+# Certificate is issued, the Secret exists, everything reports Ready, and
 # every browser gets Traefik's built-in self-signed certificate anyway. Traefik
 # presents its default certificate to any TLS connection whose route does not
 # name one, and out of the box that default is a self-signed cert it generates
 # for itself. A TLSStore named `default` is how that default is replaced.
 #
 # Without this file the alternative is a `tls:` block naming aerie-wildcard-tls
-# on every Ingress in Phase 5, in a namespace that is not this one - so each
+# on every application Ingress, in a namespace that is not this one - so each
 # would need its own copy of the Secret, or Traefik's cross-namespace reference
-# flag turned on. One object here covers all seven hostnames and everything
-# added after them, which is the entire argument for having a wildcard.
+# flag turned on. One object here covers every hostname, present and future,
+# which is the entire argument for having a wildcard.
 #
 # ---------------------------------------------------------------------------
 # Three facts this object depends on, each checked rather than assumed
@@ -59,8 +60,10 @@
 #
 # Like a HelmChartConfig, a TLSStore carries no status, so infra-config's
 # `wait: true` calls this Ready the instant it applies. The proof that it worked
-# is 3b.10's *Exit* line - an openssl handshake against the VIP - and nothing
-# short of that.
+# is a TLS handshake against the VIP that checks which certificate comes back
+# (`openssl s_client -connect <INGRESS_VIP>:443 -servername <a hostname>`),
+# and nothing short of that. scripts/k3s/Test-ClusterPlatform.ps1 makes that
+# connection and reports the certificate presented.
 # ---------------------------------------------------------------------------
 apiVersion: traefik.io/v1alpha1
 kind: TLSStore

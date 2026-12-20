@@ -1,4 +1,4 @@
-# The two-layer split that orders the whole of Phase 3 (the cluster plan 3b.3).
+# The two-layer split that orders everything under infrastructure/.
 #
 # Layer 1, infra-controllers: the HelmRepositories and HelmReleases that install
 # operators and, with them, their CRDs - External Secrets, cert-manager,
@@ -9,13 +9,13 @@
 # HelmChartConfig and TLSStore. None of these can even be *applied* until layer
 # 1 has registered the types they use.
 #
-# That, and only that, is the ordering constraint. The original plan chained
-# HelmReleases to each other with dependsOn on the theory that "cert-manager and
-# CNPG need AWS credentials only ESO can supply" - which is wrong twice: neither
-# controller needs a credential (the ClusterIssuer does), and a Ready
-# HelmRelease never implied a synced Secret anyway. Serializing controller
-# installs behind each other buys nothing and hides the real constraint. A layer
-# boundary states it exactly: types first, then instances of those types.
+# That, and only that, is the ordering constraint. Chaining HelmReleases to
+# each other with dependsOn, on the theory that cert-manager and CNPG need AWS
+# credentials only ESO can supply, is wrong twice: neither controller needs a
+# credential (the ClusterIssuer does), and a Ready HelmRelease never implies a
+# synced Secret anyway. Serializing controller installs behind each other buys
+# nothing and hides the real constraint. A layer boundary states it exactly:
+# types first, then instances of those types.
 #
 # `wait: true` on infra-controllers is what makes the boundary real rather than
 # decorative. dependsOn waits for the dependency Kustomization to report Ready,
@@ -47,11 +47,11 @@
 #      to some upstream chart's values - Prometheus rule bodies with $labels,
 #      shell in a ConfigMap, anything with a bare $. Escape those as $$, or
 #      annotate the object kustomize.toolkit.fluxcd.io/substitute: disabled.
-#   2. An undefined token expands to an empty string, not an error, unless the
-#      controller runs with strict substitutions. So ${DOMIAN} is not a failed
-#      reconciliation; it is an Ingress with no host. Spell the keys from
-#      cluster-config.json, and 3b.13's portability grep over deploy/ is what
-#      catches the ones that got away.
+#   2. The controller applies substitution in strict mode, so a token the
+#      ConfigMap does not carry fails the whole Kustomization rather than
+#      expanding to an empty string (./data/backup/local-repo-volume.yaml
+#      shows the error). Spell the keys from cluster-config.json:
+#      `make portability` fails on one that file does not declare.
 # ---------------------------------------------------------------------------
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -68,12 +68,12 @@ spec:
   # Generous because `wait` is on and this layer installs Longhorn, whose
   # DaemonSets and engine images take minutes on a cold node. Too short here
   # reports a failure that is only slowness, and then infra-config is blocked
-  # behind a lie. 15m, not 10m: measured live on 2026-08-19, Longhorn's own
+  # behind a lie. 15m, not 10m: Longhorn's own
   # upgrade (a DaemonSet pod template change, which graceful-terminates the
   # old longhorn-manager rather than just starting the new one - see
   # ./infrastructure/controllers/longhorn.yaml's upgrade.timeout comment)
-  # took up to 9m35s on its own. This layer's timeout has to clear that with
-  # room to spare or it reports its own timeout instead of Longhorn's real
+  # has taken up to 9m35s on its own. This layer's timeout has to clear that
+  # with room to spare or it reports its own timeout instead of Longhorn's real
   # outcome, success or failure.
   timeout: 15m
   sourceRef:
@@ -108,12 +108,14 @@ spec:
     name: flux-system
   path: ./deploy/cluster/infrastructure/config
   prune: true
-  # Also true here, and it is the phase gate as much as the ordering: a
+  # Also true here, and it is a health gate as much as the ordering: a
   # ClusterSecretStore that never reaches Ready, or a Certificate stuck on a
   # DNS-01 challenge, should surface as a Kustomization that is not Ready
-  # rather than as a green reconciliation over a broken object. Expect this to
-  # sit NotReady during 3b.10's deliberate stop at the staging issuer - that is
-  # the report, not a fault.
+  # rather than as a green reconciliation over a broken object. A Certificate
+  # still issuing reads NotReady too
+  # (./infrastructure/config/wildcard-certificate.yaml names letsencrypt-prod,
+  # and a first issuance outlasts the timeout above) - that is the report, not
+  # a fault.
   wait: true
   postBuild:
     substituteFrom:

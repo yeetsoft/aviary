@@ -1,21 +1,24 @@
-# The cluster plan Phase 5b.4 - the two-Kustomization split that reaches the
-# private per-installation site repo (5a.3): where the tag bumps 5b.12's image
-# automation writes actually live, and where 5b.10's apps layer reads them
-# from at reconcile time.
+# The two-Kustomization split that reaches the private per-installation site
+# repository: where the tag bumps that image automation
+# (./hatch/app/image-automation.yaml plus ./site/image-update-automation.yaml)
+# writes actually live, and where ./hatch.yaml's layers read them from at
+# reconcile time.
 #
 # site-source: applies ./deploy/cluster/site from *this* repository, via the
-# flux-system GitRepository every other Kustomization here reads from. The
-# one object it contains, aerie-site/gitrepository.yaml, is itself a
-# GitRepository - naming the site repo's clone URL, which is why this layer
-# needs postBuild.substituteFrom the aerie-cluster-config ConfigMap
-# (${SITE_REPO_URL}) and site-config does not.
+# flux-system GitRepository every other Kustomization here reads from. It
+# contains the aerie-site GitRepository (./site/gitrepository.yaml), naming the
+# site repo's clone URL, which is why this layer needs
+# postBuild.substituteFrom the aerie-cluster-config ConfigMap
+# (${SITE_REPO_URL}) and site-config does not - and the ImageUpdateAutomation
+# that commits to that repo.
 #
 # site-config: applies ./ from the *site* repo (sourceRef: aerie-site, the
 # object site-source just created), with dependsOn: site-source and no
-# substitution at all. Nothing in the site repo is a template - it holds one
-# ConfigMap (5a.3's image-tags.yaml) that 5b.12's automation edits directly -
-# and a ${...} appearing there later would mean the split between "this repo"
-# and "the site repo" had been drawn in the wrong place.
+# substitution at all. Nothing in the site repo is a template - what this
+# repository expects of it is one ConfigMap, aerie-image-tags
+# (image-tags.yaml), that image automation edits directly - and a ${...}
+# appearing there later would mean the split between "this repo" and "the site
+# repo" had been drawn in the wrong place.
 #
 # The split itself is not ceremony: the object that defines the site source
 # cannot be reconciled *from* the site source, so the two have to be separate
@@ -38,7 +41,7 @@ spec:
   prune: true
   # kstatus reads status.conditions for a Ready condition, and GitRepository
   # publishes one - this should work the same way data-cluster's wait on the
-  # CNPG Cluster does (../data.yaml). If site-source goes Ready before
+  # CNPG Cluster does (./data.yaml). If site-source goes Ready before
   # aerie-site's own clone actually succeeds, fall back to an explicit
   # healthChecks entry naming the GitRepository.
   wait: true

@@ -1,9 +1,9 @@
 # Layer for the data-cluster Flux Kustomization (../../data.yaml): the
 # database itself and its WAL destination, nothing that assumes the database
-# already answers queries. See ../../data.yaml for why this is a separate
-# path from ../schema rather than one directory - a Job applied in the same
-# pass as the Cluster would start against a database that isn't up yet and
-# burn its backoffLimit before the primary is.
+# already answers queries. See ../../data.yaml for why what does assume it is
+# a separate Kustomization - applied in the same pass as the Cluster, it would
+# start against a database that isn't up yet and burn its retries before the
+# primary is.
 #
 # Order here is applied order, per ./objectstore.yaml's top comment: the
 # ObjectStore first, so the Cluster's WAL archiver never targets a

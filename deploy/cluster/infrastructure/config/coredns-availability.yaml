@@ -1,7 +1,8 @@
 # CoreDNS stops being a single point of failure. Independently valuable, and
 # for the same reason as Traefik's two replicas next door: with one CoreDNS
 # pod, whichever node holds it takes all in-cluster name resolution down with
-# it on its Patch Tuesday reboot. That is true on three nodes today.
+# it on its Patch Tuesday reboot. That is true on any cluster of more than one
+# node, whatever its size.
 #
 # ===========================================================================
 # SECOND ATTEMPT. The first one is why this file reads the way it does.
@@ -88,9 +89,10 @@
 # Also still true, from the first attempt, and still the reason this is not
 # the obvious thing:
 #
-# The plan said this would be a HelmChartConfig beside Traefik's. It cannot
-# be. k3s ships Traefik as a HelmChart CR, which is what gives HelmChartConfig
-# something to layer onto. It does not ship CoreDNS that way:
+# The obvious shape is a HelmChartConfig beside Traefik's
+# (./traefik-helmchartconfig.yaml). It cannot be. k3s ships Traefik as a
+# HelmChart CR, which is what gives HelmChartConfig something to layer onto. It
+# does not ship CoreDNS that way:
 #
 #   $ kubectl get helmchart -A
 #   kube-system   traefik
@@ -133,21 +135,22 @@
 # That leaves a real autoscaler rather than a fixed count dressed as one, and
 # on this workload the numbers say it is honest rather than decorative:
 # CoreDNS requests `cpu: 100m` and uses about `3m` at rest, so 70% utilisation
-# is roughly 23x current load. The floor is what this plan is buying; the
+# is roughly 23x current load. The floor is what this file is buying; the
 # ceiling is what the mechanism gives away for free, and it is a sensible
 # thing to have.
 #
 # **DNS availability does not depend on metrics-server**, which is worth being
-# explicit about, since metrics-server is itself a singleton (the plan's
-# finding 2). An HPA never scales below `minReplicas` regardless of metrics:
-# with the metric unavailable it reports ScalingActive=False and holds the
-# current count. The failure mode is "cannot scale up", never "scales down to
+# explicit about, since metrics-server is itself a singleton: one pod, so
+# the metric is unavailable whenever that pod is. An HPA never scales below
+# `minReplicas` regardless of metrics: with the metric unavailable it reports
+# ScalingActive=False and holds the current count. The failure mode is "cannot scale up", never "scales down to
 # one".
 #
 # ---------------------------------------------------------------------------
-# What this file deliberately does not set: anti-affinity. The plan asked for
-# "same anti-affinity" as Traefik's; k3s's own manifest already carries a
-# stronger form, read from the live Deployment:
+# What this file deliberately does not set: anti-affinity. Traefik's two
+# replicas are kept apart by hard anti-affinity, and the same is wanted here;
+# k3s's own manifest already carries a stronger form, read from the live
+# Deployment:
 #
 #   topologySpreadConstraints:
 #     - maxSkew: 1
@@ -176,9 +179,13 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: coredns
-  # Two, not three, as the floor: two replicas across three nodes survive any
-  # one node leaving, which is the whole ask. The ceiling is discussed at
-  # length above - it is one above the floor so that KubeHpaMaxedOut stays a
+  # Two as the floor, and two is right for any cluster of three or more nodes:
+  # the topology spread above (DoNotSchedule on hostname, maxSkew 1) puts two
+  # replicas on two different nodes whenever two exist, so two replicas survive
+  # any one node leaving, which is the whole ask - a third buys nothing against
+  # a single node's loss. On a cluster of two nodes the floor still holds. On
+  # one node it covers a pod crash only, not the node. The ceiling is discussed
+  # at length above - it is one above the floor so that KubeHpaMaxedOut stays a
   # signal, not so that three replicas are expected.
   minReplicas: 2
   maxReplicas: 3
