@@ -24,7 +24,7 @@ script with the same parameters, so the two can't drift.
 
 | File | What |
 |---|---|
-| [`parameters.json`](parameters.json) | The platform map: every secret a platform installation needs, its path under the prefix, which environment variable supplies it, and — from Phase 3 — which Kubernetes Secret it lands in. **No values, ever.** Committed because it's identical for every installation. |
+| [`parameters.json`](parameters.json) | The platform map: every secret a platform installation needs, its path under the prefix, which environment variable supplies it, and, for a value the cluster reads, which Kubernetes Secret it lands in. **No values, ever.** Committed because it's identical for every installation. |
 | `parameters.house.json` (optional, not shipped) | This installation's own secrets, and the house targets of a secret it shares with the platform, same shape. `Sync-AerieSecrets.ps1` and `New-ExternalSecrets.ps1` both read it through `scripts/lib/AerieOperatorMaps.ps1`, which merges the two; a stranger's checkout, with no house file, reads the platform map unchanged. An installation that keeps it in a repository of its own points the scripts at it with `-HouseDirectory` — see [below](#pointing-the-scripts-at-your-value-files). |
 | [`Sync-AerieSecrets.ps1`](Sync-AerieSecrets.ps1) | Reads the merged map, writes the values, verifies them as the ESO identity, applies the bootstrap Secret. |
 | [`New-ExternalSecrets.ps1`](New-ExternalSecrets.ps1) | Reads the same merged map and renders the `ExternalSecret` manifests that pull the values back out. `-PlatformOnly` renders the platform half alone; `-HouseOnly` renders the house half alone. |
@@ -126,7 +126,7 @@ A parameter reaches the cluster by carrying a `kubernetes` block:
   "namespace": "cert-manager",
   "secretName": "route53-credentials",
   "secretKey": "access-key-id",
-  "consumedBy": "3b.10 ClusterIssuer, accessKeyIDSecretRef"
+  "consumedBy": "ClusterIssuer, accessKeyIDSecretRef"
 }
 ```
 
@@ -164,15 +164,13 @@ prevent:
 - a `kubernetes` block on a `required: false` parameter. Nothing seeds an
   optional value this installation didn't supply, and an `ExternalSecret`
   pointing at an absent parameter sits in `SecretSyncError` forever — which
-  `infra-config`'s `wait: true` turns into a NotReady Kustomization and a phase
-  gate nobody can pass.
+  `infra-config`'s `wait: true` turns into a NotReady Kustomization and a
+  platform gate nobody can pass.
 - a `required: true` parameter with neither a `kubernetes` block nor a
   `kubernetesDeferred` note. That's the direction that rots quietly: a value
   seeded on every run and read by nothing looks, from every angle, like a value
-  that works. `longhorn/*` carries such a note today — 8b.1 seeds the pair
-  first and manifests it on the next commit, because an `ExternalSecret` cannot
-  point at a path no run has written yet. `backup/*` carried the same note from
-  Phase 2 until 8b.1 redeemed it.
+  that works. The note is for a value seeded in one commit and manifested in the
+  next, because an `ExternalSecret` cannot point at a path no run has written.
 
 It also rejects a namespace, Secret name or key Kubernetes would reject, two
 parameters claiming one key inside one Secret, and a `$` anywhere in the
@@ -266,7 +264,7 @@ failure.
 ### The IAM policies are committed, not retyped
 
 [`iam/`](iam/) holds one document per identity — the two this workflow needs
-(`aerie-eso`, the seed writer), CNPG's WAL user from Phase 4, Phase 8's
+(`aerie-eso`, the seed writer), CNPG's WAL user, the backup
 pair, the certificate solver's, and the backup user's own bucket — with
 `<AWS_REGION>`, `<AWS_ACCOUNT_ID>`, `<PARAMETER_PREFIX>`, `<WAL_BUCKET>`,
 `<LONGHORN_BUCKET>`, `<HOSTED_ZONE_ID>` and `<RESTIC_BUCKET>` left as
@@ -298,8 +296,8 @@ access keys, because minting a key means printing one.
 | [`iam/aerie-restic-bucket.policy.json`](iam/aerie-restic-bucket.policy.json) | the backup user | `aerie-restic-repository-s3` | list one bucket, and read, write and delete its objects — what restic needs |
 
 The `aerie-parameter-export-read` row is an **addition**, not a replacement: it
-attaches a second inline policy beside the bucket policy Phase 0 gave that
-user. Inline policies union and `put-user-policy` overwrites by name, so it
+attaches a second inline policy beside the bucket policy that user already
+has. Inline policies union and `put-user-policy` overwrites by name, so it
 never touches the bucket policy. The reason `aerie-restic` gets the tree at all
 is that the repository that identity writes to *contains* the tree, so a
 credential that can read the tree and one that can read the repo holding it
@@ -318,7 +316,7 @@ The last two rows are **asked for by name**: a default run attaches neither.
   says why each is there.
 - **The restic bucket document** is for a newcomer who has no bucket policy on
   the backup user yet. `-ResticBucketUserName` with `-ResticBucket` fills it
-  in. It unions with whatever Phase 0 gave that user, so **an installation
+  in. It unions with whatever that user already has, so **an installation
   whose backups already work should not attach it**. The bucket is neither the
   WAL bucket nor the Longhorn one, and the script refuses either.
 - **Both are guarded.** Before it writes either, the script reads the user's
@@ -328,14 +326,14 @@ The last two rows are **asked for by name**: a default run attaches neither.
   The older rows are not guarded: repairing `aerie-eso` by overwriting it is
   what this script is for.
 
-### Phase 8's backup bucket, and the one credential that outranks the others
+### The backup bucket, and the one credential that outranks the others
 
 [`Set-AerieBackupAws.ps1`](Set-AerieBackupAws.ps1) does the backup-bucket
 setup end to end — the dedicated bucket Longhorn backs up into, the
 `aerie-longhorn` user scoped to it, the two
 policies above (delegated to `Set-AerieSecretsIam.ps1`, so the rendering engine
-has one implementation), and then the step's own exit criteria asserted rather
-than assumed. Dispatch it from **Actions → *Provision 6: Backup AWS resources***.
+has one implementation), and then the result checked rather than assumed.
+Dispatch it from **Actions → *Provision 6: Backup AWS resources***.
 
 Its place in the order: after Provision 5 and **before Provision 1**, because
 Provision 2 seeds the Longhorn and restic keys it makes, and it needs no node.
@@ -433,9 +431,8 @@ and statuses only.
   `K3S_CLUSTER_TOKEN`. Their *policies*, including the certificate solver's
   and the backup user's bucket policy, are no longer manual — [`Set-AerieSecretsIam.ps1`](Set-AerieSecretsIam.ps1)
   applies the committed documents, for the reason
-  [above](#the-iam-policies-are-committed-not-retyped). Phase 8's
-  `aerie-longhorn` is the one user that *is* created for you, because it is new
-  in that phase and creating a user is not what this rule protects; its access
-  key is not, because minting one means printing one.
+  [above](#the-iam-policies-are-committed-not-retyped). `aerie-longhorn` is the
+  one user that *is* created for you, since creating a user prints no secret; its
+  access key is not, because minting one means printing one.
 - **Rotating the underlying credentials.** Rotation is "change the value, re-run
   this" — the re-run is scripted; deciding to rotate isn't.
