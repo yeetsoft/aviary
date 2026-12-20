@@ -5,23 +5,23 @@
 # Chart versions are pinned here rather than supplied as variables. They are
 # structural in the sense docs/ethos.md means it - identical for every
 # installation - exactly like the k3s and Flux pins in scripts/versions.json.
-# The versions to use were chosen in the cluster plan 3a.6, with the reasoning for
-# each one written down there; a bump is a commit against that table.
+# The reasoning for each version is the comment beside its pin in the
+# component's own file; a bump is a commit that revisits that comment.
 #
 # Reconciled with wait: true, so anything added here has to become healthy
 # before ../config is applied at all. That is the point of the layer, and it is
 # also the cost: a HelmRelease that never converges blocks the other layer
 # entirely rather than degrading around it.
 #
-# Filled in by the cluster plan 3b.4 (external-secrets), 3b.7 (cert-manager),
-# 3b.8 (kube-vip and kube-vip-cloud-provider), 3b.11 (longhorn),
-# 3b.12 (cloudnative-pg), 4b.4 (plugin-barman-cloud) and 5b.3 (csi-driver-smb).
+# The components: external-secrets, cert-manager, kube-vip (with
+# kube-vip-cloud-provider), longhorn, cloudnative-pg, plugin-barman-cloud and
+# csi-driver-smb.
 #
 # The order of this list is not an ordering. Nothing in this layer depends on
-# anything else in it - that was the original plan's mistake, corrected in
-# ../../infrastructure.yaml - so these are listed in step order purely so the
-# file reads against the cluster plan. Each component brings its own Namespace,
-# HelmRepository and HelmRelease in one file.
+# anything else in it. Chaining HelmReleases to each other with dependsOn is the
+# mistake ../../infrastructure.yaml lines out and avoids, so these are listed in
+# install order purely so the file reads top to bottom. Each component brings
+# its own Namespace, HelmRepository and HelmRelease in one file.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
