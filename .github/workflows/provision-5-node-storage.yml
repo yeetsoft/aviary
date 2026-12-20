@@ -37,7 +37,7 @@
 # Nothing here is a repository variable. Which disk to use is not an operator
 # value - it is discovered from the node, because the alternative is naming a
 # device, and /dev/sdb is not stable across reboots under Hyper-V. `data_disk_gb`
-# is the one exception and it is a *description* of what Phase 1 attached, used
+# is the one exception and it is a *description* of the hardware, used
 # to recognise the disk, not to pick it.
 #
 # Billing: `runs-on` pins `self-hosted`, so runs never land on a GitHub-hosted
@@ -115,7 +115,7 @@ on:
       NODE_SSH_PRIVATE_KEY:
         required: false
 
-# Keyed on the node, not the runner host: three nodes can be prepared
+# Keyed on the node, not the runner host: several nodes can be prepared
 # concurrently from the same runner with no conflict, but two runs against the
 # same node would race the same disk, fstab and apt lock.
 concurrency:
@@ -132,9 +132,9 @@ jobs:
     # Failing at 10m means something hung. A `data_disk_gb: 0` run is the slow
     # part alone and finishes in a couple of minutes.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). Thin history (6 green runs).
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
     timeout-minutes: 10
 
     steps:

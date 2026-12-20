@@ -1,10 +1,10 @@
-# Open the quarterly disaster-recovery rehearsal issue (the cluster plan Phase 8b.15)
+# Open the quarterly disaster-recovery rehearsal issue.
 #
 # The rehearsal itself is a person with a terminal and
 # docs/disaster-recovery.md. This workflow is the half that survives the
 # person: a calendar entry lives in one account and dies with it, while an
 # issue in this repository is visible to whoever holds the repository next.
-# That is the whole reason 8b.15 prefers this shape over a reminder.
+# That is the whole reason to prefer this shape over a reminder.
 #
 # Quarterly, on the first of January, April, July and October. GitHub cron has
 # no "quarterly", so the month list is the schedule - and cron here is UTC
@@ -61,9 +61,8 @@ jobs:
     name: Open the rehearsal issue
     runs-on: ubuntu-latest
 
-    # Green runs take about 8 seconds. Five minutes is ceil(2x the slowest green
-    # run) with a floor of 5. No step has a limit of its own; the job
-    # ceiling covers all three.
+    # Five minutes is the floor under ceil(2x the slowest green run). No step
+    # has a limit of its own; the job ceiling covers all three.
     timeout-minutes: 5
 
     steps:
@@ -104,7 +103,7 @@ jobs:
             --description 'Quarterly disaster-recovery rehearsal (docs/disaster-recovery.md)'
 
       # The body is a checklist rather than a link, because a rehearsal that
-      # produced no corrections was probably a re-read. Since 8b.15 the first
+      # produced no corrections was probably a re-read. The first
       # item is one command rather than two procedures read by hand: data
       # recovery is scripted, and a path exercised by running a command is
       # exercised the same way every quarter regardless of who is holding the
@@ -127,15 +126,15 @@ jobs:
           The quarterly disaster-recovery rehearsal. Scope it honestly:
           restoring the whole cluster is not the exercise.
 
-          - [ ] **Data recovery — run the script.** Both databases out of both
-                repositories, into a throwaway Postgres, plus the parameter
+          - [ ] **Data recovery — run the script.** Every database out of each
+                restic repository, into a throwaway Postgres, plus the parameter
                 export read back:
 
                 ```
                 pwsh scripts/k3s/Invoke-DrRehearsal.ps1 -IPAddress <a k3s server> -SshPrivateKeyPath ~/.ssh/aerie_node
                 ```
 
-                About six minutes, exit 0 or 1. Paste the table it prints into
+                A few minutes, exit 0 or 1. Paste the table it prints into
                 this issue. A warning is not a pass — read what it says.
           - [ ] **One Longhorn volume, from a backup.** Still by hand:
                 procedure 3 of
@@ -151,13 +150,11 @@ jobs:
           - [ ] **Correct the document.** At least one correction, or write
                 down why there was nothing to correct.
 
-          Two standing items, until they are done once:
+          One standing item, until it is done once:
 
-          - [ ] `restore-job.yaml` has never been run against the `restic`
-                Secret it was rewired to in 8b.10. Prove it here, onto a scratch
-                Postgres, and only then delete `aerie-pg-restore-restic`.
-          - [ ] The full-DR sequence has never been rehearsed end to end. Its
-                parts have.
+          - [ ] If this installation has never rehearsed the full
+                disaster-recovery sequence end to end, do it once. The
+                procedures above cover its parts, not the whole.
 
           Close this issue when the rehearsal is done. If it is still open when
           the next quarter comes around, this workflow will say so in its log

@@ -1,20 +1,20 @@
-# Cordons and drains one node while measuring whether the house notices, then
+# Cordons and drains one node while measuring whether your network notices, then
 # puts it back.
 #
-# Phase 2's exit criterion is "kubectl drain of any node completes without
+# The claim under test is "kubectl drain of any node completes without
 # --force, and ingress and DNS survive it with no gap" - a claim about a
-# running cluster, so this is the thing that makes it. It is also where three
-# guessed numbers get measured: how long the drain takes end to end, how long
-# Longhorn takes to drop its per-node instance-manager PDB, and how long CNPG's
-# switchover takes. The default 90-second `drain_timeout_seconds` budget is a
-# guess until this has run.
+# running cluster, so this is the thing that makes it. It also measures three
+# numbers that are otherwise guesses: how long the drain takes end to end, how
+# long Longhorn takes to drop its per-node instance-manager PDB, and how long
+# CNPG's switchover takes. The default 90-second `drain_timeout_seconds` budget
+# is a guess until you have run this.
 #
 # NOT read-only, and the only workflow in this repo that deliberately disturbs
 # a healthy cluster. It makes exactly three changes - one cordon, one drain,
 # one uncordon - deletes nothing, scales nothing, and never passes --force. The
 # node is uncordoned by the remote script's own exit path and again by the
 # calling script's finally block, so an interrupted run does not leave a node
-# cordoned. Run it against a node whose owner is not waiting to play a game.
+# cordoned. Run it when nobody is using that host.
 #
 # Same thin-wrapper rule as every other workflow here: it hands every decision
 # to scripts/k3s/Invoke-DrainRehearsal.ps1, which also runs by hand from any
@@ -95,10 +95,10 @@ on:
       NODE_SSH_PRIVATE_KEY:
         required: false
 
-# One drain at a time, cluster-wide. Two concurrent rehearsals would cordon two
-# of three nodes, which is not a rehearsal of anything this plan describes.
-# Queue rather than cancel: a cancelled run is the case where a node stays
-# cordoned longest.
+# One drain at a time, cluster-wide. Two concurrent rehearsals would have two
+# nodes down at once, which is no rehearsal: etcd needs a majority. Queue
+# rather than cancel: a cancelled run is the case where a node stays cordoned
+# longest.
 concurrency:
   group: drain-rehearsal
   cancel-in-progress: false
@@ -112,12 +112,11 @@ jobs:
     # means the drain is blocked on something rather than slow - and the node
     # is uncordoned on the way out either way.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). One green run, so the
-    # ceilings are floor-based estimates pending more runs. The script budget
-    # is 60 s + drain + settle (180 s at defaults).
-    # Known limit: a step timeout kills the process, so the script's `finally`
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
+    # The script budget is 60 s + drain + settle (180 s at defaults). Known
+    # limit: a step timeout kills the process, so the script's `finally`
     # uncordon does not run. At 15m that only matters if drain_timeout_seconds
     # is raised beyond about 13 minutes.
     timeout-minutes: 20

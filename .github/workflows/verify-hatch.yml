@@ -4,10 +4,10 @@
 # OpenSSH client, and hand every decision to one script.
 #
 # **Its own gate rather than a widening of two that already exist**, and the
-# repository is what decided it. verify-data-tier.yml asserts the cluster
-# plan's Phase 4b exit criteria and takes its instance count from
-# POSTGRES_INSTANCES - Aviary's own knob, not this tenant's. verify-backup.yml
-# is Phase 8b, and most of it is restic and Longhorn. Neither is a
+# repository is what decided it. verify-data-tier.yml asserts the cluster's
+# data tier and takes its instance count from POSTGRES_INSTANCES -
+# Aviary's own knob, not this tenant's. verify-backup.yml checks the backup
+# paths, and most of it is restic and Longhorn. Neither is a
 # database-agnostic gate, so a tenant that brings its own CNPG cluster has no
 # verify-* coverage of it unless a gate like this one names it.
 #
@@ -26,8 +26,8 @@
 # off fails loudly instead of passing quietly.
 #
 # It says nothing about whether a restore from those backups works. That is a
-# rehearsal, recorded by date in docs/disaster-recovery.md, and no re-runnable
-# gate can stand in for one.
+# rehearsal, which procedure 2 in docs/disaster-recovery.md describes, and no
+# re-runnable gate can stand in for one.
 #
 # Billing: `runs-on` pins `self-hosted`, so runs never land on a GitHub-hosted
 # runner (which has no route to the node's LAN address anyway) and never
@@ -77,8 +77,7 @@ jobs:
 
     # One SSH round trip reading four object sets, and no exec into a pod.
     # Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:
