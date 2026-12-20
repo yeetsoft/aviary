@@ -298,6 +298,57 @@ links-fixture:
 	fi; \
 	echo "Fixtures refused for every seeded dead link and the tree with no links, as expected."
 
+# Every tracked file is checked for a citation of the old build plan or a
+# router vendor's name - see the top of scripts/check-citations.sh.
+citations:
+	bash scripts/check-citations.sh
+
+# scripts/fixtures/citations/seeded/ seeds one file per shape the check
+# refuses, plus files in the extensions and shapes it must not refuse - see
+# that directory's README.md. A tree with no tracked file is itself a
+# failure, so an empty repository is checked too.
+citations-fixture:
+	set -euo pipefail; \
+	out=$$(mktemp); \
+	dir=$$(mktemp -d); \
+	trap 'rm -f "$$out"; rm -rf "$$dir"' EXIT; \
+	if bash scripts/check-citations.sh -- scripts/fixtures/citations/seeded 2> "$$out"; then \
+		echo "check-citations.sh passed on scripts/fixtures/citations/seeded/, which seeds every shape it refuses - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	for expected in \
+		"plan-citation.txt:1: plan-citation" \
+		"plan-citation.txt:2: plan-citation" \
+		"plan-citation.txt:3: plan-citation" \
+		"plan-citation.txt:4: plan-citation" \
+		"step-id.yaml:1: step-id" \
+		"router-vendor.txt:1: router-vendor" \
+		"router-vendor.txt:2: router-vendor"; do \
+		if ! grep -qF -- "$$expected" "$$out"; then \
+			echo "The seeded fixture was refused, but not for: $$expected" >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	for excused in "allowed-step-id.ps1" "allowed-step-id.md" "allowed.txt"; do \
+		if grep -qF -- "$$excused" "$$out"; then \
+			echo "The seeded fixture was refused for $$excused, which must not be." >&2; \
+			cat "$$out" >&2; \
+			exit 1; \
+		fi; \
+	done; \
+	git init -q "$$dir"; \
+	if bash scripts/check-citations.sh -- "$$dir" 2> "$$out"; then \
+		echo "check-citations.sh passed on an empty repository, which has no tracked file - the guard is not refusing anything." >&2; \
+		exit 1; \
+	fi; \
+	if ! grep -qF -- "no tracked file was found" "$$out"; then \
+		echo "An empty repository was refused, but not for: no tracked file was found" >&2; \
+		cat "$$out" >&2; \
+		exit 1; \
+	fi; \
+	echo "Fixtures refused for every seeded shape and the tree with no tracked file, and allowed every shape that must pass, as expected."
+
 # The starter for a new installation's repository: a caller for each platform
 # workflow, a pointer for each layer, the source for Aviary at a tag, the
 # second repository's root and a README. Written into an empty directory, for
@@ -369,6 +420,6 @@ starter-check-fixture:
 	fi; \
 	echo "Fixture refused for every seeded defect, as expected."
 
-check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links starter-check-fixture starter-check
+check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links citations-fixture citations starter-check-fixture starter-check
 
-.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links starter starter-check-fixture starter-check check
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links citations-fixture citations starter starter-check-fixture starter-check check
