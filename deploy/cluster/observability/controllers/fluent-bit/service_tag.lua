@@ -1,30 +1,23 @@
--- The cluster plan Phase 6b.10 - a fork of the old compose stack's
--- containers/fluent-bit/service_tag.lua, not an edit of it. That file was
--- deliberately left untouched while the compose host was still serving
--- production, and 7b.9 deleted it along with the rest of that path; it is
--- reachable in git history if the divergence ever needs reading.
+-- Fluent Bit Lua filter for the log pipeline in ../fluent-bit.yaml, which
+-- mounts this file at /fluent-bit/scripts/service_tag.lua. See
+-- ./service_tag_test.lua for its test cases.
 --
 -- Derives the `service` field every log record is tagged with before it
 -- reaches OpenSearch.
 --
--- Default: the originating container's name. Under compose this came from
--- record.attrs["com.docker.compose.service"] (the json-file driver's compose
--- label); under containerd there is no such label, and no compose-assigned
--- name to carry it. The ../fluent-bit.yaml `kubernetes` filter (unindexed by
--- Match, ahead of this one in the pipeline) attaches a `kubernetes` object to
--- every record instead, and record.kubernetes.container_name - the container
--- name from the pod spec, the closest equivalent this cluster has - is what
--- the default branch reads now.
+-- Default: the originating container's name. Containerd attaches no
+-- runtime label naming the service, so the ../fluent-bit.yaml `kubernetes`
+-- filter (ahead of this one in the pipeline) attaches a `kubernetes` object
+-- to every record instead, and record.kubernetes.container_name - the
+-- container name from the pod spec - is what the default branch reads.
 --
 -- Override: a container can front more than one logical service - a relay
 -- receiving another process's log lines, or one process fronting several web
 -- apps - by logging a structured JSON line whose `State.Service` property
 -- names the service that actually produced it. When present, State.Service
 -- wins over the container-level default so those lines are attributed to
--- the specific service instead of just the container's name - unchanged
--- from the compose version, and the reason this file exists at all.
--- Precedence is unchanged: the container-level default first, `State.Service`
--- overriding it.
+-- the specific service instead of just the container's name. Precedence: the
+-- container-level default first, `State.Service` overriding it.
 function set_service(tag, timestamp, record)
     local changed = false
 

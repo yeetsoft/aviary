@@ -1,47 +1,41 @@
 #!/bin/sh
-# One-shot: applies the aerie-log-retention ISM policy so log indices
+# Applies the aerie-log-retention ISM policy so log indices
 # autodelete instead of growing unbounded, and converges the replica count on
 # the plugin's own indices (its config index and its managed-index history
-# indices). Copied from the old compose stack's
-# containers/opensearch-provision/apply-ism-policy.sh, deleted with the rest
-# of that path in 7b.9 and reachable in git history -
-# see ./kustomization.yaml for why this is a real file rather than a string
-# embedded in ./opensearch-provision.yaml.
+# indices). See ./kustomization.yaml for why this is a real file rather than a
+# string embedded in ./opensearch-provision.yaml.
 #
-# min_index_age is still 30d, unedited from the compose original, and that is
-# a placeholder rather than a decision: the cluster plan's 6b.10 asks for a
-# week of `_cat/indices` growth against fluent-bit's cluster-wide tail
-# (Longhorn, CNPG, k3s and Flux logs now sharing this index, not just one
-# compose project) before this number is set deliberately. Revisit once that
-# measurement exists and write the measured number here, replacing this
-# comment with the number and the date it was taken.
+# min_index_age is 30d, and that is a starting value rather than a decision:
+# set it deliberately from a week of `_cat/indices` growth against
+# fluent-bit's cluster-wide tail (Longhorn, CNPG, k3s and Flux logs all share
+# this index, not just application logs). Revisit once that measurement exists
+# and write the measured number here, replacing this comment with the number.
 #
 # Safe to run on every deploy: checks whether the policy already exists
 # before creating it, and the settings updates at the end assign values the
 # indices usually already hold, so re-runs are no-ops either way.
 set -eu
 
-# No `$${OPENSEARCH_URL:-http://opensearch:9200}` fallback here, and this is
-# the one edit that separates this copy from the compose original. That
-# fallback is not shell syntax by the time this script runs: ../../../..
-# /observability.yaml gives this Kustomization a postBuild.substituteFrom, and
-# Flux runs envsubst over everything it renders - including the body of a
-# configMapGenerator file. `$${VAR:-default}` is envsubst's *own* default-value
-# syntax, so with no OPENSEARCH_URL key in aerie-cluster-config it collapsed
-# the whole expression to the literal `http://opensearch:9200` before this
-# ever reached the cluster. That is compose's Service name; here the Service
-# is opensearch-cluster-master, so every request went to a host that does not
-# resolve, the retry loop reported `HTTP 000` on every line as though
-# OpenSearch were down, and ../opensearch-provision.yaml's carefully-set
-# OPENSEARCH_URL env var was never consulted at all - the shell default had
-# already won at build time.
+# No `$${OPENSEARCH_URL:-http://opensearch:9200}` fallback here. That
+# fallback is not shell syntax by the time this script runs:
+# ../../../observability.yaml gives this Kustomization a
+# postBuild.substituteFrom, and Flux runs envsubst over everything it renders -
+# including the body of a configMapGenerator file. `$${VAR:-default}` is
+# envsubst's *own* default-value syntax, so with no OPENSEARCH_URL key in
+# aerie-cluster-config it collapses the whole expression to the literal
+# `http://opensearch:9200` before this ever reaches the cluster. Here the
+# Service is opensearch-cluster-master, so every request would go to a host
+# that does not resolve, the retry loop would report `HTTP 000` on every line
+# as though OpenSearch were down, and ./opensearch-provision.yaml's
+# carefully-set OPENSEARCH_URL env var would never be consulted - the shell
+# default would already have won at build time.
 #
 # Bare `$OPENSEARCH_URL` below is untouched by the same pass (Flux leaves
 # names it has no value for alone; only the `:-`, `:=`, `:?` and `:+` forms
 # are rewritten), so reading the env var directly is both correct and the
 # safest thing to write in a file that gets envsubst'd. `set -u` above turns a
 # missing env var into an immediate, obvious failure instead of a silent
-# wrong-host default - which is what should have happened here.
+# wrong-host default.
 POLICY_ID="aerie-log-retention"
 # The index the ISM plugin creates for itself, lazily, the first time a
 # policy is written to it - so it exists as a direct consequence of the PUT
@@ -53,10 +47,10 @@ CONFIG_INDEX=".opendistro-ism-config"
 # alias, and the plugin creates every one itself. It is hidden, which is the
 # whole reason it needs its own call below: see the comment there.
 HISTORY_INDEX_PATTERN=".opendistro-ism-managed-index-history-*"
-# 30 attempts at 5s is 150s, unchanged from the compose original and ample.
+# 30 attempts at 5s is 150s, and ample.
 # A brand-new pod does get one refused connection before
 # ../../controllers/opensearch.yaml's opensearch-restrict-ingress NetworkPolicy
-# starts admitting it by label - measured at under 20s on this cluster, so the
+# starts admitting it by label - a matter of seconds, so the
 # first attempt or two can fail on a cold pod and the loop absorbs it.
 MAX_ATTEMPTS=30
 RETRY_DELAY_SECONDS=5
@@ -117,8 +111,8 @@ fi
 # `auto_expand_replicas` to walk it back - confirmed by reading the created
 # index's own settings, not assumed. ../../controllers/opensearch.yaml runs
 # `singleNode: true`, so that replica can never be allocated and the index
-# sits yellow forever, taking the whole cluster's health with it. 6b.15 found
-# it doing exactly that, alongside the aerie-logs-* half that
+# sits yellow forever, taking the whole cluster's health with it. It was
+# found doing exactly that, alongside the aerie-logs-* half that
 # ./apply-index-template.sh answers: two unassigned shards, two different
 # causes, one shared symptom.
 #
@@ -132,7 +126,7 @@ fi
 # ignore_unavailable so the very first run on a fresh installation - where
 # the PUT above has only just created the policy and the plugin may not have
 # materialised its index yet - is a 200 rather than a 404 that would fail the
-# `&&` chain in ../opensearch-provision.yaml. Convergence then happens on the
+# `&&` chain in ./opensearch-provision.yaml. Convergence then happens on the
 # next hourly tick, which is the whole reason that CronJob is a CronJob.
 # $1 url, $2 request body, $3 what to call it in the log. PUT this until it
 # takes or the budget runs out, the same 150s window as above. Three calls
@@ -175,7 +169,8 @@ put_with_retry \
 # indices unless asked for them, and the settings PUTs above and in
 # ./apply-index-template.sh named only `open,closed`. `_cluster/health` counts
 # hidden indices regardless, so the cluster read yellow with no index to name,
-# which is what 6b.15's OpenSearch health check reported. That attribution is
+# which is what the OpenSearch health check in scripts/k3s/Test-Observability.ps1
+# reported. That attribution is
 # inferred from the symptom, not read off a live cluster; the check now lists
 # unassigned shards by name, so if this is not the whole story, its next
 # failure says which index is left.
