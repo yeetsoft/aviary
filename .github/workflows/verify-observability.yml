@@ -1,9 +1,10 @@
-# The cluster plan Phase 6b's last step: the phase gate, as something that
-# exits 0 - the same shape verify-cluster-platform.yml and verify-data-tier.yml
-# established for Phases 3b.13 and 4b.11.
-#
-# 6b.15 is the gate itself, not a re-check of everything 6b.1-6b.14 already
-# proved. Not "Provision 6": read-only, the same reason the other
+# Asserts the observability stack in one run, as something that exits 0:
+# Prometheus is scraping its jobs, Alertmanager and OpenSearch answer, the
+# kernel and etcd settings the stack needs hold on every node, and the
+# Delivery dashboard is wired up. It reports which checks failed rather than
+# stopping at the first. Read-only, so not a numbered Provision step, the same
+# reason the other verify-*.yml workflows aren't numbered into that sequence
+# either.
 # verify-*.yml workflows aren't numbered into that sequence either.
 #
 # Same thin-wrapper rule as every other workflow here: this checks out the
@@ -54,15 +55,14 @@ concurrency:
 
 jobs:
   verify:
-    name: Phase 6 gate
+    name: Observability gate
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # Four SSH round trips against the primary node (Probe, Series, Delivery
     # and the per-node loop's first connection), one extra connection per node
     # for the vm.max_map_count/etcd checks, plus three direct HTTPS connections
     # to the VIP. Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:
@@ -92,7 +92,7 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
 
-      - name: Assert 6b.15's checklist
+      - name: Assert the observability checklist
         shell: powershell
         env:
           IP_ADDRESS: ${{ inputs.ip_address }}

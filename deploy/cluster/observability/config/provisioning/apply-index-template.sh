@@ -1,13 +1,10 @@
 #!/bin/sh
-# One-shot: applies the aerie-logs index template so the `service` and
+# Converges the aerie-logs index template so the `service` and
 # `aerie_revision` fields (see ../../controllers/fluent-bit/service_tag.lua)
 # are mapped as `keyword` on new daily indices, instead of relying on
 # OpenSearch's dynamic text+keyword guess, and then converges
 # `number_of_replicas: 0` onto the aerie-logs-* indices that already exist.
-# Copied from the old compose stack's
-# containers/opensearch-provision/apply-index-template.sh, deleted with the
-# rest of that path in 7b.9 and reachable in git history - see
-# ./kustomization.yaml for why this is a real file rather than a string
+# See ./kustomization.yaml for why this is a real file rather than a string
 # embedded in ./opensearch-provision.yaml.
 #
 # keyword and not text for the revision fields, for the same reason as
@@ -18,20 +15,18 @@
 # whole point of this field is one path that behaves the same everywhere.
 # aerie_sequence is a long because it is ordered and gets range queries.
 #
-# settings.number_of_replicas: 0 is the one edit this copy carries over the
-# original: ../../controllers/opensearch.yaml runs `singleNode: true`, and a
+# settings.number_of_replicas: 0 is here because
+# ../../controllers/opensearch.yaml runs `singleNode: true`, and a
 # one-node cluster can never allocate a replica shard - every aerie-logs-*
 # index would otherwise sit permanently yellow, which is not a warning about
-# anything and is the first thing anyone chasing it would find. The compose
-# original has no such setting because compose's OpenSearch was never asked
-# whether it was single-node either way.
+# anything and is the first thing anyone chasing it would find.
 #
 # A composable index template is consulted at index-creation time only, so
-# the template alone converges nothing that already exists - and on this
-# cluster that gap was not hypothetical. 6b.15 found health yellow with the
+# the template alone converges nothing that already exists - and that gap is
+# not hypothetical. Health was found yellow with the
 # template correctly in place: ../../controllers/opensearch.yaml's
-# opensearch-restrict-ingress NetworkPolicy blocked these provisioning pods
-# for the first stretch of the phase (that file's own comment tells the rest
+# opensearch-restrict-ingress NetworkPolicy had blocked these provisioning pods
+# at first (that file's own comment tells the rest
 # of that story), so fluent-bit created a run of daily indices before any
 # template existed, each with the cluster default of one replica that a
 # one-node cluster can never allocate. Those indices hold the cluster yellow
@@ -50,16 +45,16 @@
 set -eu
 
 # No `$${OPENSEARCH_URL:-...}` fallback - Flux's postBuild envsubst rewrites
-# that form inside a configMapGenerator body and would pin this to compose's
-# `http://opensearch:9200` instead of the Service that exists here. The full
-# account is in ./apply-ism-policy.sh, which hit it first.
+# that form inside a configMapGenerator body and would pin this to a default
+# host name instead of the Service that exists here. The full
+# account is in ./apply-ism-policy.sh.
 TEMPLATE_NAME="aerie-logs"
 INDEX_PATTERN="aerie-logs-*"
 MAX_ATTEMPTS=30
 RETRY_DELAY_SECONDS=5
 
 # kubernetes.labels is pinned to flat_object - the OpenSearch half of the
-# 2026-08-29 fluent-bit crashloop fix; the other half is Replace_Dots On in
+# fluent-bit crashloop fix; the other half is Replace_Dots On in
 # ../../controllers/fluent-bit.yaml, and that file's own comment carries the
 # full account. Short version: pod labels are arbitrary operator-chosen keys,
 # and OpenSearch's dynamic mapper reads a dot inside a field *name* as object
@@ -67,13 +62,13 @@ RETRY_DELAY_SECONDS=5
 # asks one index to map kubernetes.labels.app as a string and as an object at
 # once. Whichever arrived first won, and every document with the other shape
 # was rejected with a mapper_parsing_exception for the life of that index -
-# 21 of this cluster's 97 pods carried such a pair.
+# and many ordinary charts label their pods with such a pair.
 #
 # flat_object indexes the whole subtree as one field instead of mapping each
 # label key on its own, so no key under it can collide with another, and the
 # subtree cannot contribute to the 1000-field mapping limit either - which
 # matters here for the same reason: the key space is arbitrary and grows with
-# every chart this cluster installs. Replace_Dots already removes the dots
+# every chart the cluster installs. Replace_Dots already removes the dots
 # that caused *this* collision; this is what makes the class of it
 # unreachable, including for keys that arrive from somewhere other than the
 # kubernetes filter.
@@ -150,7 +145,7 @@ put_with_retry \
 # allow_no_indices and ignore_unavailable so the first run on a fresh
 # installation - template applied, fluent-bit not yet through its first
 # flush, so nothing matches the wildcard - is a 200 and not a 404 that fails
-# the `&&` chain in ../opensearch-provision.yaml before
+# the `&&` chain in ./opensearch-provision.yaml before
 # ./create-index-pattern.sh ever runs. expand_wildcards names closed and
 # hidden as well as open (a wildcard reaches open indices only unless told more): nothing
 # closes an index today (./apply-ism-policy.sh only deletes), but a closed or a

@@ -51,12 +51,12 @@ spec:
           {"auths":{"ghcr.io":{"username":"{{ .username }}","password":"{{ .token }}","auth":"{{ printf "%s:%s" .username .token | b64enc }}"}}}
   data:
     # GitHub username backing the classic PAT that pulls private GHCR images. Identifies, does not authenticate - same split as every access key id.
-    # Consumed by: 6b.13 kuma-provision CronJob, imagePullSecrets - a first-party image in a private repository
+    # Consumed by: kuma-provision CronJob, imagePullSecrets - a first-party image in a private repository
     - secretKey: username
       remoteRef:
         key: /aerie/registry/pull-username
     # Classic PAT, read:packages scope, for pulling the private images from whichever registries PLATFORM_IMAGE_REGISTRY (the platform's own) and IMAGE_REGISTRY (the installation's) name. Fine-grained tokens do not grant GHCR pull.
-    # Consumed by: 6b.13 kuma-provision CronJob, imagePullSecrets - a first-party image in a private repository
+    # Consumed by: kuma-provision CronJob, imagePullSecrets - a first-party image in a private repository
     - secretKey: token
       remoteRef:
         key: /aerie/registry/pull-token

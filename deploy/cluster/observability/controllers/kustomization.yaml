@@ -1,26 +1,24 @@
 # Layer 1 of the split described in ../../observability.yaml: the two
-# default-login Secrets (6b.4), and - from 6b.5 on - the operators and the
-# CRDs everything in ../config depends on.
+# default-login Secrets, the operators and the CRDs everything in ../config
+# depends on. It holds the metrics stack (kube-prometheus-stack), the log
+# pipeline (OpenSearch, and fluent-bit shipping into it) and uptime monitoring
+# (Uptime Kuma, and AutoKuma syncing monitors into it). Flux orders the objects
+# itself; the order of the list below is for the reader.
 #
 # The observability Namespace is deliberately NOT here - it lives in
 # ../../infrastructure/config/namespaces.yaml instead, alongside aerie's, and
-# that file's own comment explains why at length: 6b.2's ExternalSecrets
-# target this namespace from infra-config, which is upstream of this
+# that file's own comment explains why at length: the ExternalSecrets in
+# infra-config target this namespace, and infra-config is upstream of this
 # Kustomization (observability-controllers carries `dependsOn: infra-config`
 # below), so a Namespace living here instead is a deadlock - infra-config can
 # never go Ready without it, and this Kustomization is never attempted until
-# infra-config does. Found live, 2026-08-19, after the first version of this
-# file shipped exactly that arrangement.
+# infra-config does.
 #
 # Reconciled with wait: true, so anything added here has to become healthy
 # before ../config is applied at all. That boundary is the reason every
-# scrape and alert object in this phase is hand-written rather than a chart
-# flag: a chart flag that renders a monitoring.coreos.com object is never
-# turned on here, only in ../config, once this layer has registered the CRD.
-#
-# Filled in by the cluster plan 6b.4 (admin-secrets), 6b.5
-# (kube-prometheus-stack), 6b.9 (opensearch), 6b.10 (fluent-bit) and 6b.12
-# (uptime-kuma, autokuma).
+# scrape and alert object here is hand-written rather than a chart flag: a
+# chart flag that renders a monitoring.coreos.com object is never turned on
+# here, only in ../config, once this layer has registered the CRD.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -30,9 +28,10 @@ resources:
   - fluent-bit.yaml
   - uptime-kuma.yaml
   - autokuma.yaml
-  # 6b.12's monitor definitions. Here rather than in ../config/ because
-  # autokuma.yaml mounts it - see its own header, and ../config/
-  # kustomization.yaml's rule about objects a workload in this layer mounts.
+  # The platform's own Uptime Kuma monitor definitions. Here rather than in
+  # ../config/ because autokuma.yaml mounts it - see its own header, and
+  # ../config/kustomization.yaml's rule about objects a workload in this layer
+  # mounts.
   - static-monitors-configmap.yaml
   - priorityclass.yaml
 

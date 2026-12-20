@@ -1,9 +1,9 @@
 # Provision 6 of the provisioning pipeline. The number is the workflow's name,
 # not its place; README.md, "Provisioning, in order", gives the order.
 #
-# The cluster plan Phase 8a step 1: the S3 bucket Longhorn backs up into, the
-# IAM user scoped to it, and the parameter-tree read 'aerie-restic' grows so
-# 8b.7's export can dump /aerie/* into the backup repository.
+# Creates what the backup path needs in AWS: the S3 bucket Longhorn backs up
+# into, the IAM user scoped to it, and the parameter-tree read 'aerie-restic'
+# grows so the parameter export can dump /aerie/* into the backup repository.
 #
 # Numbered, unlike the verify-*.yml family, because it writes cloud resources.
 # On a fresh install it runs after Provision 5 and before Provision 1: it needs
@@ -17,8 +17,8 @@
 # runs by hand from any machine with the AWS CLI. Logic added here instead of
 # the script would exist on only one of the two paths and let them drift.
 #
-# The credential this runs as is the one new thing Phase 8 asks for, and it is
-# worth reading the tradeoff rather than pasting an account root key:
+# The credential this runs as is the one new thing the backup path asks for,
+# and it is worth reading the tradeoff rather than pasting an account root key:
 # PROVISION_AWS_* has to create a bucket and attach inline policies, so it is
 # strictly more powerful than any other credential this repository stores. Give
 # it exactly scripts/secrets/iam/aerie-provisioner.policy.json - IAM scoped to
@@ -124,17 +124,16 @@ concurrency:
 
 jobs:
   provision:
-    name: Phase 8a.1 (${{ inputs.stage }})
+    name: Backup credentials (${{ inputs.stage }})
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # Every call is one AWS API round trip plus a 10s wait for IAM to settle.
     # 15m failing means something is hanging rather than being slow.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). No run history yet: every
-    # ceiling here is a floor-based estimate (the floor plus headroom for
-    # about 30 AWS calls). Re-set them after the first green runs.
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
+    # The ceilings are the floor plus headroom for about 30 AWS calls.
     timeout-minutes: 15
 
     steps:
@@ -181,7 +180,7 @@ jobs:
           PARAMETER_PREFIX: ${{ inputs.parameter_prefix }}
 
           # The region the bucket is created in, the region the parameter tree
-          # lives in, and the region 8b.9's backup target names. One value, so
+          # lives in, and the region the backup target names. One value, so
           # there is one thing to get wrong rather than three.
           AWS_REGION: ${{ vars.AWS_REGION }}
 
@@ -199,7 +198,7 @@ jobs:
           # exists - provision-2 seeds the same pair into the tree.
           # LONGHORN_AWS_* does not exist until an operator mints the key this
           # run's user needs, so a first run skips that one check and a
-          # verify-only re-run after 8b.1 picks it up.
+          # verify-only re-run after that key is minted picks it up.
           RESTIC_AWS_ACCESS_KEY_ID: ${{ vars.RESTIC_AWS_ACCESS_KEY_ID }}
           RESTIC_AWS_SECRET_ACCESS_KEY: ${{ secrets.RESTIC_AWS_SECRET_ACCESS_KEY }}
           LONGHORN_AWS_ACCESS_KEY_ID: ${{ vars.LONGHORN_AWS_ACCESS_KEY_ID }}

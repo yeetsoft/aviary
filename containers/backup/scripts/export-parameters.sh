@@ -1,16 +1,15 @@
 #!/bin/sh
-# The cluster plan Phase 8b.7 - the /aerie parameter tree, exported into the
+# The /aerie parameter tree, exported into the
 # same restic snapshot as the database dumps. Called by ./cluster-backup.sh
 # with the output path as its one argument; the environment it needs is set by
 # deploy/cluster/data/backup/backup-cronjob.yaml.
 #
-# Why this exists, from docs/secrets-architecture.md, which says Phase 8 is
-# where this loop closes. Moving every value into Parameter Store is what let
-# the cluster read its own secrets without a human, and it introduced a
-# failure mode nothing before it had: the store is off-site, so "the AWS
-# account is gone" now takes every secret in the house with it. This export is
-# the answer, and it is only an answer because RESTIC_PASSWORD is printed
-# offline (8a.4 proved the copy still opens a repo) - the tree lands somewhere
+# Why this exists: moving every value into Parameter Store is what let the
+# cluster read its own secrets without a human, and it introduced a failure
+# mode nothing before it had: the store is off-site, so "the AWS account is
+# gone" now takes every secret the cluster uses with it. This export is the
+# answer, and it is only an answer because RESTIC_PASSWORD is printed offline
+# (prove the printed password opens a repository) - the tree lands somewhere
 # readable from outside the account it describes, rather than in a second copy
 # of the same dependency.
 #
@@ -22,9 +21,10 @@
 #      read actions plus kms:Decrypt through SSM, and no ssm:PutParameter.
 #      Read-only here is the belt; that policy is the braces.
 #   2. Log. `set -x` anywhere in this script - or an `echo` of the output, or
-#      a `cat` of the file while debugging - puts every secret in the house
-#      into a pod log that Fluent Bit ships to OpenSearch, which the cluster
-#      plan Phase 6b.9 writes down as a searchable, unauthenticated index.
+#      a `cat` of the file while debugging - puts every secret the cluster uses
+#      into a pod log that Fluent Bit ships to OpenSearch, which
+#      deploy/cluster/observability/controllers/opensearch.yaml writes down as
+#      a searchable, unauthenticated index.
 #      Nothing below prints anything derived from a value. The only number it
 #      reports is a count, and the only name it reports is the prefix.
 set -eu
@@ -68,15 +68,15 @@ PREFIX="${PREFIX%/}"
 #
 # --query sort_by(...) does two things worth the flag. It drops the
 # `{"Parameters": [...]}` envelope so the file is the array itself and its
-# `length` is the parameter count - which is what 8b.16's gate compares against
-# parameters.json - and it makes the byte content deterministic. SSM returns
-# pages in no promised order, so an unsorted export differs from yesterday's
-# even when nothing changed, and restic stores a new blob for it every night
-# forever. Sorted, an unchanged tree deduplicates to nothing.
+# `length` is the parameter count - which is what Test-Backup.ps1 compares
+# against parameters.json - and it makes the byte content deterministic. SSM
+# returns pages in no promised order, so an unsorted export differs from
+# yesterday's even when nothing changed, and restic stores a new blob for it
+# every night forever. Sorted, an unchanged tree deduplicates to nothing.
 #
 # Pagination is the AWS CLI's own and is deliberately not disabled:
 # get-parameters-by-path caps MaxResults at 10, so a --no-paginate here would
-# silently export the first ten parameters of twenty-two. The CLI merges the
+# silently export the first ten parameters of a larger tree. The CLI merges the
 # pages before --query is applied, which is why the sort covers the whole tree
 # rather than each page.
 echo "[export-parameters] exporting $PREFIX"
@@ -100,7 +100,7 @@ if [ "$COUNT" -eq 0 ]; then
   exit 1
 fi
 
-# The count, and nothing else. 8b.16's gate is what checks it against the
+# The count, and nothing else. Test-Backup.ps1 is what checks it against the
 # entry count in parameters.json; this line is what makes a shrinking tree
 # visible in the pod log on the day it shrinks.
 echo "[export-parameters] $COUNT parameter(s) exported"

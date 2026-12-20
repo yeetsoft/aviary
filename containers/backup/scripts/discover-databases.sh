@@ -15,7 +15,7 @@ set -eu
 # query correctly listed a sibling database it owned and excluded one owned
 # by another role. That is why an installation's own database needs no entry
 # anywhere in this file - created on aerie-pg and owned by this role, it
-# answers the same query the platform's two already do.
+# answers the same query the platform's own database does.
 #
 # `-d aerie` connects to the bootstrap database rather than the server's
 # `postgres` maintenance database, which this role has no guarantee of being
@@ -58,9 +58,9 @@ for DB in $DISCOVERED; do
   esac
   # The allowlist a database name has to clear before a caller can safely turn
   # it into a file name or a restic/pg_restore argument: a name holding a `/`
-  # or starting with `-` is a path or a flag, not a database. No name
-  # pg_database has ever actually handed this script has tripped this; it
-  # exists for the one that would.
+  # or starting with `-` is a path or a flag, not a database. A name
+  # pg_database hands over should never trip this; it exists for the one
+  # that would.
   case "$DB" in
     *[!A-Za-z0-9_-]*|'')
       echo "[discover] FATAL: database name '$DB' cannot be used as a file name - refusing to report it." >&2
