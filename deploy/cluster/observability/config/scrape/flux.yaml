@@ -1,4 +1,4 @@
-# The cluster plan Phase 6b.6, target 2 of 5 - Flux's own controllers.
+# Flux's own controllers - scrape target 2 of 5.
 #
 # Nothing installs this on its own. scripts/flux/Bootstrap-Flux.ps1 runs
 # `flux install`, which is the fluxcd/flux2 kustomize base for each
@@ -22,8 +22,8 @@
 # here needs to distinguish which controller a series came from - that's
 # gotk_reconcile_condition's own `kind` label, not a job-level split.
 #
-# Without this, 6b.8's FluxReconciliationFailing alert - the durable half of
-# 3b.14 and arguably the single most valuable thing in this phase - has no
+# Without this, the FluxReconciliationFailing alert (../alerts/flux.yaml) -
+# arguably the single most valuable alert here - has no
 # metric to evaluate. gotk_reconcile_condition comes from every controller
 # that reconciles a typed object, not only kustomize-controller, which is why
 # the selector below is not narrowed to one.

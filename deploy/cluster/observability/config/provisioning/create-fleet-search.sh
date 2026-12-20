@@ -38,7 +38,7 @@ RETRY_DELAY_SECONDS=5
 # searchSourceJSON is a JSON *string* inside the saved object, so the query
 # below is escaped once here rather than nested. index refers to the
 # index-pattern saved object ./create-index-pattern.sh creates, by id - the
-# reason this script runs after it in ../opensearch-provision.yaml's chain.
+# reason this script runs after it in ./opensearch-provision.yaml's chain.
 BODY_FILE=/tmp/fleet-search-body.json
 cat > "$BODY_FILE" <<'JSON'
 {

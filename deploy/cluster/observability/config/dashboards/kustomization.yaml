@@ -1,5 +1,6 @@
-# The cluster plan Phase 6b.7 - every dashboard the 6b.5 sidecar loads, each
-# as its own labelled ConfigMap. ../kustomization.yaml's sidecar.dashboards
+# Every dashboard the Grafana sidecar loads, each
+# as its own labelled ConfigMap. ../../controllers/kube-prometheus-stack.yaml's
+# sidecar.dashboards
 # (grafana_dashboard: "1", searchNamespace: ALL) is what turns a ConfigMap
 # carrying that label into a dashboard Grafana shows, with no volume and no
 # restart - the generators below exist only to attach that label
@@ -12,30 +13,23 @@
 # revision's ConfigMap is orphaned in the cluster on every edit instead of
 # updated in place.
 #
-# Of the two dashboards containers/grafana/provisioning/dashboards/ has
-# carried since the compose era, only one is here. windows-exporter.json
-# moves across unchanged - same exporter, same metric names, same three
-# machines, already pinned to the fixed datasource uid `prometheus` that
+# windows-exporter.json reads the exporter's own metric names, and is already
+# pinned to the fixed datasource uid `prometheus` that
 # ../../controllers/kube-prometheus-stack.yaml's sidecar.datasources
-# provisions under that exact uid. docker-cadvisor.json does not: it groups
-# by compose container name against a standalone cadvisor container that has
-# no equivalent under containerd, where the kubelet has exposed
-# /metrics/cadvisor all along and kube-prometheus-stack already scrapes it.
-# Both compose files stay where they are, untouched, for the same reason
-# 6a.4's admin-secrets note gives for compose.observability.yml itself: the
-# old host keeps using them until Phase 7 deletes the compose files, and nothing
-# here has any bearing on what that host's own Grafana loads.
+# provisions under that exact uid. There is no container-level dashboard of
+# its own: the kubelet exposes /metrics/cadvisor, which kube-prometheus-stack
+# already scrapes, and the stock dashboards that chart ships read it.
 #
-# longhorn.json, cloudnative-pg.json and flux.json are what the old host could
-# never show - pinned by copying the upstream JSON into the repo rather than
+# longhorn.json, cloudnative-pg.json and flux.json are pinned by copying the
+# upstream JSON into the repo rather than
 # by Grafana's gnetId fetch-at-runtime mechanism, which would make every
 # Grafana pod start an outbound dependency on grafana.com or GitHub. Each
 # already carries its own `datasource`/`DS_PROMETHEUS` template variable of
 # type "datasource" (Grafana's own dashboard-import convention, not this
 # repo's), which is a live query against installed datasources evaluated on
 # every render - unlike ../../controllers/kube-prometheus-stack.yaml's fixed
-# uid: prometheus, it resolves correctly with no rewrite because this cluster
-# only ever registers the one Prometheus datasource the sidecar provisions.
+# uid: prometheus, it resolves correctly with no rewrite because the sidecar
+# provisions only the one Prometheus datasource.
 # Sourced from:
 #   - longhorn.json: grafana.com/grafana/dashboards/16888 (Longhorn Monitoring
 #     & Backups) - volume health/robustness, backup coverage, per-node and
@@ -66,21 +60,21 @@
 #     - the project's own example, already cited by ../scrape/flux.yaml for
 #     the PodMonitor these panels read. Not that repo's cluster.json ("Flux
 #     Cluster Stats"), despite its "Failing Reconcilers"/"Suspended Objects"
-#     panels reading as the closer match to 6b.8's FluxReconciliationFailing
-#     alert: verified live against the pinned flux v2.9.4
+#     panels reading as the closer match to the FluxReconciliationFailing
+#     alert (../alerts/flux.yaml): verified live against the pinned flux v2.9.4
 #     (scripts/versions.json) that cluster.json's panels all key off
 #     gotk_resource_info, a metric this Flux version's controllers do not
 #     expose - every panel on it would have rendered empty. control-plane.json
 #     keys off controller_runtime_reconcile_total, go_info,
 #     rest_client_requests_total and friends, all confirmed present with data
 #     via observability/flux-system's own scrape (../scrape/flux.yaml) before
-#     this file was written. logs.json needs Loki, which this phase does not
+#     this file was written. logs.json needs Loki, which this stack does not
 #     run.
 #
 # **Every upstream dashboard's own template-variable/macro tokens collide
 # textually with ../../../observability.yaml's postBuild.substituteFrom, and this repo
-# runs with the StrictPostBuildSubstitutions feature gate on** - found live,
-# 2026-08-19, as observability-config failing to reconcile with "variable
+# runs with the StrictPostBuildSubstitutions feature gate on** - it shows up on
+# a live cluster as observability-config failing to reconcile with "variable
 # substitution failed: variable not set (strict mode)" on
 # dashboard-windows-exporter (its legacy Table-panel \${__cell_4}/\${__cell_5}
 # drill-down macros), then again with "missing closing brace" on

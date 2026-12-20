@@ -1,6 +1,6 @@
-# The cluster plan Phase 6b.6, target 3 of 5 - CNPG's Postgres instances.
+# CNPG's Postgres instances - scrape target 3 of 5.
 #
-# ../../../infrastructure/controllers/cloudnative-pg.yaml (3b.12) left
+# ../../../infrastructure/controllers/cloudnative-pg.yaml leaves
 # `monitoring.podMonitorEnabled: false` with a note pointing here - see that
 # file's own comment for why the answer stayed "no" rather than becoming
 # "yes" once this layer's CRDs existed. That chart value is the *operator's*
@@ -30,14 +30,13 @@
 # `monitoring.enablePodMonitor: false` here, the same way aerie-pg's own
 # Cluster does. A per-namespace list fails silently as an unmonitored
 # database - the failure mode of naming namespaces explicitly is a Cluster
-# nobody notices is unmonitored, and 6b.8's replication-lag and
-# instance-count alerts read this job by name.
+# nobody notices is unmonitored, and the replication-lag and
+# instance-count alerts (../alerts/cluster.yaml) read this job by name.
 #
 # The ~480 lines of queries these pods answer with - replication lag, the WAL
 # archiver, per-database size, xid age - are already installed by the chart's
 # cnpg-default-monitoring ConfigMap regardless of this object; this is the
-# only thing that was ever missing. 6b.8's replication-lag and instance-count
-# alerts read this job.
+# only thing that was ever missing.
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:

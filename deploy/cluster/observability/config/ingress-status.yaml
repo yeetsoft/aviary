@@ -1,5 +1,5 @@
-# The cluster plan Phase 6b.12 - the fifth public-facing hostname this phase
-# adds, same shape as ../ingress-logs.yaml (6b.9) and 5b.9's four before it:
+# The Uptime Kuma hostname, same shape as ./ingress-logs.yaml and the
+# Ingresses in ../../infrastructure/config:
 # no `tls:` block, since
 # ../../infrastructure/config/traefik-tlsstore.yaml's default certificate
 # covers every hostname in the cluster from one Secret in kube-system.

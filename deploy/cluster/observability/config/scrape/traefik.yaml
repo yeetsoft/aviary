@@ -1,4 +1,4 @@
-# The cluster plan Phase 6b.6, target 5 of 5 - Traefik, and the half of it
+# Traefik - scrape target 5 of 5, and the half of it
 # that belongs in this layer.
 #
 # Two halves, because of the CRD ordering rule in
@@ -11,14 +11,14 @@
 # upstream v40.1.0), not a monitoring.coreos.com object. This ServiceMonitor
 # is the other half, and it is the one that has to live here: it is the
 # object that names the CRD, so it is subject to the ordering rule itself and
-# belongs wherever every other instance of that CRD in this phase does.
+# belongs wherever every other instance of that CRD does.
 #
 # The chart's own metrics.prometheus.serviceMonitor sub-key stays at its
 # default (false) - confirmed by reading
 # traefik/templates/servicemonitor.yaml at the pinned tag: turning it on
 # renders the ServiceMonitor from inside the HelmChart k3s's own
 # helm-controller reconciles, which runs at cluster bring-up, well before
-# this phase's CRDs exist. That is the exact failure this directory's rule
+# this layer's CRDs exist. That is the exact failure this directory's rule
 # exists to prevent, just triggered by k3s's bundled helm-controller instead
 # of Flux's.
 #

@@ -1,13 +1,12 @@
-# The cluster plan Phase 6b.4 - the same controllers/config split
-# ./infrastructure.yaml and ./data.yaml already use, applied to observability.
+# Observability - the same controllers/config split ./infrastructure.yaml and
+# ./data.yaml already use.
 #
-# observability-controllers: the two default-login Secrets, and - from 6b.5 on
-# - the HelmReleases (kube-prometheus-stack, OpenSearch, fluent-bit, Uptime
-# Kuma, AutoKuma) and the CRDs those releases register. The observability
-# Namespace is deliberately not here - see
-# ./observability/controllers/kustomization.yaml's comment for why living
-# downstream of infra-config (which 6b.2's ExternalSecrets need it ahead of)
-# is a deadlock, not just a re-ordering.
+# observability-controllers: the two default-login Secrets, the HelmReleases
+# (kube-prometheus-stack, OpenSearch, fluent-bit, Uptime Kuma, AutoKuma) and the
+# CRDs those releases register. The observability Namespace is deliberately not
+# here - see ./observability/controllers/kustomization.yaml's comment for why
+# living downstream of infra-config (whose ExternalSecrets need the Namespace
+# ahead of this layer) is a deadlock, not just a re-ordering.
 #
 # observability-config: every instance of those CRDs - ScrapeConfigs,
 # ServiceMonitors, PodMonitors, PrometheusRules - plus the Ingresses, Grafana
@@ -16,15 +15,15 @@
 # on controllers makes real rather than hopeful. See ./infrastructure.yaml's
 # own note on `wait`: here it is load-bearing rather than decorative, because
 # an object applied before its CRD fails, and only a rebuild shows it. Every
-# hand-written scrape and alert object in 6b.6 and 6b.8 depends on that
-# boundary holding.
+# hand-written scrape and alert object under config/ depends on that boundary
+# holding.
 #
 # **No dependsOn between this file and an application layer, in either
 # direction, and that is deliberate**. A Kuma monitor pointed
 # at a Service the app tier hasn't created yet is a red monitor, which is a
 # correct report, not a broken one - and the app tier does not need to be
 # observed in order to run. An edge here would serialize two independent
-# layers and turn a Phase 5 failure into a Phase 6 failure as well.
+# layers and turn an application failure into an observability failure as well.
 #
 # observability-alert-token: the one ExternalSecret for the alert webhook's
 # optional bearer token. Its own comment below says why it is not part of
@@ -33,19 +32,19 @@
 # Controllers and config carry postBuild.substituteFrom the
 # aerie-cluster-config ConfigMap, for the same reason and with the same two
 # hazards ./infrastructure.yaml documents in full: substitution is not scoped
-# to tokens this phase chose, and an undefined token expands to an empty string
-# rather than failing. Neither Kustomization names aerie-image-tags - nothing
-# in this phase is a first-party image under image automation, and 6b.13's
-# provisioner is pinned by hand in its own CronJob manifest, for the reason
-# that step gives.
+# to the tokens this layer chose, and an undefined token expands to an empty
+# string rather than failing. Neither Kustomization names aerie-image-tags -
+# nothing here is a first-party image under image automation, and the
+# kuma-provision image is pinned by hand in its own CronJob manifest, for the
+# reason given there.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: observability-controllers
   namespace: flux-system
 spec:
-  # Same shape as infra-controllers: this layer is HelmReleases from 6b.5 on,
-  # and re-applying an unchanged one every ten minutes achieves nothing.
+  # Same shape as infra-controllers: this layer is mostly HelmReleases, and
+  # re-applying an unchanged one every ten minutes achieves nothing.
   interval: 30m
   retryInterval: 2m
   # 15m, matching infra-controllers - kube-prometheus-stack and OpenSearch are
@@ -83,7 +82,7 @@ spec:
     name: flux-system
   path: ./deploy/cluster/observability/config
   prune: true
-  # Also true here, and it is the phase gate as much as the ordering - see
+  # Also true here, and it is the gate as much as the ordering - see
   # ./infrastructure.yaml's infra-config for the same reasoning applied to
   # ClusterIssuer's staging-issuer stop. A PrometheusRule with an evaluation
   # error or an Ingress that never gets a certificate should surface as this
