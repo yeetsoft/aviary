@@ -29,7 +29,7 @@ cluster. It makes exactly three changes — one cordon, one drain, one uncordon 
 deletes nothing, scales nothing, and never passes `--force`, and it uncordons
 the node from two separate exit paths so an interrupted run cannot leave one
 cordoned. What it buys is the answer to a question no read-only check can ask:
-does the house stay up when a node leaves. It is the dress rehearsal for
+does the cluster stay up when a node leaves. It is the dress rehearsal for
 every future planned maintenance drain.
 
 ## Run these from the Actions tab, not by hand
@@ -48,7 +48,7 @@ The runner dispatching a workflow doesn't need to be the node being worked on
 server's `:6443`, plus its `:22` for an agent). These reuse the same runners
 [`scripts/hyperv/`](../hyperv/) already requires, so there's no new
 prerequisite: whichever one you pick, it already has the OpenSSH client
-Phase 1 needed for its own post-boot verification.
+Provision 0 needed for its own post-boot verification.
 
 ## Calling these from your installation
 
@@ -169,7 +169,7 @@ as an **agent** (worker) that joins without ever becoming an etcd member.
 
 1. Node 1 first, `role: cluster-init`. This forms the single-node embedded
    etcd cluster.
-2. Node 2 next, `role: join`, `join_server` = node 1's LAN address.
+2. Each further server next, `role: join`, `join_server` = node 1's LAN address.
 3. Any number of workers after that, `role: agent`, `join_server` = the LAN
    address of any server that is up. Order among them doesn't matter, and an
    agent joining or leaving is a scheduling event rather than a raft one.
@@ -178,17 +178,16 @@ Running node 2 before node 1 exists fails preflight: the workflow checks
 `join_server:6443` answers before it ever touches the node being installed.
 
 > Two-node embedded etcd has *worse* availability than one node (tolerates
-> zero losses, not one). Treat this build window as non-production — the
-> third server doesn't rejoin until Phase 7, when the current prod box is
-> rebuilt as a node.
+> zero losses, not one). Treat a cluster of two servers as non-production, and
+> go on to a third server.
 
 ### Servers and agents
 
 Quorum is a property of the etcd members, not of the machine count: three
-servers give this cluster a quorum of two, which survives losing one. A fourth
+servers give a cluster a quorum of two, which survives losing one. A fourth
 *server* changes that arithmetic — four members still need three, so it buys
 no extra tolerance and adds a machine that can fail. A fourth *agent* changes
-nothing about it. Everything past the third node should be an agent unless
+nothing about it. Past three servers, a new node should be an agent unless
 there is a reason for it to vote.
 
 An agent is a **normal, schedulable node** — not tainted, nothing has to opt
@@ -263,16 +262,13 @@ describes its own manual path, not an equally-valid alternative:
    (`sudo k3s kubectl -n longhorn-system get nodes.longhorn.io $hostname -o
    json`) to find the node's Longhorn disk state in the first place.
 
-Two `kubectl delete`s against a cluster about to have one fewer node once sat
-below the bar [`scripts/hyperv/README.md`](../hyperv/README.md)'s own "Still
-manual" section sets for scripting something — that bar hasn't moved, but a
-node that is never coming back pages until somebody types those commands into
-a server, and across three asks nobody did.
-[`Remove-K3sNode.ps1`](Remove-K3sNode.ps1) is that script, carrying the
-quorum and readiness guards a hand-typed session has none of.
+Removing those two objects is scripted, in
+[`Remove-K3sNode.ps1`](Remove-K3sNode.ps1), because a node that never returns
+pages until somebody does it, and a hand-typed session has none of the script's
+quorum and readiness guards.
 
-**Done:** three nodes, all `Ready`, and no fourth in either `kubectl get
-nodes` or `kubectl get nodes.longhorn.io -n longhorn-system`.
+**Done:** every remaining node is `Ready`, and the removed one is in neither
+`kubectl get nodes` nor `kubectl get nodes.longhorn.io -n longhorn-system`.
 
 ### Node labels
 
@@ -307,7 +303,7 @@ It is identical across every node in the cluster, agents included. Store it
 like the SSH keys, never in git. Rotating it means reinstalling every node.
 `NODE_SSH_PRIVATE_KEY` is the one
 [`provision-0-new-node.yml`](../../.github/workflows/provision-0-new-node.yml)
-already uses: the same keypair Phase 1 baked into the node's `authorized_keys`.
+already uses: the same keypair Provision 0 baked into the node's `authorized_keys`.
 
 Nothing else to set: the k3s version is **not** a variable. It's pinned in
 [`scripts/versions.json`](../versions.json) and read from the checkout the run
@@ -375,36 +371,27 @@ agent reconciles three of the four; the second row is server-only.
 | Setting | File on the node | Why | Restart |
 |---|---|---|---|
 | `vm.max_map_count=262144` | `/etc/sysctl.d/60-aerie-opensearch.conf` | OpenSearch refuses to start below it | applied live, none needed |
-| `etcd-expose-metrics: true` | `/etc/rancher/k3s/config.yaml` | without it the quorum alert has nothing to evaluate (6b.1). **Servers only** — see "Servers and agents" above | k3s, if it changed |
+| `etcd-expose-metrics: true` | `/etc/rancher/k3s/config.yaml` | without it the quorum alert has nothing to evaluate. **Servers only** — see "Servers and agents" above | k3s, if it changed |
 | image GC at `70`/`55` | `/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/50-aerie-image-gc.conf` | kubelet's own 85/80 makes the first image GC of a node's life happen under pressure — see below | k3s, if it changed |
 | `SystemMaxUse=512M` | `/etc/systemd/journald.conf.d/60-aerie-journal-cap.conf` | journald's default ceiling scales with the disk (10% capped at 4G), so a bigger OS disk raises it rather than bounding it — see below | journald only, restarted and vacuumed in place |
 
-**Why these two exist at all.** A node's root filesystem was found filling at
-4-5 percentage points a day, and of 25 GB used, containerd was 20-21 GB (15 GB
-of overlayfs snapshots, 5.6 GB of content) against under 2 GB for the OS, k3s
-and etcd combined. 124 images on a node, and the mechanism visible in them: one
-first-party image carried **five tags of the same 174 MB layer set, one per CI
-build, none ever removed**. Journald was a further 1.3-1.9 GB, uncapped.
-
-So a bigger disk fixes neither leak — it buys about three weeks. The disk needs
-a ceiling that is not "85% of whatever the disk happens to be", and the cheapest
-correct ceiling is kubelet's own, moved down: at 70/55 on a 100 GB disk a node
-trims itself at 70 GB against a ~32 GB projected steady state, routinely and
-with no eviction risk, instead of emergency-trimming at 85% of 32 GB. **What
-70/55 buys is that GC stops being the same event as pressure.** Measured while
-building it: kubelet's defaults really are 85/80, but k3s's hard eviction
-threshold is `imagefs.available: 5%` / `nodefs.available: 5%` rather than the
-10% assumed — the node has more room before eviction than that, and the case is
-unchanged either way.
+**Why the last two exist.** Left to defaults, a node's root filesystem fills
+steadily, from image tags that pile up with every CI build and from an uncapped
+journald. A bigger disk only buys time. The disk needs a ceiling that is not
+"85% of whatever the disk happens to be", and the cheapest correct ceiling is
+kubelet's own, moved down from its default 85/80: at 70/55, on the default
+100 GB OS disk a node trims at 70 GB, routinely and with no eviction risk.
+**What 70/55 buys is that GC stops being the same event as pressure.** k3s's
+hard eviction threshold is `imagefs.available: 5%` / `nodefs.available: 5%`,
+so eviction starts well past that trim point.
 
 The image-tag leak itself is *bounded* by this, not fixed. If image
 accumulation ever becomes the binding constraint again, the thing to change is
 the retention of per-build tags, not these thresholds.
 
 Two things worth knowing about that third row. It is a **kubelet config
-drop-in**, not the `kubelet-arg: image-gc-high-threshold=…` the plan sketched:
-those flags have been deprecated since Kubernetes 1.15, and k3s already runs
-kubelet with `--config-dir` pointed at that directory, so the drop-in is the
+drop-in**, not a `kubelet-arg: image-gc-high-threshold=…`: those flags have
+been deprecated since Kubernetes 1.15, and k3s already runs kubelet with `--config-dir` pointed at that directory, so the drop-in is the
 supported spelling of the same setting on a mechanism these nodes already use.
 And the directory is k3s's — it rewrites `00-k3s-defaults.conf` there on every
 start and leaves everything else alone, k3s's own documentation calling a
@@ -415,9 +402,8 @@ passed on the command line).
 
 The journald file is written **byte-identically** by
 [`cloud-init/user-data.tmpl.yaml`](../hyperv/cloud-init/user-data.tmpl.yaml) on
-nodes built after that plan, so a new node is capped from its first boot and its
-first Provision 1 run finds the file already matching. Change one, change the
-other.
+every new node, so it is capped from its first boot and its first Provision 1
+run finds the file already matching. Change one, change the other.
 
 The journald file also needs more than writing on a node that already exists,
 which is why the script writes, then `systemctl restart systemd-journald`, then
@@ -433,29 +419,28 @@ up, before there is anything to trim.
 > per node with the node's existing `role`/`join_server`, one node at a time,
 > waiting for every node to show `Ready` in between. The image-GC change
 > restarts k3s, which takes that node's etcd member down for the length of the
-> restart; three members survive one. Nothing here needs a maintenance window.
+> restart. Three servers keep quorum while one restarts, so they need no
+> maintenance window; with fewer, the control plane is down for the restart.
 
 ### Still manual
 
 - **UDP 8472 (flannel VXLAN)** isn't checked by the join preflight — a TCP
   connect can't meaningfully probe a connectionless port. The TCP ports
   (6443, 2379-2380, 10250) are checked; see "Order of operations" above.
-  Debian/Ubuntu cloud images ship with no firewall active, so this has stayed
-  a non-issue in practice — worth revisiting only if that default ever
-  changes.
+  Debian/Ubuntu cloud images ship with no firewall active, so this is a
+  non-issue in practice — worth revisiting only if that default ever changes.
 - **Generating `K3S_CLUSTER_TOKEN`** — a one-time secret-bootstrap action,
-  same tier as `NODE_SSH_PRIVATE_KEY` and Phase 0's `RESTIC_PASSWORD`.
+  same tier as `NODE_SSH_PRIVATE_KEY` and `RESTIC_PASSWORD`.
 
 ### What comes after
 
-Both remaining Phase 2 steps are scripted, in the same dispatch-a-workflow
+The next two steps are scripted, in the same dispatch-a-workflow
 shape as this one:
 
 - [`scripts/secrets/`](../secrets/) — **Provision 2: Seed secrets**. Pushes this
   installation's secrets into the parameter store and plants the ESO bootstrap
-  Secret. (Replaces the `age-keygen` / SOPS step the plan originally called for
-  — no secret bytes in git, encrypted or otherwise. See
-  [`docs/ethos.md`](../../docs/ethos.md).)
+  Secret. No secret bytes go into git, encrypted or otherwise. See
+  [`docs/ethos.md`](../../docs/ethos.md).
 - [`scripts/flux/`](../flux/) — **Provision 3: Bootstrap Flux**. After it, the
   cluster changes by commit rather than by command.
 
@@ -469,9 +454,8 @@ reads through `postBuild.substituteFrom`.
 ### Why this exists
 
 Flux reconciles from git, and [`docs/ethos.md`](../../docs/ethos.md) keeps
-per-installation values out of git. Phases 0–2 passed `${DOMAIN}` and friends
-as `vars.*` at deploy time, which a Flux-reconciled manifest has no
-equivalent of — nothing in the original plan bridged that. This is the
+per-installation values out of git. A workflow can pass `${DOMAIN}` and friends
+as `vars.*`; a Flux-reconciled manifest has no equivalent. This is the
 bridge: the values arrive out of band, once, and the committed manifests stay
 identical for every installation.
 
@@ -560,8 +544,8 @@ the environment variable its map entry names, as the example above does.
 <directory>` is the way to check a house key resolves from a document without
 touching the cluster.
 
-**Check 3b.3 reads each layer's own source.** `Test-ClusterPlatform.ps1`
-compares every layer to the GitRepository its own `spec.sourceRef` names — the
+**The platform gate's check `3b.3` reads each layer's own source.**
+`Test-ClusterPlatform.ps1` compares every layer to the GitRepository its own `spec.sourceRef` names — the
 Kustomization's namespace if the reference gives none — not to one called
 `flux-system`. Two sources at different revisions, every layer at its own,
 passes; a layer behind its source fails and names both. A source that is not a
@@ -574,9 +558,9 @@ names the layer.
    answers 22, and checks every required value is set *and* syntactically
    valid — case-sensitively, which PowerShell's `-match` is not. Rejecting a
    value here is the entire point of the `pattern` field: a hosted zone id
-   with `/hostedzone/` still on the front is otherwise diagnosed at step
-   3b.10 as what looks like an AWS permissions failure. Either the whole
-   ConfigMap is written or none of it is.
+   with `/hostedzone/` still on the front is otherwise found much later, by
+   the platform gate's check `3b.10`, as what looks like an AWS permissions
+   failure. Either the whole ConfigMap is written or none of it is.
 2. **Inspect.** Confirms the apiserver answers, then checks the two values
    the node itself can settle: that `NODE_INTERFACE` exists (listing the
    node's real interfaces if it doesn't), and that `INGRESS_VIP` sits on that
@@ -597,9 +581,8 @@ printed without anything being applied.
 
 Set the repository variable, dispatch again. That's the whole procedure —
 **no commit**, which is the entire reason these live in a ConfigMap rather
-than in the manifests, and what Phase 7 relies on to raise
-`LONGHORN_REPLICA_COUNT` to `3`. The next reconciliation picks it up on its
-own interval; to not wait:
+than in the manifests, and how `LONGHORN_REPLICA_COUNT` is raised as nodes are
+added. The next reconciliation picks it up on its own interval; to not wait:
 
 ```sh
 sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml \
@@ -619,7 +602,7 @@ attached and left unformatted.
 > **Run it before Provision 1 on that node.** Longhorn arrives later, with the
 > `deploy/` tree. Its default data path is `/var/lib/longhorn` *on the root
 > filesystem*, so a cluster that gets Longhorn first quietly fills every node's
-> OS disk with replica data while the 200GB disk attached for exactly this
+> OS disk with replica data while the disk attached for exactly this
 > purpose sits idle. The first symptom is a node under disk pressure, not a
 > storage error.
 
@@ -671,9 +654,9 @@ since a wrong `ip_address` here means formatting a disk on the wrong machine.
    entirely with `data_disk_gb: 0`.
 5. **Verify.** `iscsid` and `iscsiadm` always; the mount, the generated systemd
    mount unit, the fstab entry, `findmnt --verify` and the capacity when there
-   is a disk to have them — the state Longhorn will actually find at 3b.11 —
-   checking that capacity is the disk that was asked for rather than the root
-   filesystem.
+   is a disk to have them — the state Longhorn will actually find when it
+   arrives — checking that capacity is the disk that was asked for rather than
+   the root filesystem.
 
 `preflight_only` runs 1 and 2 and stops, printing which disk it would use and
 what it would change. Re-running against a prepared node reports *nothing
@@ -745,11 +728,11 @@ the reverse of something Provision 5 depends on:
 
 ### Why LVM, when its sibling does without
 
-Provision 5's disk is a fixed 200 GB VHDX that will never change size. This one
+Provision 5's disk is a fixed VHDX that will never change size. This one
 is sized against whatever free space the chosen host actually had, so growing
 it later must not mean rebuilding it.
 
-With `vg_bulk` holding one physical volume today, adding a second disk later is
+With `vg_bulk` holding one physical volume, adding a second disk later is
 `-ExtendVolumeGroup`: `pvcreate`, `vgextend`, `lvextend -l +100%FREE`,
 `resize2fs`, all online, with the volume never detaching and Longhorn never
 seeing the disk go away. Without LVM the same operation is: create a bigger
@@ -799,7 +782,7 @@ New-VHD -Path D:\Aerie\aerie-node-N-bulk.vhdx -SizeBytes 1288490188800 -Dynamic
 Add-VMHardDiskDrive -VMName aerie-node-N -Path D:\Aerie\aerie-node-N-bulk.vhdx -ControllerType SCSI
 ```
 
-**Dynamic**, unlike the fixed 200 GB data disks, and sized *under* the drive's
+**Dynamic**, unlike the fixed data disks, and sized *under* the drive's
 free space rather than at it: a dynamic VHDX that grows to its maximum must not
 be able to fill the volume it shares with that node's Longhorn data disk.
 1288490188800 bytes is 1200 GiB, which is `-BulkDiskSizeGB`'s default.
@@ -818,19 +801,23 @@ re-run or someone else's data, and both answers mean "not this one".
 is the right first run.
 
 
-## Verify — the Phase 3 gate
+## Verify — the platform gate
+
+The gates in this folder print step ids beside their checks. Step ids such as
+`3b.6` are labels. They are section numbers from the platform's original build
+plan, and no document stands behind them.
 
 [`Test-ClusterPlatform.ps1`](Test-ClusterPlatform.ps1) asserts the platform
-services' exit conditions in one run and exits 0 or non-zero. "Phase 3 is
-done" should be something that exits 0, not something remembered — and the
-same run is the smoke test after a node rebuild, a restore, or before
-starting Phase 4.
+services' exit conditions in one run and exits 0 or non-zero. "The platform is
+up" should be something that exits 0, not something remembered — and the same
+run is the smoke test after a node rebuild, a restore, or before building on
+it.
 
 **Read-only.** It writes nothing, to the cluster or to a node, so it is safe to
 dispatch at any time and safe to re-run. That is also why its workflow is
-*Verify: Cluster platform* rather than "Provision 6": every Provision workflow
-changes something, and numbering a verification step into that sequence would
-misdescribe it.
+*Verify: Cluster platform* rather than a numbered Provision step: every
+Provision workflow changes something, and numbering a verification step into
+that sequence would misdescribe it.
 
 ### It takes no repository variables
 
@@ -840,7 +827,7 @@ Everything it compares against comes from the cluster's own
 [`parameters.json`](../secrets/parameters.json), each merged with its house
 sibling if one exists. Add a key to the first, or a `kubernetes` block to the
 second (platform or house), and this gate requires it without being edited.
-The one input is `data_disk_gb`, which describes what Phase 1 attached and
+The one input is `data_disk_gb`, which describes what Provision 0 attached and
 must match what Provision 5 was given.
 
 ### Three properties that make it a gate
@@ -858,13 +845,13 @@ must match what Provision 5 was given.
   `${INGRESS_VIP}:443` with `status.${DOMAIN}` as SNI, which is what
   `openssl s_client -servername` does and what no DNS record yet resolves. A
   node asked the same question can answer yes about its own loopback while
-  every client on the LAN sees nothing, which is exactly the kube-vip failure
-  3b.9 documents. Everything else is cluster state, read through
+  every client on the LAN sees nothing, which is exactly how kube-vip fails.
+  Everything else is cluster state, read through
   `sudo k3s kubectl` on whichever server was named.
 
-`3b.2`'s mount is checked on **every node the cluster reports**, not on the one
-dispatched against — a mounted disk is not shared through etcd, so asking one
-node has proven one third of the property.
+Check `3b.2`, the data disk's mount, is made on **every node the cluster
+reports**, not on the one dispatched against — a mounted disk is not shared
+through etcd, so asking one node has proven it for that node only.
 
 ### A roll-out in flight looks like a failure, so it is named as one
 
@@ -882,7 +869,7 @@ The **Layers are at the committed revision** check exists to say which case it
 is: it prints the GitRepository's revision and each layer's applied one, so a
 lag is visible as a lag. It is still a failure — three Ready Kustomizations
 pinned to last week's commit satisfy every other assertion in this file, and
-"the cluster matches the tree" is what 3b.3 actually claims — but it is a
+"the cluster matches the tree" is what check `3b.3` actually claims — but it is a
 failure that clears by re-running once the roll-out lands, rather than one to
 debug.
 
