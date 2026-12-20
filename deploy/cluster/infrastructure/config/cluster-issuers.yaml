@@ -2,10 +2,10 @@
 # the two ACME issuers.
 #
 # Both are committed and only one is ever referenced at a time. That asymmetry
-# is the whole shape of this file: ./wildcard-certificate.yaml points at
-# letsencrypt-staging until a human has read a completed DNS-01 challenge, and
-# is then flipped to letsencrypt-prod in a second commit. The flip, and the
-# reasoning for stopping in the middle at all, lives in that file.
+# is the whole shape of this file: ./wildcard-certificate.yaml and
+# ../../hatch/app/certificate.yaml both name letsencrypt-prod, and
+# letsencrypt-staging is there to prove a solver. The steps for doing that, and
+# the reasons for doing it, are in ./wildcard-certificate.yaml.
 #
 # The staging issuer is not scaffolding to delete afterwards. Let's Encrypt
 # allows five duplicate certificates per registered domain per week on a rolling
@@ -56,11 +56,12 @@
 # a rotation that reaches one half and not the other is an outage that reads as
 # an IAM problem.
 #
-# The first solver's IAM user is the one Caddy already uses
-# (scripts/secrets/parameters.json: "Same IAM user Caddy uses today"); the
-# second solver's is a user of its own in the account that owns the hatch
-# host's zone. Both are scoped to `_acme-challenge.*` TXT records on their
-# one hosted zone. cert-manager needs
+# The first solver's IAM user answers DNS-01 challenges in the hosted zone for
+# ${DOMAIN}, for the one wildcard-and-apex certificate. Its key is
+# cert-manager/route53-access-key-id and -secret-access-key in
+# scripts/secrets/parameters.json. The second solver's is a user of its own in
+# the account that owns the hatch host's zone. Each may write only
+# `_acme-challenge.*` TXT records, in its one hosted zone. cert-manager needs
 # three actions on top of nothing: route53:ChangeResourceRecordSets and
 # route53:ListResourceRecordSets on that zone, and route53:GetChange on
 # arn:aws:route53:::change/* - the last because changeRecord polls the change id
@@ -212,7 +213,8 @@ spec:
 # would leave nothing to catch a name neither pattern anticipated - and a name
 # no solver matches is a Certificate whose Order sits with no solver configured
 # and says so only in an event. That failure mode is why the Certificate in
-# deploy/cluster/hatch/app/certificate.yaml is committed pointing at staging.
+# deploy/cluster/hatch/app/certificate.yaml carries steps for proving the
+# solver at staging first.
 #
 # No `profile`. Let's Encrypt now offers named certificate profiles and
 # cert-manager v1.21 can request one (spec.acme.profile). Leaving it unset takes
