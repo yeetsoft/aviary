@@ -1,20 +1,22 @@
 <#
 .SYNOPSIS
-    Asserts the data tier of the cluster plan Phase 4b in one run, the same
-    shape scripts/k3s/Test-ClusterPlatform.ps1 established for Phase 3b.13.
+    Asserts the data tier's exit conditions in one run, the same shape
+    scripts/k3s/Test-ClusterPlatform.ps1 established for the platform services.
     "The data tier is up" as a command rather than as a memory.
 
 .DESCRIPTION
-    Phase 4b.11. Steps 4b.1-4b.10 each carry an *Exit* line. This runs those
-    of 4b.3-4b.6 and 4b.10 - the WAL credential, the backup plugin, the
-    ObjectStore, the Cluster and a completed, recent Backup - plus a grep of
+    This checks the write-ahead log (WAL) credential, the backup plugin, the
+    ObjectStore, the Cluster and a completed, recent Backup, plus a grep of
     deploy/ for a literal WAL_BUCKET, and reports one table.
+
+    Step ids such as `4b.6` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
     Same three properties Test-ClusterPlatform.ps1 states and relies on:
 
     **It does not stop at the first failure.** Nothing here writes anything,
-    so continuing past a surprise costs nothing and a table of twelve
-    findings is worth more than the first one.
+    so continuing past a surprise costs nothing and a table of findings is
+    worth more than the first one.
 
     **A check it cannot evaluate is a failure, not a skip.** An absent
     object or an unparseable response is "not proven", and a gate that reports
@@ -33,7 +35,8 @@
                       answers 22, and the committed maps and manifest parse.
       2. Probe      - one round trip collects every object the checks below
                       reason about.
-      3. Checks     - 4b.3-4b.6 and 4b.10, evaluated against that snapshot.
+      3. Checks     - the credential, the plugin, the ObjectStore, the Cluster
+                      and the Backup, evaluated against that snapshot.
       4. Portability - no literal WAL_BUCKET under deploy/.
       5. Report     - one table, one exit code.
 
@@ -254,10 +257,10 @@ function ConvertTo-UtcDateTime {
         A [string] cast is neither an instant nor a sort key:
         ConvertFrom-Json deserializes an RFC 3339 string into a [DateTime],
         casting that to [string] renders it in the current culture with no
-        zone, and on a runner four hours behind UTC that turned a backup taken
-        four hours ago into one taken now. This gate's whole backup check is
-        an age comparison, so it is the one helper here that cannot be
-        simplified. Test-HatchInstance.ps1's copy, verbatim.
+        zone, and on a runner west of UTC that turns a backup taken hours ago
+        into one taken now. This gate's whole backup check is an age
+        comparison, so it is the one helper here that cannot be simplified.
+        Test-HatchInstance.ps1's copy, verbatim.
 
         Kind is handled rather than assumed: PowerShell 7 returns Kind=Utc
         for a 'Z' input, Windows PowerShell 5.1 has historically returned the
@@ -405,7 +408,7 @@ try {
         # no-double-quotes rule above rules out cleanly. Each line below
         # pipes a value through `wc -c` on the node itself, so only a byte
         # count - never the value - reaches this script's stdout. The three
-        # names are 4b.3/4b.5's own (cnpg-wal-s3's declared keys); the check
+        # names are cnpg-wal-s3's declared keys; the check
         # below cross-references them against parameters.json so a fourth key
         # added there without a matching line here is reported as unproven
         # rather than silently ignored.
@@ -451,7 +454,7 @@ try {
 
     # --- 4b.6 (part 1): Cluster ready at the configured instance count -----
     if ([string]::IsNullOrWhiteSpace($expectedInstances)) {
-        Add-Check -Step '4b.6' -Name 'Cluster instance count' -Status 'Fail' -Detail 'POSTGRES_INSTANCES is missing or empty in aerie-cluster-config - dispatch Provision 4 (4b.7)'
+        Add-Check -Step '4b.6' -Name 'Cluster instance count' -Status 'Fail' -Detail 'POSTGRES_INSTANCES is missing or empty in aerie-cluster-config - dispatch Provision 4'
     }
     elseif ($null -eq $cluster -or -not (Get-Field $cluster 'status')) {
         Add-Check -Step '4b.6' -Name 'Cluster aerie-pg' -Status 'Fail' -Detail 'not found in namespace aerie'
@@ -520,7 +523,7 @@ try {
     # it never needs an age/staleness judgment call on a quiet cluster.
     $archivingCondition = Get-Condition $cluster 'ContinuousArchiving'
     if ($null -eq $archivingCondition) {
-        Add-Check -Step '4b.6' -Name 'Continuous archiving' -Status 'Fail' -Detail 'no ContinuousArchiving condition reported - no WAL has ever archived successfully. Check the ObjectStore credential (4b.3) and the plugin (4b.4)'
+        Add-Check -Step '4b.6' -Name 'Continuous archiving' -Status 'Fail' -Detail 'no ContinuousArchiving condition reported - no WAL has ever archived successfully. Check the ObjectStore credential (Secret cnpg-wal-s3) and the Deployment plugin-barman-cloud'
     }
     elseif ((Get-Field $archivingCondition 'status') -eq 'True') {
         Add-Check -Step '4b.6' -Name 'Continuous archiving' -Status 'Pass' -Detail (Format-Condition $archivingCondition -MaxLength 60)
@@ -582,7 +585,7 @@ try {
         }
     }
     if ($pluginCerts.Count -eq 0) {
-        Add-Check -Step '4b.4' -Name 'Plugin certificates' -Status 'Fail' -Detail 'no Certificates found in namespace cnpg-system - the chart mints these itself (certificate.create*), so their absence means the release never rendered them, not that 3b.10 owns them'
+        Add-Check -Step '4b.4' -Name 'Plugin certificates' -Status 'Fail' -Detail 'no Certificates found in namespace cnpg-system - the chart mints these itself (certificate.create*), so their absence means the release never rendered them; check HelmRelease plugin-barman-cloud'
     }
     else {
         $notReady = @($pluginCerts | Where-Object { (Get-Field (Get-ReadyCondition $_) 'status') -ne 'True' } | ForEach-Object { Get-Path $_ 'metadata.name' })
@@ -637,13 +640,12 @@ try {
     Write-Stage 'Portability'
     # ---------------------------------------------------------------- #
 
-    # The same check Test-ClusterPlatform.ps1's 3b.13 makes, scoped to this
-    # phase's own values: WAL_BUCKET is per-installation the same way DOMAIN
-    # and INGRESS_VIP are, and it is new in this phase, so nothing upstream
-    # has ever grepped for it. POSTGRES_INSTANCES is excluded for the same
-    # reason LONGHORN_REPLICA_COUNT is next door - '2' and '3' are single
-    # characters that appear constantly in prose, and grepping for them
-    # would be a permanent wall of false positives.
+    # The same kind of check Test-ClusterPlatform.ps1 makes, scoped to the data
+    # tier's own value: WAL_BUCKET is per-installation the same way DOMAIN and
+    # INGRESS_VIP are. POSTGRES_INSTANCES is excluded for the same reason
+    # LONGHORN_REPLICA_COUNT is next door - '2' and '3' are single characters
+    # that appear constantly in prose, and grepping for them would be a
+    # permanent wall of false positives.
     if ($configData -and (Get-Field $configData 'WAL_BUCKET')) {
         $bucket = [string](Get-Field $configData 'WAL_BUCKET')
         if ($bucket.Length -ge 4) {
@@ -693,7 +695,7 @@ if ($failed -gt 0) {
 if ($env:GITHUB_STEP_SUMMARY) {
     $tick = [char]0x60
     $lines = @(
-        "## Phase 4 data tier gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
+        "## Data tier gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
         ''
         "$passed passed, $warned warning(s), $failed failed, against $tick$IPAddress$tick in ${elapsed} min."
         ''
@@ -707,24 +709,23 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The cluster plan, Phase 4b.11. Read-only._'
+        '_Read-only._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
 
 Write-Host ''
 if ($failed -gt 0) {
-    Write-Host "Phase 4 data tier gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
+    Write-Host "Data tier gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
     Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 
-Write-Host "Phase 4 data tier gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
+Write-Host "Data tier gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
 if ($warned -gt 0) {
     Write-Host "$warned advisory warning(s) above - they do not fail the gate, and each says why."
 }
 Write-Host ''
-Write-Host 'This does not replace 4b.1s one-time backup-cycle exit or 4b.9s hand-verified restore -'
-Write-Host 'both are proofs a re-run cannot repeat honestly. Re-run this after a node rebuild or a'
-Write-Host 'restore; it is read-only and safe at any time.'
+Write-Host 'Nothing here restores a backup: prove a restore by hand (docs/disaster-recovery.md).'
+Write-Host 'Re-run this after a node rebuild or a restore; it is read-only and safe at any time.'
 exit 0

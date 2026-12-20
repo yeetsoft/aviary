@@ -1,14 +1,17 @@
 <#
 .SYNOPSIS
-    Asserts every *Exit* criterion of the cluster plan Phase 3b in one run, and
-    exits non-zero if any of them is not met. "Phase 3 is done" as a command
+    Asserts the platform services' exit conditions in one run, and exits
+    non-zero if any of them is not met. "The platform is up" as a command
     rather than as a memory.
 
 .DESCRIPTION
-    Phase 3b.13. Steps 1-12 each carry an *Exit* line - a command whose output
-    proves that step landed. Run one at a time, by hand, months apart, they are
-    twelve things to remember and a report nobody can reproduce. This runs all
-    of them, prints one table, and returns an exit code.
+    Each platform service has a condition that proves it landed. Checked one at
+    a time, by hand, months apart, they are a list to remember and a report
+    nobody can reproduce. This runs all of them, prints one table, and returns
+    an exit code.
+
+    Step ids such as `3b.6` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
     It also doubles as the smoke test after a node rebuild or a cluster
     restore, which is the reason it reads its expectations from the cluster and
@@ -23,7 +26,7 @@
     throws on the first problem, correctly - their next action writes to a disk
     or to etcd, so continuing past a surprise is how a wrong assumption becomes
     a wrong filesystem. Nothing here writes anything. A gate that stops at the
-    first failure costs one dispatch per problem, which on a twelve-step phase
+    first failure costs one dispatch per problem, which across this many checks
     is how a bad afternoon becomes a bad week. Preflight still throws: with no
     SSH channel there is nothing to check at all.
 
@@ -37,39 +40,42 @@
     production wildcard - are evaluated from *this machine*, over the LAN, not
     over the SSH channel from a node. A node asked whether the VIP answers can
     say yes about its own loopback while every client on the LAN sees nothing;
-    that is precisely the kube-vip failure 3b.9 documents. The rest is read
-    through `sudo k3s kubectl` on -IPAddress, since it is cluster state and any
-    server sees the same etcd.
+    that is precisely the kube-vip failure documented in
+    deploy/cluster/infrastructure/config/traefik-helmchartconfig.yaml. The rest
+    is read through `sudo k3s kubectl` on -IPAddress, since it is cluster state
+    and any server sees the same etcd.
 
     Stages:
       1. Preflight  - the SSH key resolves, the client is present, the node
                       answers 22, and the two committed maps parse.
       2. Probe      - one round trip collects every object the checks below
                       reason about.
-      3. Cluster    - steps 3b.1 and 3b.3-3b.12, evaluated against that
-                      snapshot.
-      4. Nodes      - 3b.2's mount, and which node actually holds the VIP,
-                      asked of every node the cluster reports rather than of
-                      the one this run was pointed at.
-      5. LAN        - 3b.8, 3b.9 and 3b.10's exit criteria, from here.
+      3. Cluster    - the ConfigMap, the Flux layers and the platform
+                      services, evaluated against that snapshot.
+      4. Nodes      - the data disk's mount, and which node actually holds the
+                      VIP, asked of every node the cluster reports rather than
+                      of the one this run was pointed at.
+      5. LAN        - that the VIP answers, Traefik answers on it and the
+                      certificate is the wildcard, from here.
       6. Portability- the base domain and the VIP appear in deploy/ only as
                       ${...} substitutions, per docs/ethos.md. This is the one
                       check that needs both halves at once - the repository and
                       the values this installation actually uses - which is why
-                      it lives here and not in ci.yml, where the values are
-                      deliberately absent.
+                      it lives here and not in `make portability`, where the
+                      values are deliberately absent.
       7. Report     - one table, one exit code.
 
 .PARAMETER IPAddress
     A k3s server's LAN address. Any server: everything read here is cluster
-    state. See docs/secrets-architecture.md on why this is node 1's address
-    today and why that is a known, accepted gap until Phase 7.
+    state. It is one node's own address because nothing floats in front of the
+    apiserver - see docs/secrets-architecture.md, "Known gap: no VIP in front
+    of the apiserver".
 
 .PARAMETER DataDiskSizeGB
-    What Phase 1 attached, so 3b.2's mount can be recognised as the data disk
-    rather than as the root filesystem. A *description* of the hardware, not a
-    choice - the same parameter Initialize-NodeStorage.ps1 takes, and it has to
-    match what was passed there.
+    What Provision 0 attached, so the data disk's mount can be recognised as
+    that disk rather than as the root filesystem. A *description* of the
+    hardware, not a choice - the same parameter Initialize-NodeStorage.ps1
+    takes, and it has to match what was passed there.
 
 .EXAMPLE
     .\Test-ClusterPlatform.ps1 -IPAddress 192.0.2.21 -SshPrivateKeyPath ~\.ssh\id_ed25519
@@ -111,15 +117,15 @@ Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot '..\lib\AerieOperatorMaps.ps1')
 . (Join-Path $PSScriptRoot '..\lib\AerieFluxSources.ps1')
 
-# The mount 3b.2 creates and 3b.11 configures Longhorn to use. Named once:
-# these two steps agreeing is the whole point of the pair, so a literal in two
-# places is a way for them to stop agreeing.
+# The mount Provision 5 creates for the data disk and Longhorn is configured to
+# use. Named once: those two agreeing is the whole point of the pair, so a
+# literal in two places is a way for them to stop agreeing.
 $MountPoint = '/var/lib/longhorn'
 
-# Every HelmRelease this phase installs, as (namespace, name). Enumerated
-# rather than derived from "whatever is in the cluster": a release that was
-# never created is the failure most worth catching, and a set built from the
-# cluster's own answer can never notice something missing from it.
+# Every HelmRelease the platform services install, as (namespace, name).
+# Enumerated rather than derived from "whatever is in the cluster": a release
+# that was never created is the failure most worth catching, and a set built
+# from the cluster's own answer can never notice something missing from it.
 $ExpectedReleases = @(
     @{ Namespace = 'external-secrets'; Name = 'external-secrets'; Step = '3b.4' }
     @{ Namespace = 'cert-manager'; Name = 'cert-manager'; Step = '3b.7' }
@@ -130,7 +136,7 @@ $ExpectedReleases = @(
 )
 
 # The CRDs each controller has to have registered before the objects under
-# config/ can even be applied - the two-layer split's whole premise (3b.3).
+# config/ can even be applied - the two-layer split's whole premise.
 $ExpectedCrds = @(
     @{ Name = 'externalsecrets.external-secrets.io'; Step = '3b.4'; Why = 'External Secrets Operator' }
     @{ Name = 'clustersecretstores.external-secrets.io'; Step = '3b.4'; Why = 'External Secrets Operator' }
@@ -140,12 +146,13 @@ $ExpectedCrds = @(
     @{ Name = 'clusters.postgresql.cnpg.io'; Step = '3b.12'; Why = 'CloudNativePG' }
 )
 
-# The two flags 3a.4 exists to justify, read back off the running Deployment
-# rather than off the manifest. The manifest sets them as chart *values*; what
-# this proves is that they arrived as process arguments, which is the only
-# thing that distinguishes "configured" from "typed into a key the chart never
-# read" - and the symptom of the latter is indistinguishable from the
-# split-horizon failure they were set to fix.
+# The DNS-01 resolver flags that
+# deploy/cluster/infrastructure/controllers/cert-manager.yaml explains, read
+# back off the running Deployment rather than off the manifest. The manifest
+# sets them as chart *values*; what this proves is that they arrived as process
+# arguments, which is the only thing that distinguishes "configured" from
+# "typed into a key the chart never read" - and the symptom of the latter is
+# indistinguishable from the split-horizon failure they were set to fix.
 $ExpectedCertManagerArgs = @(
     '--dns01-recursive-nameservers-only'
     '--dns01-recursive-nameservers='
@@ -210,7 +217,7 @@ function Get-Items {
         Every call site wraps this in @( ), and has to: PowerShell unrolls a
         collection written to the pipeline, so a list holding exactly one item
         arrives at the caller as a scalar and its `.Count` then fails under
-        Set-StrictMode - on a phase that installs one of most things. The
+        Set-StrictMode - on a platform that installs one of most things. The
         comma operator is the other fix for that and is deliberately *not*
         used here, because the two do not compose: `,@()` returned into an
         `@( )` yields a one-element array holding an empty one, so a cluster
@@ -386,8 +393,8 @@ function Add-Check {
         merely unreachable. Warn exists for the things that are genuinely
         advisory - an ICMP reply, which a firewall may legitimately swallow
         while the service underneath is perfectly healthy; drift that is
-        expected to be repaired on the next reconciliation; and 3b.13's report
-        of which values were too indistinct to grep for, where the check did
+        expected to be repaired on the next reconciliation; and the report of
+        which values were too indistinct to grep for, where the check did
         run and this installation's own values narrowed what it could cover.
     #>
     param(
@@ -442,7 +449,7 @@ function Invoke-TlsProbe {
         and the status line it answers a plain GET with.
 
     .DESCRIPTION
-        3b.9 and 3b.10's exit criteria are `curl -k https://${INGRESS_VIP}` and
+        By hand, the ingress checks are `curl -k https://${INGRESS_VIP}` and
         `openssl s_client -connect ${INGRESS_VIP}:443 -servername
         status.${DOMAIN}`. Neither binary is on a Windows runner by default, and
         the interesting half of both is one connection's worth of information,
@@ -450,9 +457,9 @@ function Invoke-TlsProbe {
 
         -ServerName is sent as SNI and as the Host header while the connection
         is made to an *address*, which is deliberate and is the same thing
-        `-servername` does: no DNS anywhere in this phase points at the VIP -
-        that is Phase 7 - so a check that resolved the name would be testing
-        the internal view of the zone rather than the cluster.
+        `-servername` does: nothing this gate covers points DNS at the VIP, so a
+        check that resolved the name would be testing your network's view of
+        the zone rather than the cluster.
 
         Certificate validation is accepted unconditionally. The certificate is
         the subject of the check, not a precondition of it: a staging
@@ -620,7 +627,7 @@ try {
     }
 
     if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
-        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Phase 1 baked into the node.')
+        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Provision 0 baked into the node.')
     }
     if ($SshPrivateKeyPath -and -not $SshPrivateKey -and -not (Test-Path $SshPrivateKeyPath -PathType Leaf)) {
         $failures.Add("SSH private key not found at '$SshPrivateKeyPath'.")
@@ -648,7 +655,7 @@ try {
     if ($failures.Count -gt 0) {
         # The one place this file throws rather than recording a failure:
         # without a channel to the cluster there is nothing to be partially
-        # right about, and a table of twelve identical "could not connect"
+        # right about, and a table full of identical "could not connect"
         # rows is noise wearing the shape of a report.
         $detail = ($failures | ForEach-Object { "  - $_" }) -join "`n"
         throw "Preflight failed with $($failures.Count) problem(s):`n$detail"
@@ -675,7 +682,7 @@ try {
     #
     # Every command that asks for a type falls back to `echo {}`, so a cluster
     # missing a CRD answers "no items" instead of killing the probe - which is
-    # the difference between this reporting eleven results and one error.
+    # the difference between this reporting every result and one error.
     # `-o json` throughout rather than jsonpath or custom-columns: the parsing
     # happens here, where a shape that is not what was expected can be reported
     # as such instead of silently yielding an empty string. That is a rule with
@@ -771,9 +778,8 @@ try {
     Write-Stage 'Cluster'
     # ---------------------------------------------------------------- #
 
-    # --- The cluster itself. Not one of the twelve steps; the thing all
-    # --- twelve are about. The cluster plan's Verification section asks for it
-    # --- once per phase, and every check below is meaningless without it.
+    # --- The cluster itself. Not one of the platform services; the thing all
+    # --- of them run on, and every check below is meaningless without it.
     $nodes = @(Get-Items $nodeList)
     if ($nodes.Count -eq 0) {
         Add-Check -Step 'cluster' -Name 'Nodes Ready' -Status 'Fail' -Detail 'the apiserver reported no nodes at all'
@@ -792,8 +798,8 @@ try {
     }
 
     # --- 3b.1 ---------------------------------------------------------
-    # Exit: `kubectl -n flux-system get cm aerie-cluster-config -o yaml` lists
-    # all seven keys. The key list comes from the same committed map
+    # Passes when: `kubectl -n flux-system get cm aerie-cluster-config -o yaml`
+    # lists every required key. The key list comes from the same committed map
     # Set-ClusterConfig.ps1 renders from, so adding a key there makes this gate
     # require it without either file being edited.
     $configData = Get-Field $clusterConfig 'data'
@@ -839,10 +845,9 @@ try {
     # which reads like a broken dependency and is usually a roll-out in flight.
     # Without this line the operator debugs the wrong thing.
     #
-    # It earns its place as a check rather than a diagnostic, though: 3b.3's
-    # exit criterion is that the cluster matches the tree, and three Ready
-    # Kustomizations all pinned to last week's commit satisfy every other
-    # assertion in this file.
+    # It earns its place as a check rather than a diagnostic, though: the
+    # cluster has to match the tree, and three Ready Kustomizations all pinned
+    # to last week's commit satisfy every other assertion in this file.
     #
     # Each layer is compared to the source its own spec.sourceRef names, not to
     # one GitRepository called flux-system: an installation that reads the
@@ -882,8 +887,8 @@ try {
     }
 
     # Anything Flux is managing that this file does not know about. A Warn, not
-    # a failure: Phases 4-8 add releases, and a gate that fails on the next
-    # phase's work is a gate that gets edited out. What it catches is the
+    # a failure: later layers add releases, and a gate that fails on the next
+    # layer's work is a gate that gets edited out. What it catches is the
     # opposite case - something installed by hand, which is the one thing that
     # cannot be rebuilt from this repository.
     $unexpectedReleases = @($helmReleases | Where-Object {
@@ -893,14 +898,14 @@ try {
                 })
         } | ForEach-Object { "$(Get-Path $_ 'metadata.namespace')/$(Get-Path $_ 'metadata.name')" })
     if ($unexpectedReleases.Count -gt 0) {
-        Add-Check -Step 'extra' -Name 'HelmReleases beyond Phase 3' -Status 'Warn' -Detail ($unexpectedReleases -join ', ')
+        Add-Check -Step 'extra' -Name 'HelmReleases beyond the platform gate' -Status 'Warn' -Detail ($unexpectedReleases -join ', ')
     }
 
     # --- 3b.5 ---------------------------------------------------------
-    # Exit: the store reports Ready=True. Which is cheap, and the manifest says
-    # so at length: static credentials are validated by being *retrieved*,
-    # never by calling AWS, so an expired key or a tree seeded into another
-    # region both report Ready. The one thing Ready does prove that is worth
+    # Passes when: the store reports Ready=True. Which is cheap, and the
+    # manifest says so at length: static credentials are validated by being
+    # *retrieved*, never by calling AWS, so an expired key or a tree seeded into
+    # another region both report Ready. The one thing Ready does prove that is worth
     # asserting separately is below it - that both secretRefs name a namespace.
     $store = $secretStores | Where-Object { (Get-Path $_ 'metadata.name') -eq 'aerie-secrets' } | Select-Object -First 1
     if (Add-ObjectReadyCheck -Step '3b.5' -Name 'ClusterSecretStore aerie-secrets' -Object $store) {
@@ -919,8 +924,8 @@ try {
     }
 
     # --- 3b.6 ---------------------------------------------------------
-    # Exit: every ExternalSecret reports SecretSynced. The expected set comes
-    # from parameters.json - the same file New-ExternalSecrets.ps1 generates
+    # Passes when: every ExternalSecret reports SecretSynced. The expected set
+    # comes from parameters.json - the same file New-ExternalSecrets.ps1 generates
     # the manifests from - so a parameter that gained a `kubernetes` block and
     # never got a manifest fails here as a missing object rather than as
     # nothing at all.
@@ -928,8 +933,8 @@ try {
     foreach ($parameter in @(Get-Field $parameters 'parameters' | Where-Object { $_ })) {
         $kubernetes = Get-Field $parameter 'kubernetes'
         if ($null -eq $kubernetes) { continue }
-        # Only what this phase creates. Phases 4, 5 and 8 add their own, and
-        # this gate is Phase 3's.
+        # `phase` is a tag in parameters.json: 3 marks the Secrets the platform
+        # layers consume. Secrets tagged otherwise belong to later layers.
         if ([int](Get-Field $parameter 'phase') -ne 3) { continue }
         # 'kubernetes' is one block or an array of them - one value landing in
         # more than one namespace, which registry/pull-token does: the kubelet
@@ -977,7 +982,7 @@ try {
         }
     }
 
-    # Anything syncing that this phase did not ask for, held to the same bar -
+    # Anything syncing that the list above did not ask for, held to the same bar -
     # an ExternalSecret in SecretSyncError takes infra-config's Ready condition
     # down with it whether or not this gate expected the object.
     #
@@ -1030,7 +1035,7 @@ try {
         $missingArgs = @($ExpectedCertManagerArgs | Where-Object { $flag = $_; -not ($controllerArgs | Where-Object { $_.StartsWith($flag) }) })
         if ($missingArgs.Count -gt 0) {
             Add-Check -Step '3b.7' -Name 'DNS-01 uses public resolvers' -Status 'Fail' `
-                -Detail "$($missingArgs -join ', ') is not on the controller's command line. The propagation self-check will resolve through CoreDNS to pfSense, which answers authoritatively for the internal view of the zone and never returns the public TXT - reported as a hung order that reads like a Route53 failure"
+                -Detail "$($missingArgs -join ', ') is not on the controller's command line. The propagation self-check will resolve through CoreDNS to your network's resolver, which may answer for an internal view of the zone and never return the public TXT - reported as a hung order that reads like a Route53 failure"
         }
         else {
             Add-Check -Step '3b.7' -Name 'DNS-01 uses public resolvers' -Status 'Pass' -Detail (($controllerArgs | Where-Object { $_ -like '--dns01*' }) -join ' ')
@@ -1054,7 +1059,7 @@ try {
     }
 
     # --- 3b.9 ---------------------------------------------------------
-    # Exit: the Service shows EXTERNAL-IP = ${INGRESS_VIP}. `status`, not
+    # Passes when: the Service shows EXTERNAL-IP = ${INGRESS_VIP}. `status`, not
     # `spec`: the address is assigned by the cloud provider and published in
     # status, and a Service whose status is empty is exactly the failure the
     # manifest's long note describes - the VIP answers ARP, kube-proxy programs
@@ -1084,7 +1089,7 @@ try {
     # The annotation, not spec.loadBalancerIP. Both end at the same place; only
     # this one is present in every render, which is what closes the window
     # where kube-vip sees an address-less Service and dies before it patches
-    # status. Diagnosed on 2026-08-16 and recorded in the manifest.
+    # status. The manifest records how that failure presents.
     $annotation = [string](Get-MapValue (Get-Path $traefikService 'metadata.annotations') 'kube-vip.io/loadbalancerIPs')
     if ($null -ne $ingressVip -and $annotation -eq $ingressVip) {
         Add-Check -Step '3b.9' -Name 'Traefik Service carries the VIP annotation' -Status 'Pass' -Detail 'kube-vip.io/loadbalancerIPs'
@@ -1115,7 +1120,7 @@ try {
         }
         else {
             Add-Check -Step '3b.10' -Name 'Wildcard is issued by production' -Status 'Fail' `
-                -Detail "issuerRef is '$issuerName'. This is the one deliberate stop in 3b: diagnose against staging, then change that one word to letsencrypt-prod and commit"
+                -Detail "issuerRef is '$issuerName'. Staging comes first: diagnose against staging, then change that one word to letsencrypt-prod and commit"
         }
 
         $dnsNames = @(Get-Path $certificate 'spec.dnsNames' | Where-Object { $_ })
@@ -1227,9 +1232,9 @@ try {
         }
     }
 
-    # Exit: each disk schedulable at the data disk's capacity - which is what
-    # actually proves 3b.2 worked, more than `df` does, because it is Longhorn
-    # rather than the shell reporting what it found.
+    # Passes when: each disk is schedulable at the data disk's capacity - which
+    # is what actually proves the mount worked, more than `df` does, because it
+    # is Longhorn rather than the shell reporting what it found.
     $capacityFloor = [int64]$DataDiskSizeGB * 1GB * (100 - $SizeTolerancePercent - 5) / 100
     if ($longhornNodes.Count -eq 0) {
         Add-Check -Step '3b.11' -Name 'Longhorn node disks' -Status 'Fail' -Detail 'no nodes.longhorn.io objects - the manager has not registered any node'
@@ -1278,8 +1283,9 @@ try {
     # ---------------------------------------------------------------- #
 
     # Every node the cluster reports, not the one this run was pointed at.
-    # 3b.2 is per-node work - a mounted disk is not shared through etcd - so a
-    # gate that asks one node has checked one third of the property.
+    # Mounting the data disk is per-node work - a mount is not shared through
+    # etcd - so a gate that asks one node has checked only that node's share of
+    # the property.
     $nodeAddresses = @()
     foreach ($node in $nodes) {
         $address = @(Get-Path $node 'status.addresses' | Where-Object { (Get-Field $_ 'type') -eq 'InternalIP' } | Select-Object -First 1)
@@ -1346,8 +1352,8 @@ try {
         }
     }
 
-    # Exit: `ip addr show ${NODE_INTERFACE}` on the elected leader shows the
-    # VIP. Asked of every node rather than of a Lease, which is the stronger
+    # Passes when: `ip addr show ${NODE_INTERFACE}` on the elected leader shows
+    # the VIP. Asked of every node rather than of a Lease, which is the stronger
     # form of the same question: exactly one node may answer ARP for it, and
     # two that do is an address conflict that presents as intermittent packet
     # loss rather than as anything a controller reports.
@@ -1397,18 +1403,19 @@ try {
 
             if (-not $tls.Connected) {
                 Add-Check -Step '3b.9' -Name 'Traefik answers on the VIP' -Status 'Fail' `
-                    -Detail "${ingressVip}:443 - $($tls.Error). A refused connection with every object Ready is the kube-proxy-has-no-rules failure 3b.9's manifest documents: check the Service's published address above"
+                    -Detail "${ingressVip}:443 - $($tls.Error). A refused connection with every object Ready is the kube-proxy-has-no-rules failure that deploy/cluster/infrastructure/config/traefik-helmchartconfig.yaml documents: check the published address of the Service above"
                 Add-Check -Step '3b.10' -Name 'Served certificate is the production wildcard' -Status 'Fail' -Detail 'no TLS handshake, so nothing was served to inspect'
             }
             else {
                 # Any HTTP status is a pass here, and the reasoning is worth
-                # stating: 404 is the correct answer *today*, with no routes
-                # defined, and Phase 5 makes it a 200 or a redirect without
-                # anything having regressed. What is being proven is that the
-                # VIP reaches Traefik and Traefik speaks HTTP over TLS on it.
+                # stating: 404 is the right answer with no routes defined, and
+                # once something defines routes it becomes a 200 or a redirect
+                # without anything having regressed. What is being proven is
+                # that the VIP reaches Traefik and Traefik speaks HTTP over TLS
+                # on it.
                 if ($tls.StatusLine -match '^HTTP/1\.[01] (\d{3})') {
                     $code = $Matches[1]
-                    $note = if ($code -eq '404') { '404, the correct answer with no routes defined' } else { "$code - Traefik is routing, which from Phase 5 on is expected" }
+                    $note = if ($code -eq '404') { '404, the correct answer with no routes defined' } else { "$code - Traefik is routing" }
                     Add-Check -Step '3b.9' -Name 'Traefik answers on the VIP' -Status 'Pass' -Detail $note
                 }
                 else {
@@ -1427,10 +1434,10 @@ try {
 
                     # Let's Encrypt's staging hierarchy carries (STAGING) in
                     # the issuer's own CN and O, which is the whole reason the
-                    # exit criterion reads the issuer rather than just checking
-                    # that a name matched.
+                    # check reads the issuer rather than just checking that a
+                    # name matched.
                     if ($issuer -match 'STAGING') {
-                        $problems.Add("issued by the Let's Encrypt *staging* hierarchy ($issuer) - the 3b.10 flip to letsencrypt-prod has not taken effect")
+                        $problems.Add("issued by the Let's Encrypt *staging* hierarchy ($issuer) - the change to letsencrypt-prod has not taken effect")
                     }
                     elseif ($issuer -notmatch "Let's Encrypt") {
                         $problems.Add("issued by '$issuer' - if that is TRAEFIK DEFAULT CERT, the TLSStore is not serving the wildcard")
@@ -1454,12 +1461,11 @@ try {
     Write-Stage 'Portability'
     # ---------------------------------------------------------------- #
 
-    # The cluster plan's Verification section: no phase is done if a second
-    # operator could not run it on their own hardware. 3b.13 asks for the grep
-    # explicitly - the base domain, any LAN address, the VIP - and this is the
-    # only place it can honestly be made, because it needs the repository and
-    # this installation's actual values at the same time. ci.yml carries the
-    # half that needs neither: no IPv4 literal anywhere under deploy/.
+    # docs/ethos.md: nothing in this repository may be true of exactly one
+    # installation. The grep for the base domain, any LAN address and the VIP
+    # can only honestly be made here, because it needs the repository and this
+    # installation's actual values at the same time. `make portability` carries
+    # the half that needs neither: no IPv4 literal anywhere under deploy/.
     #
     # Which keys this can honestly grep for is decided from the *values*, not
     # from a list of key names kept here. A value that is nothing but letters
@@ -1474,9 +1480,9 @@ try {
     # perfectly matchable at one that called it 'aerie-media'; a list of key
     # names committed here would bake the first operator's answer into a
     # structural file, which is the exact move docs/ethos.md exists to stop.
-    # NODE_INTERFACE and LONGHORN_REPLICA_COUNT used to be excluded by name for
-    # this reason and no longer need to be - 'eth0' appears nowhere under
-    # deploy/, and '2' is caught by the length floor below.
+    # Neither NODE_INTERFACE nor LONGHORN_REPLICA_COUNT needs excluding by
+    # name: 'eth0' appears nowhere under deploy/, and '2' is caught by the
+    # length floor below.
     #
     # Nothing is skipped silently: whatever could not be grepped for is warned
     # about with the reason, because a check that quietly shrinks is worse than
@@ -1581,7 +1587,7 @@ if ($failed -gt 0) {
 if ($env:GITHUB_STEP_SUMMARY) {
     $tick = [char]0x60
     $lines = @(
-        "## Phase 3 platform gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
+        "## Platform gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
         ''
         "$passed passed, $warned warning(s), $failed failed, against $tick$IPAddress$tick in ${elapsed} min."
         ''
@@ -1597,24 +1603,23 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The cluster plan, Phase 3b.13. Read-only: this run changed nothing._'
+        '_Read-only: this run changed nothing._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
 
 Write-Host ''
 if ($failed -gt 0) {
-    Write-Host "Phase 3 platform gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host 'Nothing was changed. Every failure above names the step it belongs to; the cluster plan Phase 3b has the reasoning for each.'
+    Write-Host "Platform gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
+    Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 
-Write-Host "Phase 3 platform gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
+Write-Host "Platform gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
 if ($warned -gt 0) {
     Write-Host "$warned advisory warning(s) above - they do not fail the gate, and each says why."
 }
 Write-Host ''
-Write-Host 'Every *Exit* criterion in the cluster plan Phase 3b.1-3b.12 has been asserted against this'
-Write-Host 'cluster, from a LAN client where that is what the criterion means. Re-run this after a node'
-Write-Host 'rebuild or a restore; it is read-only and safe at any time.'
+Write-Host 'Every check has been asserted against this cluster, the ingress ones from a LAN client.'
+Write-Host 'Re-run this after a node rebuild or a restore; it is read-only and safe at any time.'
 exit 0
