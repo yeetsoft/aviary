@@ -1,17 +1,19 @@
 <#
 .SYNOPSIS
-    Asserts every *Exit* criterion of the cluster plan Phase 8b in one run,
-    the same shape scripts/k3s/Test-ClusterPlatform.ps1 established for Phase
-    3b.13 and Test-Cutover.ps1 continued for 7c.11. "Phase 8 is done" as a
-    command rather than as a memory.
+    Asserts in one run that every backup path works, in the shape of
+    scripts/k3s/Test-ClusterPlatform.ps1 and scripts/k3s/Test-Cutover.ps1.
+    "Backups work" as a command rather than as a memory.
 
 .DESCRIPTION
-    Phase 8b.16. Three backup paths, one alert family, and the handful of
+    Three backup paths, one alert family, and the handful of
     facts that make each of them true rather than configured.
 
-    Same three properties every gate before it states and relies on:
+    Step ids such as `8b.9` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
-    **It does not stop at the first failure.** A table of sixteen findings is
+    Same three properties every gate in this folder states and relies on:
+
+    **It does not stop at the first failure.** A table of findings is
     worth more than the first one, and nothing here changes the cluster.
 
     **A check it cannot evaluate is a failure, not a skip.** An absent object,
@@ -27,8 +29,10 @@
     ConfigMap. Nothing here is a number to remember to pass.
 
     **The one exception to read-only, and it is deliberate.** Two of this
-    phase's exit criteria - that `cutover-final` is still in both restic
-    repositories, and that the newest snapshot in each holds every dump the
+    gate's checks - that both restic repositories agree on holding a
+    `cutover-final` snapshot, a last copy of what ran before the cluster
+    (docs/disaster-recovery.md, "The pre-cutover archive"; a fresh install has
+    none and passes), and that the newest snapshot in each holds every dump the
     backup role currently owns, plus the parameter export - cannot be
     answered by reading Kubernetes objects. They need `restic` run against
     both repositories with the repository password, and nothing long-lived in
@@ -39,7 +43,7 @@
     way the nightly backup does, replaces its command with three read-only
     restic calls, reads its log and deletes it. It runs `snapshots`, `ls` and
     `dump`: no `backup`, no `forget`, no `prune`, and nothing that takes an
-    exclusive lock. The alternative was to report two of the phase's most
+    exclusive lock. The alternative was to report two of the gate's most
     important facts as unprovable, which is worse.
 
     Stages:
@@ -48,8 +52,8 @@
       2. Probe       - one round trip collects every Kubernetes object and the
                        Prometheus rules the checks below reason about.
       3. Restic      - the one Job above, created, read and deleted.
-      4. Checks      - 8a.3 and 8b.1-8b.13, evaluated against that snapshot.
-      5. Portability - this phase's own per-installation values, against deploy/.
+      4. Checks      - every check below, evaluated against that snapshot.
+      5. Portability - the backup tier's own per-installation values, against deploy/.
       6. Report      - one table, one exit code.
 
 .PARAMETER IPAddress
@@ -108,7 +112,7 @@ Set-StrictMode -Version Latest
 $BackupMaxAgeHours = 36
 $VerifyMaxAgeDays = 10
 
-# 8a.3's label, and the class whose PVCs define the set it must equal.
+# The label the critical volumes carry, and the class whose PVCs define the set it must equal.
 $CriticalVolumeLabel = 'recurring-job-group.longhorn.io/aerie-critical'
 $CriticalStorageClass = 'longhorn-r3'
 
@@ -209,7 +213,7 @@ function ConvertTo-UtcDateTime {
         One Kubernetes timestamp as a UTC [DateTime], whatever shape
         ConvertFrom-Json handed it back in - or $null if it is not a timestamp
         at all. A function rather than a cast because a [string] cast drops
-        the zone, so a four-hour-old backup read as new west of UTC.
+        the zone, so a four-hour-old backup would read as new west of UTC.
     #>
     param([Parameter(Mandatory)][AllowNull()]$Value)
 
@@ -233,7 +237,8 @@ function Add-CronJobAgeCheck {
     <#
     .SYNOPSIS
         One CronJob's newest successful run is younger than its own alert
-        threshold - the manual form of 8b.11's staleness rules, and the thing
+        threshold - the manual form of the staleness rules in
+        deploy/cluster/observability/config/alerts/backup.yaml, and the thing
         that catches a rule which is silently absent().
     #>
     param(
@@ -244,7 +249,7 @@ function Add-CronJobAgeCheck {
         [Parameter(Mandatory)][DateTime]$NowUtc
     )
     if ($null -eq $CronJob) {
-        Add-Check -Step $Step -Name $Name -Status 'Fail' -Detail 'CronJob not found - nothing is running this backup, and 8b.11 absent() sibling should be firing'
+        Add-Check -Step $Step -Name $Name -Status 'Fail' -Detail 'CronJob not found - nothing is running this backup, and the alert for its absence should be firing'
         return
     }
     if ((Get-Path $CronJob 'spec.suspend') -eq $true) {
@@ -494,7 +499,7 @@ echo "--- resticend"
         # more, it lands in front of the base64 *text*, where `base64 -d`
         # answers 'invalid input', decodes nothing, and kubectl reports the
         # downstream symptom - 'no objects passed to create' - with the cause
-        # on a different stream. That is exactly how this gate failed. The
+        # on a different stream. That is how a BOM fails here. The
         # filter keeps only the base64 alphabet, so a BOM, a CR, an LF, or the
         # interleaved NULs of a UTF-16 conversion are all deleted without any
         # of them having to be anticipated by name. Same trick, same reasoning
@@ -556,12 +561,10 @@ echo "--- resticend"
         )) {
         # An absent object and an object with no Ready condition are both
         # failures, but they are different failures and the message says
-        # which. The first time this gate ran, this check failed against an
-        # ExternalSecret that `kubectl` reported as SecretSynced thirty
-        # seconds later and has reported as SecretSynced on every run since -
-        # so what the probe saw was either an empty `{}` from the `||`
-        # fallback or an object mid-write, and 'no Ready condition' could not
-        # tell those apart. It can now.
+        # which. An ExternalSecret that kubectl reports as SecretSynced
+        # moments later can still fail this check, because what the probe saw
+        # was either an empty `{}` from the `||` fallback or an object
+        # mid-write, and 'no Ready condition' alone cannot tell those apart.
         $ready = Get-Condition $es.Object 'Ready'
         if ((Get-Field $ready 'status') -eq 'True' -and (Get-Field $ready 'reason') -eq 'SecretSynced') {
             Add-Check -Step $es.Step -Name $es.Name -Status 'Pass' -Detail (Format-Condition $ready -MaxLength 60)
@@ -574,8 +577,8 @@ echo "--- resticend"
         }
 
         # The expected key set is derived from parameters.json, never listed
-        # here - 4b.11's rule. A fourth key added there and not synced is a
-        # failure; a key synced that nothing declares is one too.
+        # here, so the two cannot drift. A fourth key added there and not
+        # synced is a failure; a key synced that nothing declares is one too.
         $expectedKeys = @(
             foreach ($p in $parameters.parameters) {
                 $kb = $p.PSObject.Properties['kubernetes']
@@ -597,7 +600,8 @@ echo "--- resticend"
     }
 
     # -- 8b.5 / 8b.8 / 8b.10: the three backup CronJobs, each against its own
-    #    alert threshold. This is the manual form of 8b.11's rules and the
+    #    alert threshold. This is the manual form of the staleness rules in
+    #    deploy/cluster/observability/config/alerts/backup.yaml and the
     #    thing that catches a rule which is silently absent().
     function Find-CronJob {
         param([string]$Namespace, [string]$Name)
@@ -633,8 +637,8 @@ echo "--- resticend"
     }
 
     # -- 8b.9: the backup target, read off the BackupTarget CR rather than
-    #    settings.longhorn.io - 8b.9's own correction, because the setting is
-    #    the input and the CR is what Longhorn actually resolved.
+    #    settings.longhorn.io, because the setting is the input and the CR is
+    #    what Longhorn actually resolved.
     $targetUrl = [string](Get-Path $backupTarget 'spec.backupTargetURL')
     $targetSecret = [string](Get-Path $backupTarget 'spec.credentialSecret')
     $expectedBucket = if ($configData) { [string](Get-Field $configData 'LONGHORN_BACKUP_BUCKET') } else { '' }
@@ -653,24 +657,26 @@ echo "--- resticend"
         Add-Check -Step '8b.9' -Name 'Backup target reachable' -Status 'Fail' -Detail 'status.available is not true - Longhorn cannot list the bucket, and every recurring backup silently does nothing'
     }
 
-    # Finding 1's whole argument rests on this one setting, and Longhorn
+    # fsfreeze is what makes a snapshot of a live SQLite database
+    # filesystem-consistent (see freezeFilesystemForSnapshot in
+    # deploy/cluster/infrastructure/controllers/longhorn.yaml), and Longhorn
     # swallows a bad value. The v1 data engine scopes it as {"v1":"true"},
-    # which is Longhorn's own shape and not drift - 8b.9 found that.
+    # which is Longhorn's own shape and not drift.
     $freezeValue = [string](Get-Field $freezeSetting 'value')
     if ($freezeValue -match '"v1"\s*:\s*"true"' -or $freezeValue -eq 'true') {
         Add-Check -Step '8b.9' -Name 'freeze-filesystem-for-snapshot' -Status 'Pass' -Detail $freezeValue
     }
     else {
-        Add-Check -Step '8b.9' -Name 'freeze-filesystem-for-snapshot' -Status 'Fail' -Detail "reads [$freezeValue] - without fsfreeze these snapshots are crash-consistent, and finding 1's argument for backing up SQLite this way does not hold"
+        Add-Check -Step '8b.9' -Name 'freeze-filesystem-for-snapshot' -Status 'Fail' -Detail "reads [$freezeValue] - without fsfreeze these snapshots are only crash-consistent, so a snapshot of a live SQLite database is not filesystem-consistent"
     }
 
-    # -- 8b.10: the hand-made Secret is gone. Otherwise the kind of cleanup
-    #    that gets half-done.
+    # -- 8b.10: the hand-made restic Secret is gone, so a half-done cleanup
+    #    does not leave a second copy of the credential behind.
     if ($restoreSecretRaw -eq 'none' -or [string]::IsNullOrWhiteSpace($restoreSecretRaw)) {
         Add-Check -Step '8b.10' -Name 'aerie-pg-restore-restic is gone' -Status 'Pass' -Detail 'not found, as intended'
     }
     else {
-        Add-Check -Step '8b.10' -Name 'aerie-pg-restore-restic is gone' -Status 'Fail' -Detail "still exists ($restoreSecretRaw) - run the restore Job against the 'restic' Secret once, then delete it (8b.10, in that order)"
+        Add-Check -Step '8b.10' -Name 'aerie-pg-restore-restic is gone' -Status 'Fail' -Detail "still exists ($restoreSecretRaw) - a hand-made copy of the restic credential that nothing in this repository reads. Prove a restore with the 'restic' Secret first (docs/disaster-recovery.md), then delete it"
     }
 
     # -- 8b.11: every rule loaded, and inactive rather than unknown. `inactive`
@@ -811,7 +817,7 @@ echo "--- resticend"
                 }
             }
 
-            # 8b.7: the export is only an answer if it captured the tree. The
+            # -- 8b.7: the export is only an answer if it captured the tree. The
             # expectation is the count of required parameters in
             # parameters.json - the two optional ones may legitimately not be
             # seeded, so this is a floor rather than an equality.
@@ -833,12 +839,11 @@ echo "--- resticend"
     Write-Stage 'Portability'
     # ---------------------------------------------------------------- #
 
-    # No per-installation value is written into the tree. Scoped here to this
-    # phase's own values -
-    # LONGHORN_BACKUP_BUCKET, the restic repository string and SHARE_HOST are
-    # per-installation and new here, so nothing upstream has ever grepped for
-    # them. DOMAIN and the VIP are Test-ClusterPlatform.ps1's, deliberately not
-    # repeated.
+    # No per-installation value is written into the tree. Scoped here to the
+    # backup tier's own values - LONGHORN_BACKUP_BUCKET, the restic
+    # repository string and SHARE_HOST are per-installation, and no other
+    # gate looks for these three values. DOMAIN and the VIP are
+    # Test-ClusterPlatform.ps1's, deliberately not repeated.
     $deployFiles = @(Get-ChildItem -Path $DeployPath -Recurse -File)
     $deployRoot = (Resolve-Path $DeployPath).Path
     foreach ($key in @('LONGHORN_BACKUP_BUCKET', 'RESTIC_S3_REPOSITORY', 'SHARE_HOST')) {
@@ -891,7 +896,7 @@ if ($failed -gt 0) {
 if ($env:GITHUB_STEP_SUMMARY) {
     $tick = [char]0x60
     $lines = @(
-        "## Phase 8 backup gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
+        "## Backup gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
         ''
         "$passed passed, $warned warning(s), $failed failed, against $tick$IPAddress$tick in ${elapsed} min."
         ''
@@ -905,19 +910,19 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The cluster plan, Phase 8b.16. Read-only except for one short-lived Job that runs three read-only restic commands._'
+        '_Read-only except for one short-lived Job that runs three read-only restic commands._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
 
 Write-Host ''
 if ($failed -gt 0) {
-    Write-Host "Phase 8 backup gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
+    Write-Host "Backup gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
     Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 
-Write-Host "Phase 8 backup gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
+Write-Host "Backup gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
 if ($warned -gt 0) {
     Write-Host "$warned advisory warning(s) above - they do not fail the gate, and each says why."
 }
