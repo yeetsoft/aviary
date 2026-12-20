@@ -1,13 +1,13 @@
-# The cluster plan Phase 4b.4 - the Barman Cloud Plugin, CNPG's WAL archiving
-# and base-backup path since the in-tree barmanObjectStore API was deprecated
-# in operator 1.26.
+# The Barman Cloud Plugin, CNPG's WAL archiving and base-backup path since the
+# in-tree barmanObjectStore API was deprecated in operator 1.26.
 #
 # Layer 1, alongside ./cloudnative-pg.yaml, for the same reason every other
 # component in this directory sits here: it registers a CRD -
-# objectstores.barmancloud.cnpg.io - that 4b.5's ObjectStore is an instance of,
-# and the two-layer split (../../infrastructure.yaml) puts types before
-# instances. infra-controllers' wait: true is what makes 4b.5 open against a
-# cluster that already understands the noun.
+# objectstores.barmancloud.cnpg.io - that the ObjectStore in
+# ../../data/cluster/objectstore.yaml is an instance of, and the two-layer split
+# (../../infrastructure.yaml) puts types before instances. infra-controllers'
+# wait: true is what makes that ObjectStore open against a cluster that
+# already understands the noun.
 #
 # Deliberately in cnpg-system, not a namespace of its own: the plugin has to
 # run in the operator's own namespace to be reachable over the gRPC channel
@@ -57,19 +57,20 @@ spec:
     cleanupOnFail: true
   values:
     # ---------------------------------------------------------------------
-    # gRPC certificates - the one thing here that depends on 3b.7
+    # gRPC certificates - the one thing here that depends on cert-manager
     # ---------------------------------------------------------------------
     # All three left at the chart default (true), written out because that
     # default is the whole reason this release can sit in layer 1 with no
     # dependsOn on cert-manager: the chart mints its own self-signed Issuer
     # and a client/server Certificate pair for the gRPC channel between the
     # operator and this plugin, through whatever ClusterIssuer/Issuer support
-    # cert-manager provides - it does not reach out to 3b.10's ACME issuer or
-    # need the wildcard. What it does need is the cert-manager CRDs and
-    # webhook 3b.7 installs, which is why 4a.1 asks for a green Phase 3 gate
-    # rather than a glance: a cert-manager that installed but is not actually
-    # healthy surfaces here as this Issuer never going Ready and the plugin
-    # Deployment never getting a serving certificate to mount.
+    # cert-manager provides - it does not reach out to the ACME issuer in
+    # ../config/cluster-issuers.yaml or need the wildcard. What it does need is
+    # the cert-manager CRDs and webhook ./cert-manager.yaml installs, which is
+    # why cert-manager has to be checked healthy rather than glanced at: a
+    # cert-manager that installed but is not actually healthy surfaces here as
+    # this Issuer never going Ready and the plugin Deployment never getting a
+    # serving certificate to mount.
     certificate:
       createIssuer: true
       createClientCertificate: true
@@ -89,13 +90,14 @@ spec:
       tag: v0.14.0
 
     # ---------------------------------------------------------------------
-    # Resources - 5b.11's sweep, same reasoning as ./cloudnative-pg.yaml
+    # Resources - same reasoning as ./cloudnative-pg.yaml
     # ---------------------------------------------------------------------
     # Chart ships resources: {}; these are its own commented-out suggestion.
-    # No CPU limit, matching the app tier's own rule - this Deployment gRPCs
-    # every WAL segment through to object storage, and throttling that at the
-    # quota period is archiving latency with no explanation. Memory limit
-    # kept: single replica, so an OOMKill is one reschedule.
+    # No CPU limit, the rule for every workload in this repository - this
+    # Deployment gRPCs every WAL segment through to object storage, and
+    # throttling that at the quota period is archiving latency with no
+    # explanation. Memory limit kept: single replica, so an OOMKill is one
+    # reschedule.
     resources:
       requests:
         cpu: 100m
@@ -117,9 +119,10 @@ spec:
 #      alone rather than writing out the default to "document" it, since
 #      writing it out is indistinguishable from a future edit that changes it.
 #
-# What Phase 4b.5 and 4b.6 depend on that is not visible above: this release
-# registers objectstores.barmancloud.cnpg.io (4b.5 is one) and the operator
-# picks up the plugin automatically once both sides' certificates are Ready -
-# nothing in cluster.yaml (4b.6) names this release directly beyond the
+# What ../../data/cluster/objectstore.yaml and ../../data/cluster/cluster.yaml
+# depend on that is not visible above: this release registers
+# objectstores.barmancloud.cnpg.io (the former is one) and the operator picks up
+# the plugin automatically once both sides' certificates are Ready - nothing in
+# cluster.yaml names this release directly beyond the
 # `barman-cloud.cloudnative-pg.io` plugin name in its own `plugins:` block.
 # ---------------------------------------------------------------------------
