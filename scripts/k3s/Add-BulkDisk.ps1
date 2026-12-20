@@ -377,7 +377,7 @@ try {
     # This script is downstream of Initialize-NodeStorage.ps1 and of Longhorn
     # itself, and both preconditions are cheap to check and expensive to
     # discover later. A node whose /var/lib/longhorn is on the root filesystem
-    # is a node that skipped step 5 of the provisioning pipeline, and adding a
+    # is a node that skipped Provision 5: Node storage, and adding a
     # second disk to it would paper over that.
     if (-not $longhornMount -or $longhornMount -eq 'none') {
         throw "/var/lib/longhorn is not a mount on $IPAddress, so this node never had provision-5-node-storage.yml run against it. The bulk disk is an addition to a prepared node, not a substitute for preparing one - run Initialize-NodeStorage.ps1 first."
@@ -763,7 +763,7 @@ try {
     # The disk tag above governs where Longhorn puts a *replica*. It does not
     # and cannot govern where Kubernetes puts a *pod*, and the longhorn-bulk
     # class's dataLocality: strict-local does not close that gap either -
-    # measured on this cluster 2026-08-25, not assumed. Under
+    # measured on a running cluster, not assumed. Under
     # WaitForFirstConsumer the scheduler chooses a node with no knowledge of
     # Longhorn disk tags (the CSI driver publishes only kubernetes.io/hostname
     # topology and no storage capacity), Longhorn is then told to place the
@@ -802,7 +802,7 @@ try {
 
     # Re-read from the node rather than trusting what was just done. This is
     # the state Longhorn and the longhorn-bulk StorageClass will actually
-    # find, and the plan's exit criterion for this step is these commands.
+    # find, and the exit criterion for this step is these commands.
     $verifyScript = @(
         'echo ''--- findmnt'''
         "findmnt -n -o SOURCE,TARGET,FSTYPE,SIZE,OPTIONS $MountPoint"

@@ -22,8 +22,8 @@ package_upgrade: true
 packages:
 __PACKAGES__
 
-# cloud-init installs the chrony client itself; pfSense is the source of
-# truth for time here (the cluster plan Phase 1) — the Hyper-V "Time
+# cloud-init installs the chrony client itself; your time server is the
+# source of truth for time here — the Hyper-V "Time
 # Synchronization" integration service is disabled separately by
 # New-AerieVM.ps1 so it can't fight this.
 ntp:
@@ -33,7 +33,7 @@ ntp:
     - __NTP_SERVER__
 
 # journald's size cap - scripts/k3s/README.md's node-settings section for why.
-# The existing three get the identical file from
+# A node already built gets the identical file from
 # scripts/k3s/Install-K3sNode.ps1's node-configuration stage, which compares
 # byte-for-byte - so keep the two in step, or every Provision 1 run on a new
 # node will rewrite a file it already agrees with. No reload needed here:

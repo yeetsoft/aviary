@@ -156,7 +156,7 @@ fi
 # One pointer per .yaml file Aviary's root resource list names, with every
 # object whose source is flux-system moved to the installation's own source
 # for Aviary. An object on any other source (site-config's aerie-site) is left
-# as it is. Aviary's own comments cite plan phases and are dropped.
+# as it is. The pointer does not carry the file's own comments.
 pointers=()
 while IFS= read -r entry; do
   case "$entry" in

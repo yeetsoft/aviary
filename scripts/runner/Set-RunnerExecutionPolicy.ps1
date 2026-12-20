@@ -21,11 +21,11 @@
     Which is why `Set-ExecutionPolicy -Scope Process` at the top of every step
     in this repository does not help: it is inside the file that will not load.
 
-    **Windows Server defaults to `RemoteSigned`, so this never appeared on the
-    first three hosts.** It appears the moment an installation adds a host
-    that is somebody's desktop. A prerequisite that only bites on the fourth
-    machine is a prerequisite that will be diagnosed from scratch on the
-    fourth machine, so it is converged here instead of documented.
+    **Windows Server defaults to `RemoteSigned`, so a Server host never meets
+    this.** It appears the moment an installation adds a host that is
+    somebody's desktop. A prerequisite that only bites on a desktop is a
+    prerequisite that will be diagnosed from scratch on that desktop, so it is
+    converged here instead of documented.
 
     ## CurrentUser, not LocalMachine, and that is deliberate
 
@@ -45,8 +45,8 @@
     `RemoteSigned` refuses unsigned scripts that carry a mark of the web, and
     permits local ones. Files written by `actions/checkout` and by the runner's
     own temp writer carry no such mark, so it is sufficient - which is not a
-    guess: the three Windows Server hosts have run this repository under
-    `RemoteSigned` since the beginning. `Bypass` would also work and would be a
+    guess: Windows Server hosts run this repository under `RemoteSigned` by
+    default. `Bypass` would also work and would be a
     larger permission than the evidence calls for.
 
     ## When it cannot help, it says so

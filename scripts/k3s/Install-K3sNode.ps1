@@ -6,10 +6,10 @@
     member - over SSH from the Hyper-V host, no hand-typed SSH session.
 
 .DESCRIPTION
-    This is the entry point for the cluster plan Phase 2's first step. It is the
-    same shape as Initialize-AerieNode.ps1 one phase up: it reuses
+    This is the entry point for installing k3s on a node. It is the
+    same shape as Initialize-AerieNode.ps1 one step up: it reuses
     ..\hyperv\lib\AerieSsh.ps1 to reach the node over SSH (the node itself was
-    already built by that script in Phase 1), so the same key material and
+    already built by that script), so the same key material and
     the same OpenSSH-client prerequisite apply here.
 
     Unlike Initialize-AerieNode.ps1 there is no VM to build - this only ever
@@ -48,8 +48,8 @@
         why port 22 there is a preflight check for agents.
       - there is no etcd, so the :2381 metrics probe is skipped.
 
-    This is also how the cluster plan's Phase 6b.1 and the node-settings
-    plan's Phase 2 land: re-dispatching against a node that is already active
+    This is also how the node settings land: re-dispatching against a node
+    that is already active
     reconciles all four node-level settings - vm.max_map_count,
     etcd-expose-metrics, kubelet's image-GC thresholds and journald's size cap
     - without a full reinstall, restarting k3s only if a file k3s reads at
@@ -73,8 +73,8 @@
       3. Node configuration - writes four node-level settings (three on an
                      agent, which has no config.yaml): the
                      vm.max_map_count sysctl drop-in (applied live too) and
-                     /etc/rancher/k3s/config.yaml's etcd-expose-metrics from
-                     the cluster plan Phase 6b.1, plus kubelet's image-GC
+                     /etc/rancher/k3s/config.yaml's etcd-expose-metrics, plus
+                     kubelet's image-GC
                      thresholds at 70/55 and journald's 512M cap from the
                      ceilings in scripts/k3s/README.md. Idempotent, and restarts k3s
                      only when it is already active and a file k3s reads at
@@ -85,11 +85,11 @@
                      k3s's own kubeconfig, so kubectl and flux both work for
                      root with no KUBECONFIG to remember while debugging from
                      the node's own console - operator ergonomics, not a
-                     cluster plan step, and safe as a dangling link on a
+                     node setting, and safe as a dangling link on a
                      node that hasn't been installed yet. An agent never gets
                      that file, so the link would dangle forever.
       4. Install   - downloads and runs the pinned install script on the node
-                     via sudo (the Phase 1 cloud-init user has
+                     via sudo (the cloud-init user has
                      NOPASSWD:ALL sudo).
       5. Verify    - polls until the unit is active and this node's own name
                      shows Ready in `k3s kubectl get nodes` (asked of the node
@@ -106,8 +106,6 @@
     ('k3s.version'), which is committed so every node - and every rebuild of
     an old node - installs the same k3s. Pass this only for a one-off by-hand
     run; a real bump is a commit to that file. Never a latest/stable channel.
-    See the cluster plan Phase 2 for why (same reproducibility reasoning as the
-    Renovate ask under Goal 6.5).
 
 .PARAMETER Token
     The shared cluster token, identical across every node in the cluster,
@@ -303,12 +301,13 @@ function ConvertFrom-RemoteFileProbe {
     return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Encoded))
 }
 
-# The node's managed settings - two from the cluster plan Phase 6b.1, two from
-# scripts/k3s/README.md's node settings. Fixed, not parameters: every value here is
+# The node's managed settings - the sysctl and etcd metrics, and the two
+# growth ceilings in scripts/k3s/README.md's node settings. Fixed, not
+# parameters: every value here is
 # structural - OpenSearch's bootstrap check, k3s's own default, a ratio against
 # the disk size Move-NodeOsDisk.ps1 gives a node - not this installation's
 # preference, so a knob would just be a second place any of them could drift
-# from its plan.
+# from what it has to be.
 $sysctlDropInPath = '/etc/sysctl.d/60-aerie-opensearch.conf'
 $desiredSysctlFile = @(
     '# Managed by Aerie: scripts/k3s/Install-K3sNode.ps1 (the cluster plan Phase 6b.1).'
@@ -326,9 +325,8 @@ $desiredK3sConfig = @(
     ''
 ) -join "`n"
 
-# The image-GC ceiling, and the one place this script departs from what
-# that plan sketched. It asked for `kubelet-arg: image-gc-high-threshold=70` in
-# config.yaml above; --image-gc-high-threshold and its low twin have been
+# The image-GC ceiling. Not `kubelet-arg: image-gc-high-threshold=70` in
+# config.yaml above: --image-gc-high-threshold and its low twin have been
 # deprecated kubelet flags since 1.15 ("set this via the config file"), and
 # k3s already runs kubelet with --config-dir pointed at the directory below -
 # so the drop-in is the supported spelling of the same setting, on a mechanism
@@ -387,12 +385,12 @@ $desiredJournaldDropIn = @(
     ''
 ) -join "`n"
 
-# Operator ergonomics, not a cluster plan step: k3s writes its own kubeconfig
+# Operator ergonomics, not a node setting: k3s writes its own kubeconfig
 # here on every server, but nothing points root at it, so a bare `kubectl` or
 # `flux` after `sudo -i` fails with a connection-refused rather than a
 # missing-config error - it just talks to the default localhost:8080 instead.
 # `k3s kubectl` (used everywhere else in scripts/) doesn't need this; plain
-# kubectl and flux both do, and 6b.4's debugging-while-building-the-stack is
+# kubectl and flux both do, and debugging while building the stack is
 # exactly when an operator reaches for them on the node's own console.
 $kubeconfigLinkDir = '/root/.kube'
 $kubeconfigLinkPath = '/root/.kube/config'
@@ -411,7 +409,7 @@ try {
     $failures = New-Object Collections.Generic.List[string]
 
     if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
-        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Initialize-AerieNode.ps1 baked into the node in Phase 1.')
+        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Initialize-AerieNode.ps1 baked into the node.')
     }
     if ($SshPrivateKeyPath -and -not $SshPrivateKey -and -not (Test-Path $SshPrivateKeyPath -PathType Leaf)) {
         $failures.Add("SSH private key not found at '$SshPrivateKeyPath'.")
@@ -439,15 +437,15 @@ try {
     # expensive part" reasoning Initialize-AerieNode.ps1 uses for its own
     # checks.
     if (-not (Test-TcpPort -IPAddress $IPAddress -Port 22)) {
-        $failures.Add("$IPAddress isn't answering on port 22. Confirm the node from Phase 1 is up and -IPAddress is right.")
+        $failures.Add("$IPAddress isn't answering on port 22. Confirm the node you built is up and -IPAddress is right.")
     }
 
     if ($JoinServer) {
         # Only proves these ports answer from this machine, not from the
         # joining node itself - but a miss here is almost always a typo'd
         # -JoinServer or a firewalled node, so it's worth catching before the
-        # remote install even starts. The cluster plan Phase 2 calls out
-        # 6443/2379-2380/10250/8472 as the ports node-to-node traffic needs;
+        # remote install even starts. Node-to-node traffic needs
+        # 6443/2379-2380/10250/8472;
         # UDP 8472 (flannel VXLAN) is deliberately not probed here - a TCP
         # connect can't meaningfully test a connectionless port, and
         # Debian/Ubuntu cloud images ship with no firewall active by default,
@@ -582,7 +580,7 @@ If $otherServiceName is a server that is still an etcd member, remove it from th
 
     $alreadyActive = $serviceState -eq 'active'
     # Captured before -Reinstall can flip $alreadyActive below - it gates the
-    # Phase 2 checklist at the very end, which makes no sense to print for a
+    # checklist at the very end, which makes no sense to print for a
     # run that only reconciled the node settings on an already-active node and
     # never touched the install pipeline at all.
     $wasAlreadyActive = $alreadyActive
@@ -600,10 +598,10 @@ If $otherServiceName is a server that is still an etcd member, remove it from th
     Write-Stage 'Node configuration'
     # ---------------------------------------------------------------- #
     #
-    # The cluster plan Phase 6b.1's two node-level settings and the
-    # The two growth ceilings, applied here so they exist before k3s
-    # ever starts on a fresh node - see those docs for why none of them can be
-    # a chart-side or in-cluster fix. Idempotent: a re-run against a node that
+    # The four node-level settings - the sysctl, etcd metrics and the two
+    # growth ceilings - applied here so they exist before k3s
+    # ever starts on a fresh node. See scripts/k3s/README.md for why none of
+    # them can be a chart-side or in-cluster fix. Idempotent: a re-run against a node that
     # already has all four reports nothing changed.
     #
     # Three of the four apply to an agent unchanged - the sysctl, the kubelet
@@ -732,8 +730,8 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
         # Three commands, because the cap alone changes nothing that already
         # exists: journald reads its configuration at start, and then only
         # enforces SystemMaxUse when it next rotates. The vacuum is what makes
-        # the node match the file today rather than at some later write - the
-        # existing journals are the 1.3-1.9 GB the plan's finding 5 counted.
+        # the node match the file today rather than at some later write - a
+        # node that has run for a while can already hold gigabytes of journals.
         $writeJournald = Invoke-NodeSsh @ssh -ConnectTimeoutSec 60 -Command (
             'sudo mkdir -p /etc/systemd/journald.conf.d && echo {0} | base64 -d | sudo tee {1} >/dev/null && sudo systemctl restart systemd-journald && sudo journalctl --vacuum-size={2}' -f $encoded, $journaldDropInPath, $journaldCap
         )
@@ -744,7 +742,7 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
         Write-Host "$journaldDropInPath written (SystemMaxUse=$journaldCap); journald restarted and vacuumed$(if ($currentJournalUsage -and $currentJournalUsage -ne 'unknown') { " (was: $currentJournalUsage)" })."
     }
 
-    # Not one of the plans' settings - tracked in its own list so the
+    # Not one of the four managed settings - tracked in its own list so the
     # messaging below stays about what those steps actually assert.
     $kubeconfigActions = New-Object Collections.Generic.List[string]
     if ($isAgent) {
@@ -784,7 +782,7 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
         # A restart, not the heavier -Reinstall (which also churns etcd
         # membership, per its own notes above). A fresh install below picks
         # both files up on its own first start, so this only fires when
-        # reconfiguring a node that joined in an earlier phase.
+        # reconfiguring a node that joined earlier.
         Write-Warning "Restarting $serviceName on '$VMName' to apply $($restartReasons -join ' and ').$(if ($isAgent) { ' This node stops running pods for the length of the restart; it is not an etcd member, so the cluster loses only its capacity.' } else { ' This takes one etcd member down for the length of the restart - wait for every node to show Ready (kubectl get nodes) before reconfiguring the next one.' })"
         $restart = Invoke-NodeSsh @ssh -Command "sudo systemctl restart $serviceName" -ConnectTimeoutSec 30
         if ($restart.ExitCode -ne 0) {
@@ -901,8 +899,8 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
 
     # Each managed setting's own exit criterion - checked here rather than
     # left to a later gate script, so a run that reports success actually
-    # satisfies them instead of finding out at 6b.5/6b.9, or a week later when
-    # the image-GC gate is read, several steps and possibly days later.
+    # satisfies them instead of finding out in a later gate script, or a week
+    # later when the image-GC gate is read.
     Write-Host 'Verifying node settings ...'
     # sudo, not a bare 'sysctl': /usr/sbin (where Debian keeps the binary)
     # isn't on the non-root $Username's non-interactive SSH PATH, so a bare
@@ -911,14 +909,14 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
     # includes /usr/sbin regardless of the invoking user's own PATH.
     $maxMapCheck = Invoke-NodeSsh @ssh -Command 'sudo sysctl -n vm.max_map_count' -ConnectTimeoutSec 15
     if ($maxMapCheck.ExitCode -ne 0 -or $maxMapCheck.StdOut.Trim() -ne '262144') {
-        throw "vm.max_map_count on $IPAddress reads '$($maxMapCheck.StdOut.Trim())', not 262144. OpenSearch (6b.9) will refuse to start until this is fixed."
+        throw "vm.max_map_count on $IPAddress reads '$($maxMapCheck.StdOut.Trim())', not 262144. OpenSearch will refuse to start until this is fixed."
     }
     Write-Host '  vm.max_map_count: 262144.'
 
     if ($isAgent) {
         # Nothing to answer: an agent runs no etcd, which is most of the point
-        # of it. The quorum alert 6b.8 evaluates is a property of the three
-        # servers, and stays one however many agents join.
+        # of it. The quorum alert is a property of the servers, and stays
+        # one however many agents join.
         Write-Host '  etcd metrics endpoint (:2381): skipped - an agent runs no etcd.'
     }
     else {
@@ -1042,7 +1040,7 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
         # Agents are exempt on the arithmetic, not by exception: joining one
         # adds no etcd member, so the quorum this warns about is whatever the
         # servers already made it.
-        Write-Warning 'Two-node embedded etcd has worse availability than one node (tolerates zero losses, not one) - the cluster plan flags this build window as non-production until the third server rejoins in Phase 7.'
+        Write-Warning 'If this leaves an even number of servers, the cluster tolerates no more failures than with one fewer (two servers tolerate none, like one). Add another server before relying on it.'
     }
     if ($configActions.Count -eq 0) {
         Write-Host 'Node settings: already matched - nothing changed.'
@@ -1084,15 +1082,16 @@ Read the file, move what belongs elsewhere, and delete it before re-dispatching:
         Write-Host "  - this node installed and Ready                 (verified above)"
         Write-Host '  - cluster token generated once, stored like the SSH keys, never in git'
         Write-Host '  - node-to-node TCP ports open (6443/2379-2380/10250)   (verified above for -JoinServer runs; UDP 8472/flannel is not checked)'
-        Write-Host '  - Provision 2: seed secrets  (scripts/secrets/, once both nodes are up)'
-        Write-Host '  - Provision 3: bootstrap Flux (scripts/flux/)'
+        Write-Host '  - Provision 6: Backup AWS resources, run again as verify-only'
+        Write-Host '  - Provision 2: Seed secrets'
+        Write-Host '  - Provision 3: Bootstrap Flux'
     }
 
     # A no-op outside Actions, which is the point: manual invocation is a
     # last resort here (see scripts/hyperv/README.md) and provision-1-install
     # -k3s.yml is the primary way this runs - its job summary is the audit
     # record of which node joined with which version, so it carries the same
-    # detail Initialize-AerieNode.ps1 writes for Phase 1.
+    # detail Initialize-AerieNode.ps1 writes for the node build.
     if ($env:GITHUB_STEP_SUMMARY) {
         $tick = [char]0x60
         $fence = "$tick$tick$tick"

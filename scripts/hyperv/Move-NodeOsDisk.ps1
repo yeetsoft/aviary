@@ -5,8 +5,8 @@
     at a time, with the cluster kept at quorum throughout.
 
 .DESCRIPTION
-    Written for a one-off migration of three existing nodes (completed
-    2026-08-25) and kept because the operation recurs: any node whose OS disk
+    Written to fix nodes that already exist, and kept because the operation
+    recurs: any node whose OS disk
     is on the wrong volume, or is dynamic, is fixed by this. New nodes are
     built correctly by New-AerieVM.ps1 and never need it - see
     scripts/hyperv/README.md's on-disk layout rule. Three facts meet in
@@ -91,8 +91,8 @@
     OS disk's volume" is how to decide which. The disk lands at
     <DestinationPath>\<VMName>\os-disk.vhdx.
 
-    Nothing here guesses which volume is fastest. The plan measured it per
-    host from windows_exporter; this takes the answer as an argument.
+    Nothing here guesses which volume is fastest. Measure it per host
+    (windows_exporter has the numbers); this takes the answer as an argument.
 
 .PARAMETER SizeGB
     Virtual size of the new fixed disk, binary as everywhere else in this tree
@@ -116,11 +116,11 @@
     migrated disk, and boots it. The migrated disk is left on the destination
     volume for inspection; deleting it is an operator's call.
 
-    This is the whole reason step 4.1 exists as a separate step: the undo is
+    This is the whole reason -RemoveSourceDisk is a separate step: the undo is
     available for exactly as long as the source file is.
 
 .PARAMETER RemoveSourceDisk
-    Plan step 4.1. Deletes the source VHDX recorded in the sidecar, after
+    Deletes the source VHDX recorded in the sidecar, after
     asserting the VM is running from the migrated disk, that the node is Ready
     and every etcd member is healthy, and that the soak has elapsed. -Force
     waives the soak and nothing else.
@@ -152,7 +152,7 @@
         -SshPrivateKeyPath ~\.ssh\id_ed25519 -Rollback
 
 .EXAMPLE
-    # A week later, step 4.1
+    # A week later, once the soak has passed: remove the source disk
     .\Move-NodeOsDisk.ps1 -VMName aerie-node-N -IPAddress 192.0.2.21 `
         -SshPrivateKeyPath ~\.ssh\id_ed25519 -RemoveSourceDisk
 #>
@@ -222,13 +222,13 @@ Set-StrictMode -Version Latest
 #                        needs the fixed conversion without the move. The
 #                        sidecar records both names, so nothing is ambiguous.
 #   $SidecarFileName   - the record of where this disk came from. It is the
-#                        rollback path and step 4.1's only source of truth
+#                        rollback path and -RemoveSourceDisk's only source of truth
 #                        about which file is safe to delete.
-#   $FreeMarginGB      - the plan's refusal: never leave a Windows boot volume
+#   $FreeMarginGB      - the refusal: never leave a Windows boot volume
 #                        with less than this after a fixed disk lands on it.
 #                        Not a parameter, because the way to fit on a tight
 #                        volume is a smaller -SizeGB, not a thinner margin.
-#   $SoakDays          - step 4.1's soak before a source disk may be deleted.
+#   $SoakDays          - -RemoveSourceDisk's soak before a source disk may be deleted.
 $OsDiskFileName = 'os-disk.vhdx'
 $FixedDiskFileName = 'os-disk-fixed.vhdx'
 $SidecarFileName = 'os-disk-migration.json'
@@ -240,9 +240,9 @@ $SoakDays = 7
 $EtcdCertDir = '/var/lib/rancher/k3s/server/tls/etcd'
 $EtcdCurlOpts = "--cacert $EtcdCertDir/server-ca.crt --cert $EtcdCertDir/server-client.crt --key $EtcdCertDir/server-client.key"
 
-# The plan's gate, as a query. p99 of etcd's write-ahead-log fsync, per
+# The gate, as a query. p99 of etcd's write-ahead-log fsync, per
 # member, over the last 15 minutes - the same number the alerts fire on and
-# the same one findings 1 and 1.6 are stated in. Read through the API server's
+# the one the fsync gate is stated in. Read through the API server's
 # service proxy exactly as Test-Observability.ps1 does, so this needs no
 # ingress, no port-forward and no credentials the node does not already have.
 $FsyncP99Query = 'histogram_quantile(0.99, sum(rate(etcd_disk_wal_fsync_duration_seconds_bucket[15m])) by (le, instance))'
@@ -500,12 +500,12 @@ function Get-EtcdMemberHealth {
 function Get-EtcdFsyncP99 {
     <#
     .SYNOPSIS
-        Reads the plan's gate - p99 write-ahead-log fsync per etcd member -
+        Reads the gate - p99 write-ahead-log fsync per etcd member -
         off the live Prometheus, best effort.
 
     .DESCRIPTION
         Best effort on purpose, and the only thing in this script that is:
-        this is the number step 1.1 records and step 1.6 gates on, but a
+        this is the number recorded before the move and gated on after it, but a
         Prometheus that is scraping badly, or an observability stack that is
         itself mid-restart, must not be able to abort a maintenance window
         that is already underway. It is measurement, not control.
@@ -533,7 +533,7 @@ function Get-EtcdFsyncP99 {
         }
     }
     catch {
-        Write-Warning "Couldn't read etcd fsync p99 from Prometheus: $($_.Exception.Message) The migration does not depend on this; record the number by hand for the plan's 1.6 gate."
+        Write-Warning "Couldn't read etcd fsync p99 from Prometheus: $($_.Exception.Message) The migration does not depend on this; record the number by hand to compare against after the move."
         return $null
     }
     return @($readings | Sort-Object Instance)
@@ -708,7 +708,7 @@ try {
     # -PreflightOnly promises it changes nothing, and both a merge and the
     # setting change below are changes. So it reports and stops instead -
     # which is the more useful answer anyway, since "this VM has been running
-    # on a differencing disk since August" is a finding, not a nuisance.
+    # on a differencing disk for months" is a finding, not a nuisance.
     $autoCheckpointsOn = $null -ne $vm.PSObject.Properties['AutomaticCheckpointsEnabled'] -and $vm.AutomaticCheckpointsEnabled
     if ($PreflightOnly -and ($snapshots.Count -gt 0 -or $autoCheckpointsOn)) {
         Write-Host ''
@@ -751,7 +751,7 @@ try {
         return
     }
 
-    # --- automatic checkpoints, which would undo this entire plan ------- #
+    # --- automatic checkpoints, which would undo this entire migration -- #
     #
     # Hyper-V's automatic checkpoints are created when a VM *starts* and
     # removed when it shuts down cleanly, so a VM that has been up for weeks
@@ -765,7 +765,7 @@ try {
     # is a dynamic differencing disk again. Leaving the setting on would mean
     # the node came back from this migration, started, and immediately
     # reacquired the allocation cost the migration exists to remove - with
-    # every measurement in the plan's 1.6 gate taken against it.
+    # every measurement in the fsync gate taken against it.
     #
     # It is safe to do here, on a live node: it is one config flag that takes
     # effect at the next start, and it moves no blocks. The *merge* is the
@@ -813,14 +813,14 @@ try {
 
     if ($mode -eq 'Move') {
         if ($DestinationPath -match '^\\\\') {
-            $failures.Add("-DestinationPath '$DestinationPath' is a UNC path. A fixed VHDX on a network share is not what this plan measured and not what it recommends; give a local volume.")
+            $failures.Add("-DestinationPath '$DestinationPath' is a UNC path. A fixed VHDX on a network share is not what scripts/hyperv/README.md's on-disk layout rule recommends; give a local volume.")
         }
         $sourcePath = $baseDiskPath
         $destinationDir = Join-Path $DestinationPath $VMName
         $newDiskPath = Join-Path $destinationDir $OsDiskFileName
 
         if ($currentVhd) {
-            # Not all three nodes need the same operation. Where a host's VM
+            # Not every node needs the same operation. Where a host's VM
             # volume already *is* the fastest large volume it owns, there is
             # nothing to move and the whole of the win is dynamic -> fixed,
             # done in place. Whether this run is that case is decided by
@@ -837,7 +837,7 @@ try {
 
             # Convert-VHD reads one file and writes another, so an in-place
             # conversion needs a second name. Both are recorded in the
-            # sidecar; after step 4.1 deletes the source, the surviving disk
+            # sidecar; after -RemoveSourceDisk deletes the source, the surviving disk
             # is the -fixed one and that record is what explains the name.
             if ($inPlace -and -not $alreadyMigrated) {
                 $newDiskPath = Join-Path $destinationDir $FixedDiskFileName
@@ -863,7 +863,7 @@ try {
                 $volume = Get-DestinationVolumeFree -Path $DestinationPath
                 $needBytes = ([int64]$SizeGB * 1GB) + ([int64]$FreeMarginGB * 1GB)
                 if ($volume.Free -lt $needBytes) {
-                    $failures.Add("Volume $($volume.DriveLetter): has $(Format-Size $volume.Free) free; a ${SizeGB}GB fixed disk plus the ${FreeMarginGB}GB margin needs $(Format-Size $needBytes)$(if ($inPlace) { ", and the source disk stays on this same volume until -RemoveSourceDisk runs" }). This refusal is the plan's, and the way through it is a smaller -SizeGB or a different -DestinationPath, not a smaller margin - a fixed VHDX must never be the reason a Windows volume fills.")
+                    $failures.Add("Volume $($volume.DriveLetter): has $(Format-Size $volume.Free) free; a ${SizeGB}GB fixed disk plus the ${FreeMarginGB}GB margin needs $(Format-Size $needBytes)$(if ($inPlace) { ", and the source disk stays on this same volume until -RemoveSourceDisk runs" }). This refusal is deliberate, and the way through it is a smaller -SizeGB or a different -DestinationPath, not a smaller margin - a fixed VHDX must never be the reason a Windows volume fills.")
                 }
             }
             catch {
@@ -1220,7 +1220,7 @@ try {
         Write-Host "etcd:      $healthyPeerCount healthy peer(s) of $($etcdNodes.Count) member(s); quorum needs $quorumNeeded$(if ($etcdHealth -and -not $etcdHealth.ProbeRan) { ' (from node readiness, not from etcd)' })"
         Write-Host "growpart:  $(if ($growpartPresent) { 'present' } else { 'missing - cloud-guest-utils will be installed before the node is stopped' })"
 
-        # The plan's step 1.1: record the number, so step 1.6 has something to
+        # Record the fsync number, so the reading after the move has something to
         # compare against. Read before anything is touched, and kept in the
         # migration record beside the new disk.
         $fsyncBefore = Get-EtcdFsyncP99 -Ssh $ssh
@@ -1253,7 +1253,7 @@ try {
     }
 
     # ================================================================== #
-    #  -RemoveSourceDisk: plan step 4.1, and the only mode that deletes.
+    #  -RemoveSourceDisk: the only mode that deletes.
     # ================================================================== #
     if ($mode -eq 'RemoveSource') {
         Write-Stage 'Soak'
@@ -1268,7 +1268,7 @@ try {
 
         if ($soakedDays -lt $SoakDays) {
             if ($Force) {
-                Write-Warning "-Force: deleting the source disk after $soakedDays day(s) rather than the $SoakDays this plan asks for."
+                Write-Warning "-Force: deleting the source disk after $soakedDays day(s) rather than the $SoakDays this script asks for."
             }
             else {
                 throw "'$VMName' was migrated $soakedDays day(s) ago and the soak is $SoakDays. Until this disk is deleted the rollback is one -Rollback away; after it, it is a restore. Wait, or pass -Force if you have a reason."
@@ -1828,7 +1828,7 @@ $($drain.StdOut)$($drain.StdErr)
             $summary.Add('|---|---|')
             foreach ($reading in $fsyncBefore) { $summary.Add("| $tick$($reading.Instance)$tick | $($reading.Millis) ms |") }
             $summary.Add('')
-            $summary.Add("The plan's gate is **under 10 ms sustained over an hour** on this node before the next one is touched.")
+            $summary.Add("The gate is **under 10 ms sustained over an hour** on this node before the next one is touched.")
             $summary.Add('')
         }
         $summary.Add("**Changed:** $(if ($actions.Count -eq 0) { 'nothing' } else { ($actions -join '; ') })")

@@ -5,12 +5,10 @@
     kubectl apply.
 
 .DESCRIPTION
-    the cluster plan Phase 2's last step. The plan originally wrote this one as
-    "run once from an operator machine", which would have made it the only
-    provisioning step in the repo with no auditable, repeatable path. It
-    automates the same way Provision 0-2 did, so it is scripted here and
-    wrapped by provision-3-bootstrap-flux.yml. Running it by hand is the
-    fallback, not the norm.
+    The last step of building the cluster. It is scripted and wrapped by
+    provision-3-bootstrap-flux.yml, so that running it is auditable and
+    repeatable, like the Provision workflows before it. Running it by hand is
+    the fallback, not the norm.
 
     This deliberately does *not* run `flux bootstrap github`. Bootstrap's
     convenience is that it commits Flux's own manifests back to the repo, and
@@ -62,7 +60,7 @@
     read half is what gets used). It is stored as the `flux-system` Secret in
     the cluster and reaches the node on stdin, never in argv.
 
-    Note what is no longer required: `flux bootstrap` needed contents:*write*
+    Note what is not required: `flux bootstrap` needed contents:*write*
     to commit its manifests and administration:write to register a deploy key,
     which together are why secrets.GITHUB_TOKEN could not be used. Neither
     applies here.
@@ -184,7 +182,7 @@ try {
     if ([string]::IsNullOrWhiteSpace($token)) { $token = $null } else { $token = $token.Trim() }
 
     if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
-        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Phase 1 baked into the node.')
+        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key the node build baked into the node.')
     }
     if ($SshPrivateKeyPath -and -not $SshPrivateKey -and -not (Test-Path $SshPrivateKeyPath -PathType Leaf)) {
         $failures.Add("SSH private key not found at '$SshPrivateKeyPath'.")
@@ -343,8 +341,8 @@ try {
     # have installed (source, kustomize, helm and notification controllers).
     # --components-extra adds two more on top of that default set rather than
     # replacing it: image-reflector-controller (reads tags from the registry)
-    # and image-automation-controller (the cluster plan Phase 5b.12's write
-    # path). Neither touches this repository - image-automation-controller's
+    # and image-automation-controller (writes image updates back to git).
+    # Neither touches this repository - image-automation-controller's
     # only write credential is aerie-site-git, scoped to the private
     # per-installation site repo - so this still needs no credential of any
     # kind.
@@ -508,10 +506,10 @@ try {
     Write-Host ''
     Write-Host "From here on, changes under $Path are applied by committing them - no more kubectl apply."
     Write-Host 'Nothing was committed by this run: the sync configuration lives in the cluster, not in git.'
-    Write-Host 'Phase 3 starts with the External Secrets Operator HelmRelease, which consumes the'
+    Write-Host 'Next step: the Provision 4: Cluster configuration workflow. Flux consumes the'
     Write-Host 'bootstrap Secret Provision 2 planted.'
     Write-Host ''
-    Write-Warning "kubectl and Flux target $IPAddress directly - there is no VIP in front of the apiserver (kube-vip fronts ingress only). Losing that node means repointing at another server by hand. Known and accepted until Phase 7; see docs/secrets-architecture.md."
+    Write-Warning "kubectl and Flux target $IPAddress directly - there is no VIP in front of the apiserver (kube-vip fronts ingress only). Losing that node means repointing at another server by hand. A known gap; see docs/secrets-architecture.md."
 
     if ($env:GITHUB_STEP_SUMMARY) {
         $tick = [char]0x60

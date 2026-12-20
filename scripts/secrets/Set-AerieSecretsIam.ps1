@@ -1,9 +1,10 @@
 <#
 .SYNOPSIS
-    Renders and applies the IAM policies Provision 2, Phase 4 and Phase 8
-    depend on - the read-only 'aerie-eso' policy, the seed writer's, CNPG's
-    WAL archiving user, Longhorn's backup target user, and the parameter-tree
-    read 'aerie-restic' grows for Phase 8's export - from the committed
+    Renders and applies the IAM policies Provision 2, the database backups and
+    the Longhorn backups depend on - the read-only 'aerie-eso' policy, the
+    seed writer's, CNPG's WAL archiving user, Longhorn's backup target user,
+    and the parameter-tree read 'aerie-restic' grows for the parameter
+    export - from the committed
     documents in iam\, scoped to this account, region, parameter prefix and
     (for the bucket users) their bucket. On request it also attaches the
     certificate solver's Route53 policy and the restic repository bucket's.
@@ -43,17 +44,16 @@
 
 .PARAMETER CnpgUserName
     The user CloudNativePG's Barman Cloud Plugin holds for WAL archiving and
-    base backups (the cluster plan Phase 4a.3/4b.2). Omit to leave its policy
-    alone. Requires -WalBucket.
+    base backups. Omit to leave its policy alone. Requires -WalBucket.
 
 .PARAMETER WalBucket
     The S3 bucket -CnpgUserName is scoped to - a dedicated bucket, not the
-    restic one, per 4a.2. Required when -CnpgUserName is passed.
+    restic one, because each writer assumes it owns the whole prefix layout.
+    Required when -CnpgUserName is passed.
 
 .PARAMETER LonghornUserName
-    The user longhorn-manager holds for its backup target (the cluster plan
-    Phase 8a.1/8b.9). Omit to leave its policy alone. Requires
-    -LonghornBucket.
+    The user longhorn-manager holds for its backup target. Omit to leave its
+    policy alone. Requires -LonghornBucket.
 
 .PARAMETER LonghornBucket
     The S3 bucket -LonghornUserName is scoped to. A third dedicated bucket:
@@ -63,9 +63,9 @@
     as LONGHORN_BACKUP_BUCKET.
 
 .PARAMETER ResticUserName
-    The Phase 0 restic user, which Phase 8a.1 grows a parameter-tree read on
-    so 8b.7's export can dump /aerie/* into the backup repository. Omit to
-    leave it alone.
+    The restic user, which gains a parameter-tree read so the parameter
+    export can dump /aerie/* into the backup repository. Omit to leave it
+    alone.
 
     This attaches a SECOND inline policy ('aerie-parameter-export-read')
     rather than editing the bucket policy that user already carries. Inline
@@ -110,7 +110,7 @@
 
 .PARAMETER ParameterPrefix
     Overrides parameters.json's prefix. Must match what Sync-AerieSecrets.ps1
-    and the Phase 3 ClusterSecretStore use, or ESO reads an empty tree.
+    and the ClusterSecretStore use, or ESO reads an empty tree.
 
 .PARAMETER AwsAccountId
     The 12-digit account the policies name. Normally discovered from
@@ -153,7 +153,7 @@
         -HatchRoute53UserName aerie-hatch-cert-manager -HatchRoute53HostedZoneId ZEXAMPLEZONE02
 
 .EXAMPLE
-    # Phase 8a.1's two policies, and nothing else - an empty -EsoUserName is
+    # The two backup policies, and nothing else - an empty -EsoUserName is
     # how to skip the default target. This is what Set-AerieBackupAws.ps1 calls.
     .\Set-AerieSecretsIam.ps1 -EsoUserName '' `
         -LonghornUserName aerie-longhorn -LonghornBucket my-aerie-longhorn `
@@ -219,7 +219,7 @@ if ($LonghornBucket -and -not $LonghornUserName) {
     throw '-LonghornBucket has no effect without -LonghornUserName.'
 }
 if ($LonghornBucket -and $LonghornBucket -eq $WalBucket) {
-    throw "-LonghornBucket and -WalBucket are both '$LonghornBucket'. They are separate buckets by design (4a.2, 8a.1): each of these two writers assumes it owns the whole prefix layout."
+    throw "-LonghornBucket and -WalBucket are both '$LonghornBucket'. They are separate buckets by design: each of these two writers assumes it owns the whole prefix layout."
 }
 
 if ($Route53UserName -and -not $Route53HostedZoneId) {
@@ -241,10 +241,10 @@ if ($ResticBucket -and -not $ResticBucketUserName) {
     throw '-ResticBucket has no effect without -ResticBucketUserName.'
 }
 if ($ResticBucket -and $ResticBucket -eq $WalBucket) {
-    throw "-ResticBucket and -WalBucket are both '$ResticBucket'. They are separate buckets by design (4a.2): each writer assumes it owns the whole prefix layout."
+    throw "-ResticBucket and -WalBucket are both '$ResticBucket'. They are separate buckets by design: each writer assumes it owns the whole prefix layout."
 }
 if ($ResticBucket -and $ResticBucket -eq $LonghornBucket) {
-    throw "-ResticBucket and -LonghornBucket are both '$ResticBucket'. They are separate buckets by design (8a.1): each writer assumes it owns the whole prefix layout."
+    throw "-ResticBucket and -LonghornBucket are both '$ResticBucket'. They are separate buckets by design: each writer assumes it owns the whole prefix layout."
 }
 
 . (Join-Path $PSScriptRoot '../lib/AerieIamPolicy.ps1')
@@ -365,7 +365,7 @@ Write-Stage 'Render'
 $targets = [System.Collections.Generic.List[object]]::new()
 # The one target with a default, because repairing it is why this script
 # exists. Pass -EsoUserName '' to skip it - what a caller wanting only the
-# Phase 8 pair does, so a backup provisioning run does not silently re-apply
+# backup pair does, so a backup provisioning run does not silently re-apply
 # the credential the whole cluster reads.
 if ($EsoUserName) {
     $targets.Add([pscustomobject]@{

@@ -1,34 +1,36 @@
 <#
 .SYNOPSIS
-    Phase 8a step 1, end to end: the dedicated S3 bucket Longhorn backs up
-    into, the 'aerie-longhorn' user scoped to it, and the parameter-tree read
-    'aerie-restic' grows so 8b.7's export can dump /aerie/* into the backup
-    repository. Then it proves all three against the step's exit criteria.
+    The AWS side of Longhorn's backups, end to end: the dedicated S3 bucket
+    Longhorn backs up into, the 'aerie-longhorn' user scoped to it, and the
+    parameter-tree read 'aerie-restic' grows so the parameter export can dump
+    /aerie/* into the backup repository. Then it proves all three against the
+    exit criteria.
 
 .DESCRIPTION
-    The cluster plan Phase 8a.1 is two AWS changes, and this is both of them
-    plus the check that they landed:
+    The backup path needs two AWS changes, and this is both of them plus the
+    check that they landed:
 
       1. A dedicated bucket - versioned, private, with a lifecycle rule that
          expires noncurrent versions and abandoned multipart uploads and
-         touches nothing current. Same discipline 4a.2 set for the WAL bucket,
-         and the same reason: Longhorn owns its own backupstore/ layout and
+         touches nothing current. Same discipline as the WAL bucket, and the
+         same reason: Longhorn owns its own backupstore/ layout and
          expects to be the only writer, so a lifecycle rule written for one
          layout applied to another is how a restore finds a missing block.
-         Nothing here deletes a current object - 8b.10's `retain: 7` is the
-         only thing allowed to prune a backup.
+         Nothing here deletes a current object - the Longhorn recurring job's
+         `retain: 7` is the only thing allowed to prune a backup.
 
       2. Two inline policies, delegated to Set-AerieSecretsIam.ps1 so the
          rendering engine and the committed documents in iam\ have one
          implementation. 'aerie-longhorn' gets the bucket; 'aerie-restic'
          gets a SECOND inline policy for the tree rather than an edit of the
-         bucket policy Phase 0 gave it, which an installation may already have
-         and a blind put-user-policy would destroy.
+         bucket policy it already has, which a blind put-user-policy would
+         destroy.
 
     What it deliberately does not do, matching Set-AerieSecretsIam.ps1's rule:
     create an access key. Minting one means printing one. The step that needs
-    Longhorn's keys is 8b.1, which reads them from repository variables and
-    secrets an operator pasted there from one unlogged terminal:
+    Longhorn's keys is Provision 2: Seed secrets, which reads them from
+    repository variables and secrets an operator pasted there from one
+    unlogged terminal:
 
         aws iam create-access-key --user-name aerie-longhorn `
             --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text
@@ -40,15 +42,15 @@
 
 .PARAMETER LonghornBucket
     The bucket Longhorn's backup target names. A third dedicated bucket:
-    neither the WAL bucket (4a.2) nor the restic one (Phase 0). This is the
-    value cluster-config.json carries as LONGHORN_BACKUP_BUCKET in 8b.2, and
-    8b.9 assembles it with AWS_REGION into 's3://<bucket>@<region>/'.
+    neither the WAL bucket nor the restic one. This is the value
+    cluster-config.json carries as LONGHORN_BACKUP_BUCKET, and the Longhorn
+    HelmRelease assembles it with AWS_REGION into 's3://<bucket>@<region>/'.
 
 .PARAMETER LonghornUserName
     The IAM user longhorn-manager holds credentials for. Created if absent.
 
 .PARAMETER ResticUserName
-    The Phase 0 restic user, which gains the parameter-tree read. Pass ''
+    The restic user, which gains the parameter-tree read. Pass ''
     to leave it alone - useful when re-running only for the bucket half.
 
 .PARAMETER AwsRegion
@@ -65,11 +67,11 @@
     bucket-only - skip the two policies.
     iam-only    - skip the bucket, for a policy repair.
     verify-only - change nothing; assert the exit criteria. Safe to run any
-                  time, and what to run after 8b.1 mints Longhorn's keys.
+                  time, and what to run once Longhorn's keys exist.
 
 .PARAMETER NoncurrentVersionExpirationDays
     How long a superseded object version survives. 30 by default, matching
-    4a.2's WAL bucket. Zero disables that lifecycle rule entirely.
+    the WAL bucket. Zero disables that lifecycle rule entirely.
 
 .PARAMETER AbortIncompleteUploadDays
     How long an abandoned multipart upload survives before S3 reclaims its
@@ -81,7 +83,7 @@
     .\Set-AerieBackupAws.ps1 -LonghornBucket my-aerie-longhorn
 
 .EXAMPLE
-    # After 8b.1 put Longhorn's access key in repository variables: prove the
+    # Once Longhorn's access key is in repository variables: prove the
     # exit criteria with the identities themselves rather than the simulator
     $env:LONGHORN_AWS_ACCESS_KEY_ID = '...'; $env:LONGHORN_AWS_SECRET_ACCESS_KEY = '...'
     .\Set-AerieBackupAws.ps1 -LonghornBucket my-aerie-longhorn -Stage verify-only
@@ -331,7 +333,7 @@ function Get-SimulatedDecision {
     .SYNOPSIS
         One simulate-principal-policy call, reduced to the set of decisions it
         returned. Needs no access key for the user being tested, which is what
-        makes the exit criteria checkable before 8b.1 mints Longhorn's.
+        makes the exit criteria checkable before Longhorn's key exists.
 
         It evaluates identity policies only. There is no bucket policy on this
         bucket by design, so that is the whole answer here - but the literal
@@ -376,7 +378,7 @@ $region = $AwsRegion
 if (-not $region) { $region = $env:AWS_REGION }
 if (-not $region) { $region = $env:AWS_DEFAULT_REGION }
 if (-not $region) {
-    throw "No region. Pass -AwsRegion, or set AWS_REGION - it has to match the region the parameter tree lives in and the region 8b.9's backup target names."
+    throw "No region. Pass -AwsRegion, or set AWS_REGION - it has to match the region the parameter tree lives in and the region the backup target names."
 }
 
 $resolved = Get-Command $script:AwsCommand -ErrorAction SilentlyContinue
@@ -402,7 +404,7 @@ Write-Host "Stage:   $Stage"
 # keys, so this can check rather than warn.
 $walBucket = $env:WAL_BUCKET
 if ($walBucket -and $walBucket -eq $LonghornBucket) {
-    throw "-LonghornBucket is the same bucket as WAL_BUCKET ('$LonghornBucket'). They are separate by design (4a.2, 8a.1): barman-cloud and Longhorn each assume they own the whole prefix layout."
+    throw "-LonghornBucket is the same bucket as WAL_BUCKET ('$LonghornBucket'). They are separate by design: barman-cloud and Longhorn each assume they own the whole prefix layout."
 }
 
 # ---------------------------------------------------------------- #
@@ -431,7 +433,7 @@ if ($Stage -eq 'both' -or $Stage -eq 'bucket-only') {
     }
 
     # A bucket in the wrong region is a target that resolves and then fails at
-    # first use, because 8b.9's 's3://bucket@region/' names the region
+    # first use, because the backup target's 's3://bucket@region/' names the region
     # separately and nothing reconciles the two.
     $locationRaw = (Invoke-AwsOrThrow -Arguments @('s3api', 'get-bucket-location', '--bucket', $LonghornBucket, '--output', 'json') `
             -What 'Reading the bucket location').StdOut | ConvertFrom-Json
@@ -444,7 +446,7 @@ if ($Stage -eq 'both' -or $Stage -eq 'bucket-only') {
         $location = $locationRaw.LocationConstraint
     }
     if ($location -ne $region) {
-        throw "Bucket '$LonghornBucket' is in $location but this run is for $region. 8b.9's backup target names the region separately, so the mismatch fails at first backup rather than here. Use a bucket in $region, or re-run with -AwsRegion $location if that is the intended home."
+        throw "Bucket '$LonghornBucket' is in $location but this run is for $region. The backup target names the region separately, so the mismatch fails at first backup rather than here. Use a bucket in $region, or re-run with -AwsRegion $location if that is the intended home."
     }
 
     Invoke-AwsWithDocument -Arguments @('s3api', 'put-public-access-block', '--bucket', $LonghornBucket,
@@ -476,7 +478,7 @@ if ($Stage -eq 'both' -or $Stage -eq 'bucket-only') {
     Write-Host '  versioning enabled'
 
     # Noncurrent versions and abandoned uploads only. Nothing expires a
-    # current object: 8b.10's retain is the only thing that prunes a backup,
+    # current object: the recurring job's retain is the only thing that prunes a backup,
     # and a lifecycle rule deleting underneath Longhorn produces a restore
     # that fails on a block that was there yesterday.
     $rules = [System.Collections.Generic.List[string]]::new()
@@ -518,7 +520,7 @@ if ($Stage -eq 'both' -or $Stage -eq 'iam-only') {
 # ---------------------------------------------------------------- #
 
     # Created here rather than left manual, unlike Set-AerieSecretsIam.ps1's
-    # targets: this one is new in Phase 8, and creating a user is not the
+    # targets: this user exists only for the backup path, and creating it is not the
     # thing that rule protects. Minting its access key still is, and is still
     # the operator's one unlogged terminal.
     $user = Invoke-Aws -Arguments @('iam', 'get-user', '--user-name', $LonghornUserName)
@@ -639,8 +641,8 @@ if ($ResticUserName -and $env:RESTIC_AWS_ACCESS_KEY_ID -and $env:RESTIC_AWS_SECR
     # The only assertion here whose failure mode is a false PASS, so it is the
     # only one that has to check *why* the call failed. Any broken invocation -
     # a malformed credential, an empty AWS_PROFILE, no network - exits non-zero
-    # and would otherwise read as proof of isolation. 8a.5's own words for this
-    # shape: a single test that can fail in two places proves neither.
+    # and would otherwise read as proof of isolation. A single test that can
+    # fail in two places proves neither.
     $ls = Invoke-Aws -Arguments @('s3', 'ls', "s3://$LonghornBucket") -Credential $resticCredential
     $refused = $ls.ExitCode -ne 0 -and $ls.StdErr -match 'AccessDenied|Access Denied|not authorized|\(403\)|Forbidden'
     if ($ls.ExitCode -eq 0) {
@@ -660,7 +662,7 @@ if ($ResticUserName -and $env:RESTIC_AWS_ACCESS_KEY_ID -and $env:RESTIC_AWS_SECR
 
     # The count, not the values. --with-decryption is what proves kms:Decrypt
     # actually resolves, and printing the tree would put every secret in this
-    # phase into a run log.
+    # tree into a run log.
     $tree = Invoke-Aws -Arguments @('ssm', 'get-parameters-by-path', '--path', $prefix,
         '--recursive', '--with-decryption', '--query', 'length(Parameters)', '--output', 'text') `
         -Credential $resticCredential
@@ -710,9 +712,9 @@ elseif ($ResticUserName) {
 
 Write-Host ''
 if ($script:Failures.Count -gt 0) {
-    throw "Phase 8a.1 is not met: $($script:Failures.Count) assertion(s) failed - $($script:Failures -join '; ')."
+    throw "Exit criteria not met: $($script:Failures.Count) assertion(s) failed - $($script:Failures -join '; ')."
 }
-Write-Host 'Phase 8a.1 exit criteria met.' -ForegroundColor Green
+Write-Host 'Exit criteria met.' -ForegroundColor Green
 Write-Host ''
-Write-Host "Still manual, and deliberately: $LonghornUserName's access key. Mint it in one unlogged terminal and paste the pair into repository variables and secrets for 8b.1:"
+Write-Host "Still manual, and deliberately: $LonghornUserName's access key. Mint it in one unlogged terminal and paste the pair into repository variables and secrets for Provision 2: Seed secrets to read:"
 Write-Host "  aws iam create-access-key --user-name $LonghornUserName --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text"

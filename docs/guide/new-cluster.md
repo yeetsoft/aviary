@@ -174,8 +174,8 @@ workflow:
 | `restic_user` | Keep the default, `aerie-restic`. |
 | `parameter_prefix` | Leave it blank. |
 
-You know it worked when the run goes green, its log ends with
-`Phase 8a.1 exit criteria met.`, and the two lines that began with SKIP in step
+You know it worked when the run goes green, its log says
+`Exit criteria met.`, and the two lines that began with SKIP in step
 4.7 are not there. In their place are two checks that speak as `aerie-longhorn`
 and as `aerie-restic`.
 

@@ -2,8 +2,8 @@
 .SYNOPSIS
     What a sound backup of a given database list looks like, and whether two
     repositories agree on holding a cutover-final snapshot - the two things
-    Test-Backup.ps1 and Invoke-DrRehearsal.ps1 used to hardcode as `aerie` and
-    `quartz`.
+    Test-Backup.ps1 and Invoke-DrRehearsal.ps1 each need, so that neither
+    hardcodes a database name.
 
 .DESCRIPTION
     Dot-source this from either gate script:

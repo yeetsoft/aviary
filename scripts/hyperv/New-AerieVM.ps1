@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
     Repeatably provisions a Hyper-V Linux VM from the golden image built by
-    Get-GoldenImage.ps1 — the scratch VM for the Phase 0 DR-restore gate and
-    the per-host node VMs in Phase 1 are the same shape, just different
-    -RunCmd / -ExtraPackages payloads. See the cluster plan.
+    Get-GoldenImage.ps1 — a scratch VM for a DR-restore rehearsal and the
+    per-host node VMs are the same shape, just different
+    -RunCmd / -ExtraPackages payloads.
 
 .DESCRIPTION
     Initialize-AerieNode.ps1 is the usual entry point - it preflights the
@@ -16,18 +16,18 @@
         -OsDiskSizeGB, and a full copy rather than a differencing disk — so
         the golden template can be moved or deleted later without breaking
         VMs already built from it
-      - creates a second, fixed-size VHDX for Longhorn (Phase 1) / left
-        unused (Phase 0 scratch VM)
+      - creates a second, fixed-size VHDX for Longhorn (node VMs) / left
+        unused (a scratch VM)
       - renders a NoCloud cloud-init seed ISO with this VM's hostname/SSH
         key/NTP server/packages baked in, plus a break-glass console password
         for -Username (see -ConsolePassword)
       - creates a Generation 2 VM wired to an external switch with a fixed
         MAC address (so a DHCP reservation can be made ahead of first boot),
-        MAC spoofing on (required for the CNI in Phase 2+), Secure Boot on
+        MAC spoofing on (required for the CNI), Secure Boot on
         the Microsoft UEFI CA template (needed for a shim-signed Linux
         guest), static memory (avoid ballooning on an etcd node), and the
         Hyper-V "Time Synchronization" integration service disabled so it
-        can't fight the in-guest chrony/pfSense NTP config
+        can't fight the in-guest chrony config that follows your time server
       - starts the VM
       - if -LogIngestUrl/-LogIngestToken are supplied, registers a Scheduled
         Task that ships this VM's serial console to the receiver at
@@ -42,14 +42,14 @@
     scripts/hyperv/README.md carries the rule and how to choose the volume.
 
 .EXAMPLE
-    # Phase 0 scratch VM for the DR-restore gate
+    # A scratch VM for a DR-restore rehearsal
     .\New-AerieVM.ps1 -VMName aerie-dr-scratch -GoldenImagePath D:\aerie\vm-templates\debian-13-genericcloud.vhdx `
         -SwitchName ExternalSwitch -MacAddress 00-15-5D-01-02-03 `
         -SshPublicKeyPath ~\.ssh\id_ed25519.pub -NtpServer 192.0.2.1 `
         -ExtraPackages docker.io -DataDiskSizeGB 0
 
 .EXAMPLE
-    # Phase 1 node VM
+    # A node VM
     .\New-AerieVM.ps1 -VMName aerie-node-1 -GoldenImagePath D:\aerie\vm-templates\debian-13-genericcloud.vhdx `
         -SwitchName ExternalSwitch -MacAddress 00-15-5D-01-02-04 `
         -SshPublicKeyPath ~\.ssh\id_ed25519.pub -NtpServer 192.0.2.1 `
@@ -79,8 +79,8 @@ param(
     [ValidateScript({ Get-VMSwitch -Name $_ -ErrorAction SilentlyContinue })]
     [string]$SwitchName,
 
-    # Fixed on purpose — the cluster plan Phase 1 calls for DHCP reservations
-    # keyed to each VM's MAC, which only works if the MAC is known before
+    # Fixed on purpose — a DHCP reservation is keyed to each VM's MAC, which
+    # only works if the MAC is known before
     # first boot rather than picked at random from Hyper-V's pool.
     [Parameter(Mandatory)]
     [ValidatePattern('^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$')]
@@ -113,11 +113,10 @@ param(
     [string]$VMStoragePath = 'D:\aerie\VMs',
 
     # Where the OS disk and the VM's configuration go: the host's *fastest*
-    # volume. This is the disk etcd's write-ahead log fsyncs to, and the one
-    # all three existing nodes were migrated onto in August 2026 - off the
-    # bulk volume they had been provisioned onto by a -VMStoragePath that
-    # decided both. Nothing here guesses which volume is fastest; it is
-    # an argument, measured per host.
+    # volume. This is the disk etcd's write-ahead log fsyncs to. A
+    # -VMStoragePath that decided both would put it on the bulk volume;
+    # Move-NodeOsDisk.ps1 fixes a node built that way. Nothing here guesses
+    # which volume is fastest; it is an argument, measured per host.
     [string]$OsDiskPath,
 
     # Where the Longhorn data disk goes: the host's *largest* volume. Often
@@ -129,16 +128,15 @@ param(
     # build time and cloud-init's growpart expands the root filesystem into
     # it on first boot; a template that is already some other size is resized
     # here, so this number wins over whatever a host's template happens to
-    # be. 32 was a template default nothing measured, and it put every node's
-    # root filesystem at 80-85% used and climbing; see scripts/k3s/README.md's
-    # node-settings section for what was actually filling it.
+    # be. 32 was a template default nothing measured, and it fills up; see
+    # scripts/k3s/README.md's node-settings section for what fills it.
     [int]$OsDiskSizeGB = 100,
 
     [int]$MemoryGB = 16,
     [int]$CPUCount = 4,
 
-    # 0 skips the data disk entirely — the Phase 0 scratch VM doesn't need a
-    # Longhorn disk, Phase 1 node VMs do.
+    # 0 skips the data disk entirely — a scratch VM doesn't need a
+    # Longhorn disk, node VMs do.
     [int]$DataDiskSizeGB = 200,
 
     [string[]]$ExtraPackages = @(),
@@ -156,7 +154,7 @@ param(
 
     # Both required together to ship this VM's serial console to the receiver
     # at -LogIngestUrl (see the Set-VMComPort block below) - omit either to
-    # skip it, e.g. for the Phase 0 scratch VM.
+    # skip it, e.g. for a scratch VM.
     [string]$LogIngestUrl,
     [string]$LogIngestToken,
 
@@ -222,7 +220,7 @@ Convert-VHD -Path $GoldenImagePath -DestinationPath $osDiskFile -VHDType Fixed
 # The template's virtual size is Get-GoldenImage.ps1's -SizeGB, which is the
 # same 100 by default but need not be: a host provisioned before that default
 # moved still has a 32GB template on it, and building a node from it must not
-# silently hand back the 32GB disk this plan exists to stop. Resizing here
+# silently hand back the 32GB disk this parameter exists to stop. Resizing here
 # rather than resizing the template keeps the template shared and untouched.
 # growpart has not run yet — nothing has booted this disk — so the guest's
 # root filesystem is sized from whatever this leaves behind.
@@ -236,7 +234,7 @@ if ($currentBytes -ne $osDiskBytes) {
 if ($DataDiskSizeGB -gt 0) {
     $dataDiskFile = Join-Path $dataDir 'data-disk.vhdx'
     # Fixed, not dynamic: Longhorn wants consistent I/O latency, and fixed
-    # disks can't overcommit the host's storage across the three nodes.
+    # disks can't overcommit the host's storage across its nodes.
     # Costs an upfront zeroing pass at provision time.
     Write-Host "Creating ${DataDiskSizeGB}GB fixed data disk at $dataDiskFile ..."
     New-VHD -Path $dataDiskFile -SizeBytes ([int64]$DataDiskSizeGB * 1GB) -Fixed | Out-Null
@@ -333,8 +331,8 @@ Disable-VMIntegrationService -VMName $VMName -Name 'Time Synchronization'
 # time. That undoes the fixed disk this script just converted: every guest
 # write copies-on-write at block granularity into a file that grows as it
 # goes. Off at creation, because a node built without this looks identical in
-# every dashboard and is quietly paying for it; the three nodes that predate
-# it were fixed by Move-NodeOsDisk.ps1, which turns the same flag off.
+# every dashboard and is quietly paying for it; a node built before this was
+# off is fixed by Move-NodeOsDisk.ps1, which turns the same flag off.
 # scripts/hyperv/README.md, On-disk layout.
 #
 # Guarded because the property does not exist on Windows Server 2016's
@@ -362,7 +360,7 @@ if ($LogIngestUrl -and $LogIngestToken) {
 }
 
 Write-Host ""
-Write-Host "VM '$VMName' started. MAC $MacAddress - register the DHCP reservation on pfSense now if it isn't already."
+Write-Host "VM '$VMName' started. MAC $MacAddress - register the DHCP reservation on your router now if it isn't already."
 Write-Host "Cloud-init runs on first boot and reboots itself once when done; check progress with:"
 Write-Host "  vmconnect localhost $VMName"
 if ($ConsolePassword) {

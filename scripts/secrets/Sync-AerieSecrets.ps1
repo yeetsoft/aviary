@@ -6,7 +6,7 @@
     Aviary's ethos allows.
 
 .DESCRIPTION
-    This is the cluster plan Phase 2's "Provision 2: Seed secrets" step, and the
+    This is the "Provision 2: Seed secrets" step, and the
     same shape as Install-K3sNode.ps1 one step before it: every machine-
     specific fact is a parameter, the SSH plumbing is reused from
     ..\hyperv\lib\AerieSsh.ps1, and the GitHub Actions workflow that wraps it
@@ -38,13 +38,13 @@
 
 .PARAMETER IPAddress
     A k3s server's LAN address - the kubectl target for the bootstrap Secret.
-    Node 1 today; see docs/secrets-architecture.md on why that's a known,
-    accepted single point of failure until Phase 7.
+    Any server will do; see docs/secrets-architecture.md on why one fixed
+    address is a known single point of failure.
 
 .PARAMETER ParameterPrefix
     Overrides parameters.json's prefix (default '/aerie'). Two installations
     sharing one AWS account give each its own prefix; the ESO IAM policy and
-    the Phase 3 ClusterSecretStore have to agree with whatever is chosen.
+    the ClusterSecretStore have to agree with whatever is chosen.
 
 .PARAMETER HouseDirectory
     A directory holding parameters.house.json - this installation's own
@@ -308,7 +308,7 @@ try {
     $region = if ($AwsRegion) { $AwsRegion } else { $regionFound.Value }
     if (-not $region) {
         $regionHint = if ($document) { ' ' + (Get-AerieTabHint -Name 'AWS_REGION' -Kind 'variable' -FoundIn $regionFound.FoundIn) } else { '' }
-        $failures.Add("No AWS region: pass -AwsRegion or set AWS_REGION. The parameter tree lives in exactly one region and both this script and the Phase 3 ClusterSecretStore have to name the same one.$regionHint")
+        $failures.Add("No AWS region: pass -AwsRegion or set AWS_REGION. The parameter tree lives in exactly one region and both this script and the ClusterSecretStore have to name the same one.$regionHint")
     }
 
     # Resolved through the runner-dependency library rather than Get-Command
@@ -387,7 +387,7 @@ try {
             $failures.Add('-IPAddress is required unless -SkipBootstrap is passed: the bootstrap Secret is applied to a k3s server over SSH.')
         }
         if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
-            $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Phase 1 baked into the node.')
+            $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key the node build baked into the node.')
         }
         if ($SshPrivateKeyPath -and -not $SshPrivateKey -and -not (Test-Path $SshPrivateKeyPath -PathType Leaf)) {
             $failures.Add("SSH private key not found at '$SshPrivateKeyPath'.")
@@ -628,11 +628,11 @@ try {
     $elapsed = [math]::Round(((Get-Date).ToUniversalTime() - $startedUtc).TotalMinutes, 1)
     Write-Host "Secrets synced in ${elapsed} min." -ForegroundColor Green
     Write-Host ''
-    Write-Host 'Next in Phase 2: installing Flux (Provision 3), which is what starts reconciling'
-    Write-Host 'deploy/ - including the Phase 3 ClusterSecretStore that consumes the Secret above.'
+    Write-Host 'Next step: the Provision 3: Bootstrap Flux workflow, which starts reconciling'
+    Write-Host 'deploy/ - including the ClusterSecretStore that consumes the Secret above.'
     if (-not $SkipBootstrap) {
         Write-Host ''
-        Write-Warning "This targeted $IPAddress directly - there is no VIP in front of the apiserver (kube-vip fronts ingress only). If that node is gone, re-run this against a surviving server; it's idempotent. Known and accepted until Phase 7; see docs/secrets-architecture.md."
+        Write-Warning "This targeted $IPAddress directly - there is no VIP in front of the apiserver (kube-vip fronts ingress only). If that node is gone, re-run this against a surviving server; it's idempotent. A known gap; see docs/secrets-architecture.md."
     }
 
     if ($env:GITHUB_STEP_SUMMARY) {

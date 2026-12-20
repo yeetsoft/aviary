@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Idempotently sets this host's Windows Update install/reboot schedule
-    (the cluster plan Phase 1: stagger reboots across hosts).
+    (stagger reboots across hosts).
 
 .DESCRIPTION
     Configures the "Configure Automatic Updates" AU policy under
