@@ -20,7 +20,7 @@ function Assert-OpenSshClient {
         native command through PATHEXT, so `ssh` finds ssh.exe on Windows and
         ssh on macOS and Linux. Hardcoding `.exe` cost nothing while the only
         callers were the provisioning scripts, which run on a Hyper-V host by
-        construction - but scripts/k3s/Test-Cutover.ps1 (7c.11) and the gates
+        construction - but scripts/k3s/Test-Cutover.ps1 and the gates
         beside it are read-only checks an operator has every reason to run
         from whatever laptop is in front of them, and `& ssh.exe` on a Mac
         fails in a way that reads as a missing dependency rather than as a

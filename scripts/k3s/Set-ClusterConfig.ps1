@@ -9,8 +9,9 @@
     Flux then applies the whole deploy/ tree, and a Kustomization whose
     substitution source is missing fails until this lands; Flux retries it.
     Flux reconciles from git, where docs/ethos.md
-    forbids operator values; Phases 0-2 passed them as vars.* at deploy time,
-    which a Flux-reconciled manifest has no equivalent of. This is the bridge:
+    forbids operator values; the earlier provisioning steps pass them as
+    vars.* when they run, which a Flux-reconciled manifest has no equivalent
+    of. This is the bridge:
     the values arrive out of band as one ConfigMap in flux-system, and the
     manifests reference them as ${DOMAIN}, ${INGRESS_VIP} and so on.
 
@@ -32,7 +33,7 @@
                      is present, the node answers 22, and every required value
                      is both set and syntactically valid. Rejecting a value
                      here is the whole point of the pattern field: a typo'd
-                     hosted zone id is otherwise diagnosed at 3b.10 as what
+                     hosted zone id is otherwise diagnosed later as what
                      looks like an AWS permissions failure.
       2. Inspect   - the apiserver answers, NODE_INTERFACE actually exists on
                      the node and INGRESS_VIP sits on its subnet, and the
@@ -51,9 +52,9 @@
     apply, so the map stays the whole truth rather than an append-only log.
 
 .PARAMETER IPAddress
-    A k3s server's LAN address - the kubectl target. Node 1 today; see
-    docs/secrets-architecture.md on why that is a known, accepted single point
-    of failure until Phase 7. Re-running this against a surviving server is
+    A k3s server's LAN address - the kubectl target. Any server will do; see
+    docs/secrets-architecture.md on why one fixed address is a known single
+    point of failure. Re-running this against a surviving server is
     the recovery, and it is safe to do at any time.
 
 .PARAMETER PreflightOnly
@@ -198,7 +199,7 @@ try {
     }
 
     if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
-        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Phase 1 baked into the node.')
+        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key the node build baked into the node.')
     }
     if ($SshPrivateKeyPath -and -not $SshPrivateKey -and -not (Test-Path $SshPrivateKeyPath -PathType Leaf)) {
         $failures.Add("SSH private key not found at '$SshPrivateKeyPath'.")
@@ -277,7 +278,7 @@ try {
 
         $cidrs = [regex]::Matches($addr.StdOut, 'inet\s+(\d+\.\d+\.\d+\.\d+)/(\d+)')
         if ($cidrs.Count -eq 0) {
-            Write-Warning "NODE_INTERFACE '$iface' exists on $IPAddress but carries no IPv4 address, so INGRESS_VIP can't be checked against its subnet. That is worth understanding before 3b.8 - kube-vip's ARP mode needs the VIP to be on the same layer 2 as this interface."
+            Write-Warning "NODE_INTERFACE '$iface' exists on $IPAddress but carries no IPv4 address, so INGRESS_VIP can't be checked against its subnet. That is worth understanding before relying on kube-vip - its ARP mode needs the VIP to be on the same layer 2 as this interface."
         }
         elseif ($values.Contains('INGRESS_VIP')) {
             $vip = $values['INGRESS_VIP']
@@ -295,8 +296,8 @@ try {
                         # GlobalLeader footnote. Once a node is elected, it adds
                         # the VIP to its own interface as a /32 host route,
                         # which is indistinguishable from a real conflict by
-                        # address alone. Confirmed live, 2026-08-19: the leader
-                        # reports its real address at the LAN's actual prefix
+                        # address alone. On a node kube-vip already serves from,
+                        # the leader reports its real address at the LAN's actual prefix
                         # and the VIP separately at /32, `scope global
                         # deprecated`. A genuine operator error - INGRESS_VIP
                         # typo'd to the node's own static or DHCP-leased
@@ -304,7 +305,7 @@ try {
                         # branch below still catches. Without this carve-out,
                         # Provision 4 could never be re-dispatched against a
                         # cluster kube-vip is already serving from, which is
-                        # exactly what a post-3b.8 run - 6b.3's - needs to do.
+                        # exactly what a run after kube-vip is up needs to do.
                         $onSubnet = $true
                         continue
                     }
@@ -313,7 +314,7 @@ try {
                 if (Test-IpInSubnet -Address $vip -NetworkAddress $nodeAddress -PrefixLength $prefix) { $onSubnet = $true }
             }
             if (-not $onSubnet) {
-                throw "INGRESS_VIP $vip is not on any subnet $iface is attached to on $IPAddress ($($described -join ', ')). kube-vip is configured in ARP mode (3b.8), which answers for the VIP on this interface's own layer 2 - an address outside it is advertised to a segment no client is on, and nothing routes to it. Pick an address on the node subnet, outside the DHCP pool, per Phase 3a.2."
+                throw "INGRESS_VIP $vip is not on any subnet $iface is attached to on $IPAddress ($($described -join ', ')). kube-vip is configured in ARP mode, which answers for the VIP on this interface's own layer 2 - an address outside it is advertised to a segment no client is on, and nothing routes to it. Pick an address on the node subnet, outside the DHCP pool."
             }
             Write-Host "$iface on ${IPAddress}: $($described -join ', ') - INGRESS_VIP $vip is on its subnet."
         }
@@ -454,7 +455,7 @@ try {
     Write-Host 'on its own interval. To not wait:'
     Write-Host "  ssh $Username@$IPAddress sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml flux reconcile kustomization flux-system --with-source"
     Write-Host ''
-    Write-Warning "This targeted $IPAddress directly - there is no VIP in front of the apiserver (kube-vip fronts ingress only, and does not exist yet). If that node is gone, re-run this against a surviving server; it's idempotent. Known and accepted until Phase 7; see docs/secrets-architecture.md."
+    Write-Warning "This targeted $IPAddress directly - there is no VIP in front of the apiserver (kube-vip fronts ingress only). If that node is gone, re-run this against a surviving server; it's idempotent. A known gap; see docs/secrets-architecture.md."
 
     if ($env:GITHUB_STEP_SUMMARY) {
         $tick = [char]0x60

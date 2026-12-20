@@ -4,7 +4,7 @@
     from: preflight -> golden image -> VM -> wait for cloud-init -> report.
 
 .DESCRIPTION
-    This is the single entry point for the cluster plan Phase 1. The primary way
+    This is the single entry point for building a node VM. The primary way
     to run it is dispatching .github/workflows/provision-0-new-node.yml - a
     thin wrapper that checks out the repo and invokes this script, holding no
     provisioning logic of its own so the two paths can't drift. Running it by
@@ -45,10 +45,11 @@
     repay the 10-20 min template build.
 
 .PARAMETER ExpectedIPAddress
-    The address the pfSense reservation maps -MacAddress to. Required unless
-    -SkipWaitForReady, because verification is what proves the reservation
-    was actually configured correctly - the single most common Phase 1
-    failure, and invisible if you only check that the VM booted.
+    The address your router's DHCP reservation maps -MacAddress to. Required
+    unless -SkipWaitForReady, because verification is what proves the
+    reservation was actually configured correctly - the single most common
+    failure of a node build, and invisible if you only check that the VM
+    booted.
 
 .EXAMPLE
     # Manual, on the host, in an elevated session
@@ -71,8 +72,8 @@ param(
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$')]
     [string]$VMName,
 
-    # Locally administered, Hyper-V's assigned OUI. The cluster plan Phase 1
-    # wants DHCP reservations keyed to these, so they're chosen up front
+    # Locally administered, Hyper-V's assigned OUI. DHCP reservations are
+    # keyed to these, so they're chosen up front
     # rather than drawn from Hyper-V's dynamic pool. Convention is
     # 00-15-5D-<host>-<vm>-<nic>.
     [Parameter(Mandatory)]
@@ -220,7 +221,7 @@ try {
     $waiting = -not $SkipWaitForReady
     if ($waiting) {
         if (-not $ExpectedIPAddress) {
-            $failures.Add('-ExpectedIPAddress is required unless -SkipWaitForReady. It is the address the pfSense reservation maps -MacAddress to, and checking it is how this run proves the reservation works.')
+            $failures.Add('-ExpectedIPAddress is required unless -SkipWaitForReady. It is the address the reservation on your router maps -MacAddress to, and checking it is how this run proves the reservation works.')
         }
         if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
             $failures.Add('Verification needs the private key: pass -SshPrivateKeyPath or -SshPrivateKey, or run with -SkipWaitForReady.')
@@ -261,7 +262,7 @@ try {
         $failures.Add("No virtual switch named '$SwitchName' on $env:COMPUTERNAME. Create one bound to a physical NIC:`n      Get-NetAdapter -Physical | Where-Object Status -eq 'Up'`n      New-VMSwitch -Name $SwitchName -NetAdapterName '<adapter>' -AllowManagementOS `$true")
     }
     elseif ($vmSwitch.SwitchType -ne 'External') {
-        $failures.Add("Switch '$SwitchName' is $($vmSwitch.SwitchType), not External. Phase 1 needs each VM on the LAN with its own DHCP-reserved address; an $($vmSwitch.SwitchType) switch can't get one.")
+        $failures.Add("Switch '$SwitchName' is $($vmSwitch.SwitchType), not External. Each node VM needs to be on the LAN with its own DHCP-reserved address; an $($vmSwitch.SwitchType) switch can't get one.")
     }
 
     $macNormalized = ($MacAddress -replace '[:-]', '').ToUpperInvariant()
@@ -610,10 +611,10 @@ try {
     Write-Host '  - external switch, DHCP-reserved LAN address    (verified above)'
     Write-Host '  - MAC spoofing on the vNIC                      (set by New-AerieVM.ps1)'
     Write-Host '  - second fixed VHDX for Longhorn                ' -NoNewline
-    Write-Host $(if ($DataDiskSizeGB -gt 0) { "(${DataDiskSizeGB}GB, unformatted - Longhorn claims it in Phase 3)" } else { '(SKIPPED - -DataDiskSizeGB 0)' })
+    Write-Host $(if ($DataDiskSizeGB -gt 0) { "(${DataDiskSizeGB}GB, unformatted - Provision 5: Node storage claims it)" } else { '(SKIPPED - -DataDiskSizeGB 0)' })
     Write-Host '  - autostart + Shut Down stop action             ' -NoNewline
     Write-Host $(if ($AutomaticStartAction -eq 'Start') { '(set by New-AerieVM.ps1)' } else { "(start action = $AutomaticStartAction - this VM will NOT return on its own after a host reboot; something must start it)" })
-    Write-Host '  - NTP from pfSense                              ' -NoNewline
+    Write-Host '  - NTP from your time server                     ' -NoNewline
     Write-Host "($NtpServer - see chrony output above)"
     Write-Host '  - stagger Windows Update reboots across hosts   ' -NoNewline
     Write-Host '(run the "Stagger Windows Update reboots" workflow now that this node exists)'

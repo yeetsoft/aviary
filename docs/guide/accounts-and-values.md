@@ -474,8 +474,8 @@ When the run is green, set the Longhorn bucket's name:
 |---|---|---|
 | [`LONGHORN_BACKUP_BUCKET`](../values.md#LONGHORN_BACKUP_BUCKET) | Variables | The same name you gave `longhorn_bucket`. |
 
-You know it worked when the run goes green and its log ends with
-`Phase 8a.1 exit criteria met.` The run skips two checks that speak as
+You know it worked when the run goes green and its log says
+`Exit criteria met.` The run skips two checks that speak as
 `aerie-longhorn` and `aerie-restic` themselves, because their keys do not
 exist yet. It says so on lines that begin with the word SKIP, and that is expected on this
 first run.

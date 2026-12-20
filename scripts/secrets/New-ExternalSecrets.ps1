@@ -4,7 +4,7 @@
     or checks the committed ones still match it.
 
 .DESCRIPTION
-    This is the cluster plan Phase 3b.6. docs/secrets-architecture.md promises
+    docs/secrets-architecture.md promises
     that both halves of the secret story - the seeding script and the manifests
     that read the values back out - agree on one file, and that promise is only
     true if nobody has to remember it. So the manifests are not written by
@@ -34,12 +34,12 @@
       - a parameter with a 'kubernetes' block must be 'required: true'. An
         ExternalSecret pointing at a parameter that no run ever seeded reports
         SecretSyncError forever, which becomes a NotReady Kustomization and
-        then a failed phase gate - a whole tree held down by an optional value
+        then a failed cluster check - a whole tree held down by an optional value
         this installation was never going to supply. The one exception is a
         block with a 'path' (below): it renders into the layer that reads it,
         so the stall stays in that layer.
       - a 'required: true' parameter must have either a 'kubernetes' block or a
-        'kubernetesDeferred' note saying which phase adds one. This is the
+        'kubernetesDeferred' note saying what will add one. This is the
         direction that would otherwise rot silently: a secret seeded into the
         parameter store and then never consumed looks, from every side, like a
         secret that works.
@@ -564,7 +564,7 @@ foreach ($parameter in (Get-Field $map 'parameters')) {
 
     if ($targets.Count -eq 0) {
         if ($required -and -not $deferral) {
-            $failures.Add("$key is required but has neither a 'kubernetes' block nor a 'kubernetesDeferred' note. A required parameter is seeded by every run of Sync-AerieSecrets.ps1, so if nothing consumes it, that has to be a decision on the record - name the phase that adds the manifest.")
+            $failures.Add("$key is required but has neither a 'kubernetes' block nor a 'kubernetesDeferred' note. A required parameter is seeded by every run of Sync-AerieSecrets.ps1, so if nothing consumes it, that has to be a decision on the record - say what will add the manifest.")
         }
         if ($deferral) {
             $deferred.Add([pscustomobject]@{ Key = $key; Reason = $deferral })
@@ -580,12 +580,12 @@ foreach ($parameter in (Get-Field $map 'parameters')) {
         # The rule that matters most in this file. An optional parameter is one
         # this installation may legitimately never supply; an ExternalSecret for
         # it in the default directory is a SecretSyncError that never clears, and
-        # infra-config's wait: true turns that into a phase gate nobody can pass.
+        # infra-config's wait: true turns that into a cluster check nobody can pass.
         # A block with a 'path' renders into the layer that reads it instead, so
         # the stall stays there - a cost that block's author has accepted.
         if (-not $required -and -not $blockPath) {
             if (-not $refusedOptional) {
-                $failures.Add("$key has a 'kubernetes' block but is 'required: false'. An ExternalSecret for a parameter no run seeds sits in SecretSyncError indefinitely and holds its Kustomization NotReady. Flip it to required in the phase that creates the value, and add the manifest then - or give the block a 'path' into the layer that reads it.")
+                $failures.Add("$key has a 'kubernetes' block but is 'required: false'. An ExternalSecret for a parameter no run seeds sits in SecretSyncError indefinitely and holds its Kustomization NotReady. Flip it to required once something creates the value, and add the manifest then - or give the block a 'path' into the layer that reads it.")
                 $refusedOptional = $true
             }
             continue

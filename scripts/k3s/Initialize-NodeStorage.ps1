@@ -6,13 +6,13 @@
     from /etc/fstab by UUID.
 
 .DESCRIPTION
-    the cluster plan Phase 3b's second step, and the last one that runs **once per
-    node** - everything after it is a commit under deploy/. Same shape as
+    The last step that runs **once per node** - everything after it is a
+    commit under deploy/. Same shape as
     Install-K3sNode.ps1: it reuses ..\hyperv\lib\AerieSsh.ps1 to reach a node
-    that Phase 1 built and Phase 2 installed k3s on, so the same key material
+    that the node build made and Install-K3sNode.ps1 installed k3s on, so the same key material
     and the same OpenSSH-client prerequisite apply.
 
-    It has to run *before* step 11 installs Longhorn, unavoidably. Longhorn's
+    It has to run *before* Provision 3: Bootstrap Flux brings Longhorn, unavoidably. Longhorn's
     default data path is /var/lib/longhorn on the root filesystem, so a cluster
     that gets Longhorn first quietly fills every node's OS disk with replica
     data while the 200GB disk attached for exactly this purpose sits idle - and
@@ -59,7 +59,7 @@
     and the failure names iSCSI rather than the disk it is really about.
 
 .PARAMETER DataDiskSizeGB
-    The size the data disk was created at - Phase 1's -DataDiskSizeGB, 200 by
+    The size the data disk was created at - the node build's -DataDiskSizeGB, 200 by
     default. This is what makes the disk identifiable without naming a device:
     the right disk is the unpartitioned, empty one of about this size. Sizes
     are binary here, as in New-AerieVM.ps1 (`$DataDiskSizeGB * 1GB`), so 200
@@ -136,11 +136,11 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 # Write-Stage, Get-Field, Get-ProbeSection, ConvertTo-DeviceList and
-# Format-Size used to be defined here. They moved when Add-BulkDisk.ps1
-# arrived needing every one of them unchanged - see the header of that file.
+# Format-Size live in lib\AerieNodeDisk.ps1, because Add-BulkDisk.ps1 needs
+# every one of them unchanged.
 . (Join-Path $PSScriptRoot 'lib\AerieNodeDisk.ps1')
 
-# Not a parameter, deliberately. Longhorn's defaultDataPath (3b.11) has to be
+# Not a parameter, deliberately. Longhorn's defaultDataPath has to be
 # this same path, and the two are set in different files by different means -
 # a mount point that varies per run is a silent mismatch where Longhorn writes
 # to the root disk and reports nothing wrong. It is structural, so it is fixed
@@ -173,7 +173,7 @@ try {
     $failures = New-Object Collections.Generic.List[string]
 
     if (-not $SshPrivateKey -and -not $SshPrivateKeyPath) {
-        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key Phase 1 baked into the node.')
+        $failures.Add('No SSH private key: pass -SshPrivateKeyPath or -SshPrivateKey. This is the same key the node build baked into the node.')
     }
     if ($SshPrivateKeyPath -and -not $SshPrivateKey -and -not (Test-Path $SshPrivateKeyPath -PathType Leaf)) {
         $failures.Add("SSH private key not found at '$SshPrivateKeyPath'.")
@@ -265,7 +265,7 @@ try {
     }
 
     # The node names itself before anything is written to one of its disks.
-    # Phase 1's cloud-init sets the static hostname from the VM name, so a
+    # The node build's cloud-init sets the static hostname from the VM name, so a
     # mismatch here means -IPAddress points at a different machine than
     # -VMName says - which, for a step whose next action is mkfs, is worth one
     # round trip to rule out.
@@ -382,7 +382,7 @@ try {
 
         if (-not $dataDisk) {
             # Last: shape. The right disk is the one of about the expected size
-            # that holds nothing - which is what Phase 1 attached and deliberately
+            # that holds nothing - which is what the node build attached and deliberately
             # left unformatted.
             $candidates = @($diskEntries | Where-Object {
                     $state = $diskState[$_.Path]
@@ -699,7 +699,7 @@ try {
     # ---------------------------------------------------------------- #
 
     # Re-read from the node rather than trusting what was just done - this is
-    # the state Longhorn will actually find at 3b.11, and the cluster plan's exit
+    # the state Longhorn will actually find when it installs, and the exit
     # criterion for this step is literally this command.
     #
     # Two halves, and only one of them is unconditional. The mount, its
@@ -783,7 +783,7 @@ try {
         # 20GB one, or the root filesystem.
         $capacityFloor = $expectedBytes * (100 - $SizeTolerancePercent - 5) / 100
         if ($capacityBytes -lt $capacityFloor) {
-            throw "$MountPoint on $IPAddress has a capacity of $(Format-Size $capacityBytes), well under the $(Format-Size $expectedBytes) data disk this run was told to expect. Confirm -DataDiskSizeGB matches what Phase 1 attached, and that the mount is the data disk rather than the root filesystem."
+            throw "$MountPoint on $IPAddress has a capacity of $(Format-Size $capacityBytes), well under the $(Format-Size $expectedBytes) data disk this run was told to expect. Confirm -DataDiskSizeGB matches what the node build attached, and that the mount is the data disk rather than the root filesystem."
         }
     }
 
@@ -825,7 +825,7 @@ try {
     }
     Write-Host ''
     if ($hasDataDisk) {
-        Write-Host 'Run this against every node before Phase 3b.11 installs Longhorn. Longhorn defaults its'
+        Write-Host 'Run Provision 5: Node storage on every node before Provision 3: Bootstrap Flux brings Longhorn. Longhorn defaults its'
         Write-Host "data path to $MountPoint on the root filesystem, so a node that skipped this step fills"
         Write-Host 'its OS disk with replica data and says nothing about it.'
     }

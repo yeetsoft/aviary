@@ -87,8 +87,7 @@ param(
     # Virtual size of the template, and therefore the default size of every
     # OS disk cut from it — cloud-init's growpart expands the root filesystem
     # to fill whatever it is given. 100 rather than 32 because 32 was a
-    # template default that nothing measured: it put every node's root
-    # filesystem at 80-85% used and climbing 4-5 points a day on image
+    # template default that nothing measured: it fills up on image
     # accumulation alone - see scripts/k3s/README.md's node-settings section,
     # which bounds the growth this size accommodates.
     #

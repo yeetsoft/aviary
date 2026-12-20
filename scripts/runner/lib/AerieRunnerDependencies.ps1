@@ -428,18 +428,16 @@ function Install-AerieWindowsExporter {
     # project README's installer property table), so the plain /qn install
     # above leaves Windows Defender Firewall silently dropping inbound 9182:
     # a scrape from off-host times out rather than being refused, which reads
-    # like a dead host instead of a closed port. It never showed up while
-    # Prometheus ran in a container on this same host and scraped
-    # host.docker.internal - that path never left the machine. Phase 6
-    # scrapes from a pod on another VM, which is a different network path
-    # with a different firewall answer.
+    # like a dead host instead of a closed port. Scrapes come from a pod on
+    # another VM, which is a different network path from one that never
+    # leaves the machine, with a different firewall answer.
     #
     # The rule is converged here rather than handed to `ADDLOCAL` because
     # the install above is skipped when the service already exists, so an
     # installer-owned rule would never reach a host provisioned before this
     # step existed - and its scope would be frozen at install time.
     #
-    # LocalSubnet, not Any: Phase 1 puts the node VMs on an external switch,
+    # LocalSubnet, not Any: the node VMs sit on an external switch,
     # so they are on the host's own LAN subnet by design. A topology that
     # separates them needs this widened to that CIDR, not to Any.
     $ruleName = 'aerie-windows-exporter'
@@ -618,7 +616,7 @@ function Install-AerieHyperV {
           operator chooses when.
 
         On Windows Server neither branch fires: the Hyper-V *role* brings the
-        module with it, which is why the first three hosts never met this.
+        module with it, which is why a Server host never meets this.
 
     .PARAMETER CheckOnly
         Report and fail rather than touching the machine.

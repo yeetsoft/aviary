@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Installs Tailscale on this host, starts it, and joins it to a tailnet as a
-    subnet router - or does nothing at all when the installation supplied no
-    way to.
+    Installs Tailscale on this host, starts it, and joins it to the hosts'
+    tailnet as a subnet router - or does nothing at all when the installation
+    supplied no way to.
 
 .DESCRIPTION
     What the Provision 0 workflow's "Ensure Tailscale is installed and
