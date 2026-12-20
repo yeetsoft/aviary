@@ -1,15 +1,17 @@
 <#
 .SYNOPSIS
-    Asserts 6b.15's checklist in one run, the same shape
-    scripts/k3s/Test-ClusterPlatform.ps1 (3b.13) and
-    scripts/k3s/Test-DataTier.ps1 (4b.11) established. "Phase 6 is done" as a
-    command rather than as a memory. The D1.x checks cover the
-    Delivery dashboard, which builds on this
-    phase's Grafana and lands in the same tree.
+    Asserts in one run that the observability stack is up, Delivery dashboard
+    included, in the shape of scripts/k3s/Test-ClusterPlatform.ps1 and
+    scripts/k3s/Test-DataTier.ps1. "The observability stack works" as a
+    command rather than as a memory. The Delivery checks cover the
+    Delivery dashboard, which builds on the stack's Grafana and lands in the
+    same tree.
 
 .DESCRIPTION
-    Steps 6b.1-6b.14 each did their own work; this is 6b.15 itself - the gate,
-    not a re-check of everything those steps already proved.
+    A gate, not a re-check of what each manifest already proves.
+
+    Step ids such as `6b.15` are labels. They are section numbers from the
+    platform's original build plan, and no document stands behind them.
 
     Two SSH round trips against -IPAddress, not one. The first (Probe)
     collects every cluster object this script reasons about, plus every HTTP
@@ -30,10 +32,10 @@
     about each machine rather than about the cluster as a whole. A fourth
     (Delivery) covers the Delivery dashboard and its GitHub datasource,
     ImagePolicy metric and Grafana-annotation Provider - a separate round trip
-    because it belongs to a separate plan, so either can be removed without
-    unpicking the other's section markers.
+    so that either it or the Probe can be removed without unpicking the
+    other's section markers.
 
-    Same three properties every phase gate here states and relies on:
+    Same three properties every gate in this folder states and relies on:
 
     **It does not stop at the first failure.** Nothing here writes anything,
     so continuing past a surprise costs nothing and a table of two dozen
@@ -48,7 +50,7 @@
     parameters.** DOMAIN and INGRESS_VIP come from the live
     aerie-cluster-config ConfigMap; every object name, index name, ISM policy
     id and job identity below is read out of the manifests under
-    deploy/cluster/observability/ this phase actually shipped, not typed from
+    deploy/cluster/observability/, not typed from
     memory - see each check's own comment for the file it was read from.
 
     Stages:
@@ -58,9 +60,9 @@
                       reasons about, plus the service-proxied HTTP calls whose
                       path does not depend on anything discovered first.
       3. Nodes      - a second SSH connection per node: vm.max_map_count and
-                      etcd's :2381 (6b.1), which are properties of the machine
+                      etcd's :2381, which are properties of the machine
                       rather than of the cluster's control plane.
-      4. Checks     - 6b.15's checklist, evaluated against the Probe/Nodes
+      4. Checks     - the gate's checklist, evaluated against the Probe/Nodes
                       snapshots.
       5. Series     - a third SSH round trip: the six scrape jobs' series
                       counts, queried by the job label the Probe stage's
@@ -466,7 +468,7 @@ function Invoke-HttpsGet {
 function Test-ProductionCertificate {
     <#
     .SYNOPSIS
-        True when a certificate is the live wildcard 3b.10 bought - not
+        True when a certificate is the live production wildcard - not
         staging, not expired, and covering the given host - with the reason
         it isn't appended to $Reason when it fails.
     #>
@@ -661,7 +663,7 @@ try {
     Write-Stage 'Nodes'
     # ---------------------------------------------------------------- #
 
-    # 6b.1: vm.max_map_count and etcd's :2381 are properties of each machine,
+    # -- 6b.1: vm.max_map_count and etcd's :2381 are properties of each machine,
     # not of the cluster's control plane - Test-ClusterPlatform.ps1's own
     # Nodes stage is the precedent for checking "every node" as its own set
     # of SSH connections rather than folding it into the one-round-trip Probe
@@ -712,7 +714,7 @@ try {
             Add-Check -Step '6b.15' -Name "vm.max_map_count on $($node.Name)" -Status 'Pass' -Detail '262144'
         }
         else {
-            Add-Check -Step '6b.15' -Name "vm.max_map_count on $($node.Name)" -Status 'Fail' -Detail "reads '$maxMap', not 262144 - OpenSearch (6b.9) refuses to start with this unset"
+            Add-Check -Step '6b.15' -Name "vm.max_map_count on $($node.Name)" -Status 'Fail' -Detail "reads '$maxMap', not 262144 - OpenSearch refuses to start with this unset"
         }
 
         $etcdStatus = (Get-ProbeSection -Output $nodeProbe.StdOut -Name 'etcdmetrics').Trim()
@@ -720,7 +722,7 @@ try {
             Add-Check -Step '6b.15' -Name "etcd metrics endpoint (:2381) on $($node.Name)" -Status 'Pass' -Detail '200'
         }
         else {
-            Add-Check -Step '6b.15' -Name "etcd metrics endpoint (:2381) on $($node.Name)" -Status 'Fail' -Detail "HTTP $etcdStatus - confirm etcd-expose-metrics: true (scripts/k3s/Install-K3sNode.ps1, 6b.1) and that k3s restarted after it was set"
+            Add-Check -Step '6b.15' -Name "etcd metrics endpoint (:2381) on $($node.Name)" -Status 'Fail' -Detail "HTTP $etcdStatus - confirm etcd-expose-metrics: true (scripts/k3s/Install-K3sNode.ps1) and that k3s restarted after it was set"
         }
     }
 
@@ -778,7 +780,7 @@ try {
         Add-Check -Step '6b.15' -Name 'Every Windows host answers from inside a pod (6b.3, 6a.2)' -Status 'Fail' -Detail 'WINDOWS_EXPORTER_TARGETS did not parse - see the check above'
     }
     elseif ($windowsExporterTargets.Count -eq 0) {
-        Add-Check -Step '6b.15' -Name 'Every Windows host answers from inside a pod (6b.3, 6a.2)' -Status 'Fail' -Detail 'no active target in scrapePool *observability/windows-exporter* - the ScrapeConfig object (6b.6) is missing or Prometheus has not discovered it yet'
+        Add-Check -Step '6b.15' -Name 'Every Windows host answers from inside a pod (6b.3, 6a.2)' -Status 'Fail' -Detail 'no active target in scrapePool *observability/windows-exporter* - the ScrapeConfig object is missing or Prometheus has not discovered it yet'
     }
     else {
         $observedAddresses = @($windowsExporterTargets | ForEach-Object { [string](Get-Path $_ 'labels.instance') } | Where-Object { $_ })
@@ -834,7 +836,8 @@ try {
     # --- Identify the six scrape jobs' actual `job` label, from what -------
     # Prometheus itself reports rather than a guessed naming convention -
     # see this script's own header comment. Each entry's object/file is the
-    # thing 6b.6 (or, for etcd, 6b.5's kubeEtcd block) actually shipped.
+    # thing config/scrape/ (or, for etcd, the kubeEtcd block in
+    # controllers/kube-prometheus-stack.yaml) actually shipped.
     $scrapeJobSources = @(
         [pscustomobject]@{ Label = 'windows-exporter (ScrapeConfig, config/scrape/windows-exporter.yaml)'; Match = { param($t) [string](Get-Field $t 'scrapePool') -like '*observability/windows-exporter*' } }
         [pscustomobject]@{ Label = 'flux-system (PodMonitor, config/scrape/flux.yaml)'; Match = { param($t) [string](Get-Field $t 'scrapePool') -like '*observability/flux-system*' } }
@@ -842,15 +845,15 @@ try {
         [pscustomobject]@{ Label = 'longhorn (ServiceMonitor, config/scrape/longhorn.yaml)'; Match = { param($t) [string](Get-Field $t 'scrapePool') -like '*observability/longhorn*' } }
         [pscustomobject]@{ Label = 'traefik (ServiceMonitor, config/scrape/traefik.yaml)'; Match = { param($t) [string](Get-Field $t 'scrapePool') -like '*observability/traefik*' } }
         # kubeEtcd (kube-prometheus-stack.yaml) - a chart-rendered Endpoints
-        # object, not one of this phase's own hand-written scrape objects, so
+        # object, not one of this tree's own hand-written scrape objects, so
         # matched by the job label config/alerts/cluster.yaml's own
         # EtcdMemberDown rule already hardcodes rather than by scrapePool.
         # Matched on scrapePool, not on `job`: the chart's kube-etcd
         # ServiceMonitor sets jobLabel: jobLabel, and the Service it selects
         # carries jobLabel: kube-etcd - so the `job` label on these targets is
         # `kube-etcd`, not the release-prefixed name every other exporter in
-        # the chart uses. Expecting the latter failed a working scrape of both
-        # etcd members. scrapePool is derived from the ServiceMonitor's own
+        # the chart uses. Expecting the latter failed a working scrape of
+        # etcd. scrapePool is derived from the ServiceMonitor's own
         # namespace and name, so it says what this check actually means.
         [pscustomobject]@{ Label = 'kube-prometheus-stack-kube-etcd (kubeEtcd, controllers/kube-prometheus-stack.yaml)'; Match = { param($t) [string](Get-Field $t 'scrapePool') -like '*kube-prometheus-stack-kube-etcd*' } }
     )
@@ -920,23 +923,23 @@ try {
         Add-Check -Step '6b.15' -Name 'OpenSearch cluster health (6b.9)' -Status 'Pass' -Detail 'green'
     }
     elseif ($osStatus) {
-        # Name the indices rather than the likely cause. The first version of
-        # this check pointed at apply-index-template.sh and left the operator
-        # to work out which index was holding the cluster down - and when it
-        # did fire, the answer mattered: an aerie-logs-* index means that
-        # script (a template only binds at index-creation time, so anything
-        # created before it landed keeps one replica this cluster can never
-        # allocate, which is why that script now converges the setting onto
-        # existing indices too), while a dot-prefixed plugin index means
-        # something this tree does not own and would have sent the same
-        # operator down the wrong path entirely.
+        # Name the indices rather than the likely cause. Pointing at
+        # apply-index-template.sh would leave the operator to work out which
+        # index is holding the cluster down, and the answer matters: an
+        # aerie-logs-* index means that script (a template only binds at
+        # index-creation time, so anything created before it landed keeps one
+        # replica a single-node OpenSearch can never allocate, which is why
+        # that script converges the setting onto existing indices too), while
+        # a dot-prefixed plugin index means something this tree does not own
+        # and would send the same operator down the wrong path entirely.
         #
-        # The second version still said "cluster-level" and stopped there,
-        # because _cat/indices omits hidden indices by default and _cluster/health
-        # does not: a hidden index with a replica this one-node cluster cannot
-        # allocate held it yellow with nothing to name. The index list now asks
-        # for every kind (expand_wildcards=all), counts a blank health as not
-        # green, and falls back to the unassigned shards themselves.
+        # Saying only "cluster-level" is not enough either, because
+        # _cat/indices omits hidden indices by default and _cluster/health
+        # does not: a hidden index with a replica a single-node OpenSearch
+        # cannot allocate holds health yellow with nothing to name. So the
+        # index list asks for every kind (expand_wildcards=all), counts a
+        # blank health as not green, and falls back to the unassigned shards
+        # themselves.
         # scripts/lib/AerieOpenSearchHealth.ps1 builds the sentence, so it is
         # tested without a cluster.
         $detail = Get-AerieOpenSearchHealthDetail -Status $osStatus -Indices $osAllIndices -Shards $osShards
@@ -946,8 +949,8 @@ try {
         Add-Check -Step '6b.15' -Name 'OpenSearch cluster health (6b.9)' -Status 'Fail' -Detail 'could not read _cluster/health through the service proxy'
     }
 
-    # --- aerie-logs-* doc count, and both halves of the Lua produce results
-    # (6b.10). "Climbing" cannot be proven from one snapshot; this checks the
+    # --- aerie-logs-* doc count, and both halves of the Lua produce results (6b.10)
+    # "Climbing" cannot be proven from one snapshot; this checks the
     # proxy this script actually can observe in one run - documents present
     # now, and (from a sample of them) evidence both the default branch
     # (service == kubernetes.container_name) and the override branch
@@ -999,12 +1002,12 @@ try {
     if ($osIndexPatternExists) { Add-Check -Step '6b.15' -Name 'Index pattern aerie-logs exists (6b.11)' -Status 'Pass' -Detail 'present' }
     else { Add-Check -Step '6b.15' -Name 'Index pattern aerie-logs exists (6b.11)' -Status 'Fail' -Detail 'not found - config/provisioning/create-index-pattern.sh has not run successfully (it waits for a "time" field to be discoverable, so this can lag the other two by up to an hour on a fresh install)' }
 
-    # --- every container in observability has requests, every pod carries -
-    # the PriorityClass (6b.14). The resource sweep also covers whatever
-    # CronJob pod (6b.11, 6b.13) happens to still exist at probe time -
-    # ttlSecondsAfterFinished on both keeps one around for up to an hour
-    # after it finishes, so this is opportunistic rather than guaranteed to
-    # ever see one, exactly as 6b.14's own text expects.
+    # --- every container in observability has requests, every pod carries the PriorityClass (6b.14)
+    # The resource sweep also covers whatever provisioning CronJob pod
+    # (config/provisioning/opensearch-provision.yaml, kuma-provision.yaml)
+    # happens to still exist at probe time - ttlSecondsAfterFinished on both
+    # keeps one around for up to an hour after it finishes, so this is
+    # opportunistic rather than guaranteed to ever see one.
     $priorityClassValue = Get-Field $priorityClass 'value'
     # `globalDefault` is `omitempty` on the API's PriorityClass type, so the
     # default of false is absent from the JSON rather than present as
@@ -1090,7 +1093,7 @@ try {
                 # PowerShell unrolls the one-element array into a bare
                 # PSCustomObject on the way out. Windows PowerShell 5.1 does
                 # not synthesize .Count on one of those, so reading it under
-                # Set-StrictMode ended the whole run here - before the HTTPS
+                # Set-StrictMode would end the whole run here - before the HTTPS
                 # stage below had reported anything at all.
                 $resultValue = @(Get-Path $result 'data.result' | Where-Object { $_ })
                 $count = 0
@@ -1115,12 +1118,10 @@ try {
     Write-Stage 'Delivery'
     # ---------------------------------------------------------------- #
 
-    # The D1.x rows cover the Delivery dashboard and
+    # The Delivery checks cover the Delivery dashboard and
     # the three pieces it cannot work without. Its own round trip rather than
-    # extra sections on the Probe above, for the same reason the Series stage
-    # takes one: this stage belongs to a later plan than 6b, and keeping the
-    # two separable is what lets either be deleted without unpicking the
-    # other's markers.
+    # extra sections on the Probe above, so that either can be removed
+    # without unpicking the other's markers.
     #
     # Nothing here talks to Grafana's own API. Every question below is asked of
     # a Kubernetes object or of Prometheus, both of which this script already
@@ -1310,9 +1311,10 @@ try {
     # ---------------------------------------------------------------- #
 
     # Three direct connections to the VIP, exactly what a browser on the LAN
-    # sees - not routed through the SSH probe above. Every hostname is only
-    # reachable by address (5a.7): DNS is Phase 7's, so -ServerName is sent
-    # as SNI/Host while the socket dials $ingressVip.
+    # sees - not routed through the SSH probe above. The VIP is dialled by
+    # address so the check does not depend on what your network's resolver
+    # answers, so -ServerName is sent as SNI/Host while the socket dials
+    # $ingressVip.
     if (-not $domain -or -not $ingressVip) {
         Add-Check -Step '6b.15' -Name 'HTTPS checks' -Status 'Fail' -Detail "DOMAIN='$domain', INGRESS_VIP='$ingressVip' - both must be set in aerie-cluster-config to run any of the checks below"
     }
@@ -1366,7 +1368,7 @@ if ($failed -gt 0) {
 if ($env:GITHUB_STEP_SUMMARY) {
     $tick = [char]0x60
     $lines = @(
-        "## Phase 6 observability gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
+        "## Observability gate - $(if ($failed -gt 0) { 'FAILED' } else { 'passed' })"
         ''
         "$passed passed, $warned warning(s), $failed failed, against $tick$IPAddress$tick in ${elapsed} min."
         ''
@@ -1380,19 +1382,19 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The observability gate, plus the D1.x rows, which cover the Delivery dashboard. Read-only: `kubectl get` and `kubectl get --raw` GETs proxied to in-cluster services, plus direct TLS handshakes against the VIP._'
+        '_The observability gate, plus the Delivery checks, which cover the Delivery dashboard. Read-only: `kubectl get` and `kubectl get --raw` GETs proxied to in-cluster services, plus direct TLS handshakes against the VIP._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }
 
 Write-Host ''
 if ($failed -gt 0) {
-    Write-Host "Phase 6 observability gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
+    Write-Host "Observability gate FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
     Write-Host 'Nothing was changed. Every failure above names its check; the comments in this script have the reasoning.'
     exit 1
 }
 
-Write-Host "Phase 6 observability gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
+Write-Host "Observability gate passed: $($script:Checks.Count) check(s) in ${elapsed} min." -ForegroundColor Green
 if ($warned -gt 0) {
     Write-Host "$warned advisory warning(s) above - they do not fail the gate, and each says why."
 }

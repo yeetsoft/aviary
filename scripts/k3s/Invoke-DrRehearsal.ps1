@@ -3,11 +3,12 @@
     Restores every database the backup role owns - discovered from the
     cluster, never named here - out of a restic snapshot into a throwaway
     Postgres, and reads the parameter tree back out of the same snapshot -
-    against both repositories, in one command. The cluster plan Phase 8b.15,
-    as a script rather than as a procedure someone follows.
+    against both repositories, in one command. The data-recovery procedures
+    docs/disaster-recovery.md describes, as a script rather than as a
+    procedure someone follows.
 
 .DESCRIPTION
-    8b.15 was written expecting a person to follow docs/disaster-recovery.md
+    docs/disaster-recovery.md was written expecting a person to follow it
     literally and find what it left out. This is the other way to satisfy it,
     and it is the way that survives: **in a crisis nobody should be reading
     steps.** A restore path that is exercised by running a command is
@@ -19,8 +20,8 @@
     this script is itself what is missing - and this becomes the thing that
     proves the two data-recovery ones still work.
 
-    **Scope: data recovery.** Two of the mechanisms Phase 8 built, both out of
-    one snapshot:
+    **Scope: data recovery.** Two of the mechanisms cluster-backup.sh builds,
+    both out of one snapshot:
 
       1. The logical database backup. `restic restore` of the newest `daily`
          snapshot, `pg_restore` of every dump it holds into a Postgres this
@@ -330,8 +331,8 @@ try {
     }
 
     # The expected parameter names, built from the committed map rather than
-    # listed here - 4b.11's rule, and the reason this script needs a checkout
-    # rather than just a cluster. Only `required: true` entries: the optional
+    # listed here - the reason this script needs a checkout rather than just
+    # a cluster. Only `required: true` entries: the optional
     # ones are optional precisely because an installation may never have
     # seeded them, so their absence from an export is not a finding.
     $parametersDocument = Get-AerieParameterMap -Path $ParametersPath -HouseDirectory $HouseDirectory
@@ -451,8 +452,8 @@ rehearse() {
   SCRATCH=$(mktemp -d) || { echo "error:could not create a scratch directory"; return; }
   PGDATA="$SCRATCH/pgdata"
 
-  # 1. Which snapshot, and when. `--tag daily` because that is the tag 8b.5
-  #    writes and the one docs/disaster-recovery.md names; `latest` alone
+  # 1. Which snapshot, and when. `--tag daily` because that is the tag
+  #    cluster-backup.sh writes and the one docs/disaster-recovery.md names; `latest` alone
   #    would happily select the cutover-final archive.
   SNAPSHOT_JSON=$(restic -r "$REPO" snapshots latest --tag daily --json 2>&1)
   if [ $? -ne 0 ]; then
@@ -735,7 +736,7 @@ rehearse() {
             # 36h is deploy/cluster/observability/config/alerts/backup.yaml's
             # own threshold for this backup path. A Warn rather than a Fail:
             # the restore under test still worked, and a stale snapshot is
-            # 8b.11's alert to raise, not this script's. Reported here so a
+            # that alert's to raise, not this script's. Reported here so a
             # rehearsal against week-old data cannot be mistaken for a
             # rehearsal against last night's.
             if ($null -ne $ageHours -and $ageHours -gt 36) {
@@ -746,8 +747,8 @@ rehearse() {
             }
         }
 
-        # -- Every expected dump, in one snapshot. 8b.7's whole claim,
-        #    generalized off whatever databases the role currently owns.
+        # -- Every expected dump, in one snapshot. The parameter export's
+        #    whole claim, generalized off whatever databases the role currently owns.
         $restoredFiles = @(([string](Get-SectionValue -Section $section -Key 'files')) -split '\s+' | Where-Object { $_ })
         if ($databasesError) {
             Add-Check -Scope $repository -Name 'The snapshot holds every expected dump' -Status 'Fail' -Detail "not evaluated: $databasesError"
@@ -930,7 +931,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
     }
     $lines += @(
         ''
-        '_The cluster plan, Phase 8b.15. Both databases restored into a throwaway Postgres and the parameter tree read back, out of one snapshot per repository. Nothing was written to a repository or to a live database._'
+        '_Both databases restored into a throwaway Postgres and the parameter tree read back, out of one snapshot per repository. Nothing was written to a repository or to a live database._'
     )
     Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ($lines -join "`n")
 }

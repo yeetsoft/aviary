@@ -5,12 +5,15 @@
     maintenance drain.
 
 .DESCRIPTION
-    Phase 2's exit criterion is "`kubectl drain` of any node completes without
-    `--force`, and ingress and DNS survive it with no gap". That is a claim
-    about a running cluster, so this is the thing that makes it.
+    This gate's exit criterion is "`kubectl drain` of any node completes
+    without `--force`, and ingress and DNS survive it with no gap". That is a
+    claim about a running cluster, so this is the thing that makes it.
 
-    **It is also where three guessed numbers get measured.** 4.1's 90-second
-    drain deadline is explicitly a guess in the plan, and two of the things
+    Step ids such as `2.4.drain` are labels. They are section numbers from
+    the platform's original build plan, and no document stands behind them.
+
+    **It is also where three guessed numbers get measured.** The 90-second
+    drain deadline below is explicitly a guess, and two of the things
     inside it can only be timed by watching them happen:
 
       - how long Longhorn takes to drop the per-node `instance-manager` PDB.
@@ -75,7 +78,7 @@
       3. Rehearse  - one remote script: start the probes, cordon, drain,
                      observe, uncordon, print everything it saw.
       4. Checks    - evaluated against that output.
-      5. Report    - one table, the three numbers 2.4 asks for, one exit code.
+      5. Report    - one table, the three numbers this rehearsal measures, one exit code.
 
 .PARAMETER IPAddress
     A k3s **server**'s LAN address. Not the node being drained - the probes
@@ -87,8 +90,9 @@
     node's maintenance from another's now.
 
 .PARAMETER DrainTimeoutSeconds
-    Passed to `kubectl drain --timeout`. The rehearsal's own deadline, and the
-    number 4.1 starts at. A drain that needs longer than this is the finding.
+    Passed to `kubectl drain --timeout`. The rehearsal's own deadline - a
+    guess to be measured, not a promise. A drain that needs longer than this
+    is the finding.
 
 .EXAMPLE
     .\Invoke-DrainRehearsal.ps1 -IPAddress 192.0.2.21 -NodeName aerie-node-2 `
@@ -128,9 +132,10 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\hyperv\lib\AerieSsh.ps1')
 
-# Phase 2's own subjects. Named here because the gate reads them, not because
-# anything about them is configurable - two replicas of each on distinct nodes
-# is what 2.1 and 2.2 are.
+# The two subjects this gate requires to be redundant before it drains
+# anything. Named here because the gate reads them, not because anything
+# about them is configurable - two replicas of each on distinct nodes is
+# what 2.1 and 2.2 are.
 $RedundancyTargets = @(
     [pscustomobject]@{ Namespace = 'kube-system'; Selector = 'app.kubernetes.io/name=traefik'; Name = 'traefik' }
     [pscustomobject]@{ Namespace = 'kube-system'; Selector = 'k8s-app=kube-dns'; Name = 'coredns' }
@@ -258,7 +263,7 @@ dns_once() {
     # Keyed by the CLUSTER label, not by the pod name, and that is the whole
     # of what this line is for. A CNPG switchover does not move a pod to
     # another node - it cannot, because each instance binds a local-path PVC
-    # that pins it (the plan's finding 3). It moves the *primary role* to a
+    # that pins it. It moves the *primary role* to a
     # different pod. Sampling only the pod name makes the two indistinguishable
     # from a pod that simply vanished, which is what the first rehearsal did.
     $K get pods -A -l cnpg.io/instanceRole=primary -o 'custom-columns=NS:.metadata.namespace,CLUSTER:.metadata.labels.cnpg\.io/cluster,NAME:.metadata.name,NODE:.spec.nodeName' --no-headers 2>/dev/null \
@@ -382,7 +387,7 @@ try {
         Write-Host ''
         foreach ($s in $singletons) { Write-Host "  - $s" -ForegroundColor Red }
         throw @"
-Not draining. $($singletons.Count) of Phase 2's two subjects is still a single point of failure, and a drain rehearsed against a single replica measures the old cluster rather than the one this plan is building.
+Not draining. $($singletons.Count) of the two subjects this gate requires is still a single point of failure, and a drain rehearsed against a single replica measures the old cluster rather than the new one.
 
 Land 2.1 (Traefik) and 2.2 (CoreDNS) first, let Flux reconcile them, and confirm two Ready pods on two different nodes.
 
@@ -460,13 +465,13 @@ Re-run with -ProceedWithSingletons if measuring the gap a singleton produces is 
             Add-Check -Step '2.4.drain' -Name 'Drain completes' -Status 'Pass' -Detail "${drainSeconds}s, without --force"
         }
         else {
-            Add-Check -Step '2.4.drain' -Name 'Drain completes' -Status 'Fail' -Detail "exit $drainExit after ${drainSeconds}s against a ${DrainTimeoutSeconds}s timeout. This is Phase 2's exit criterion and 4.1's deadline in one number - read the drain output below for what it blocked on"
+            Add-Check -Step '2.4.drain' -Name 'Drain completes' -Status 'Fail' -Detail "exit $drainExit after ${drainSeconds}s against a ${DrainTimeoutSeconds}s timeout - read the drain output below for what it blocked on"
         }
         if ($drainSeconds -le 90) {
             Add-Check -Step '2.4.drain' -Name 'Inside 4.1 budget' -Status 'Pass' -Detail "${drainSeconds}s of the 90s this rehearsal's own timeout allows"
         }
         else {
-            Add-Check -Step '2.4.drain' -Name 'Inside 4.1 budget' -Status 'Warn' -Detail "${drainSeconds}s, over the 90s 4.1 starts at. That deadline was a guess; this is the measurement that replaces it - raise it, or find what is slow"
+            Add-Check -Step '2.4.drain' -Name 'Inside 4.1 budget' -Status 'Warn' -Detail "${drainSeconds}s, over the 90s this rehearsal budgets for. That deadline was a guess; this is the measurement that replaces it - raise it, or find what is slow"
         }
     }
     else {
@@ -511,7 +516,7 @@ Re-run with -ProceedWithSingletons if measuring the gap a singleton produces is 
             Add-Check -Step '2.4.ingress' -Name 'Ingress survives' -Status 'Pass' -Detail "$($ing.Samples) probes to $($discovery['vip']):443, no gap"
         }
         else {
-            Add-Check -Step '2.4.ingress' -Name 'Ingress survives' -Status 'Fail' -Detail "$($ing.Failures) of $($ing.Samples) probes failed, worst gap $($ing.WorstGapSeconds)s. Phase 2's exit says 'with no gap' - every host on the domain was off the internet for that long"
+            Add-Check -Step '2.4.ingress' -Name 'Ingress survives' -Status 'Fail' -Detail "$($ing.Failures) of $($ing.Samples) probes failed, worst gap $($ing.WorstGapSeconds)s - every host on the domain was off the internet for that long"
         }
     }
     else {
@@ -654,10 +659,10 @@ $script:Checks |
     Select-Object Step, Check, Result, @{ Name = 'Detail'; Expression = { if ($_.Detail.Length -gt 90) { $_.Detail.Substring(0, 89) + '...' } else { $_.Detail } } } |
     Format-Table -AutoSize | Out-String -Width 220 | ForEach-Object { Write-Host $_.TrimEnd() }
 
-# The three numbers 2.4 asks to be written down, in one place, so they can be
-# copied into the plan rather than reconstructed from a table.
+# The three numbers this rehearsal exists to measure, written down in one
+# place, so they do not have to be reconstructed from a table.
 Write-Host ''
-Write-Host 'For the plan (2.4 asks for these three):' -ForegroundColor Cyan
+Write-Host 'The three numbers this rehearsal measures:' -ForegroundColor Cyan
 Write-Host "  drain, end to end          $(if ($null -ne $drainSeconds) { "${drainSeconds}s" } else { 'not measured' })"
 Write-Host "  worst ingress gap          $(if ($ing) { "$($ing.WorstGapSeconds)s over $($ing.Samples) probes" } else { 'not measured' })"
 Write-Host "  worst DNS gap              $(if ($dns) { "$($dns.WorstGapSeconds)s over $($dns.Samples) probes" } else { 'not measured' })"
@@ -704,7 +709,7 @@ if ($env:GITHUB_STEP_SUMMARY) {
 Write-Host ''
 if ($failed -gt 0) {
     Write-Host "Drain rehearsal FAILED: $failed check(s) of $($script:Checks.Count) in ${elapsed} min." -ForegroundColor Red
-    Write-Host "'$NodeName' was uncordoned on the way out. Phase 2 is not done until this passes - it is the dress rehearsal for every future planned maintenance drain."
+    Write-Host "'$NodeName' was uncordoned on the way out. This is the dress rehearsal for every future planned maintenance drain."
     exit 1
 }
 
