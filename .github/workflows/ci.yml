@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # From the cluster plan onward, everything under deploy/ reaches the
+  # Everything under deploy/ reaches the
   # cluster by being committed - there is no apply step to fail in front of a
   # human. A kustomization that does not build is otherwise discovered as a
   # Flux Kustomization that silently stopped reconciling, so it gets found

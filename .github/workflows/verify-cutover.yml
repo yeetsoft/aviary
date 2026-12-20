@@ -1,25 +1,31 @@
-# The cluster plan Phase 7c.11 - the Phase 7 gate, as something that exits 0.
+# Asserts the cutover is done, in one run, as something that exits 0: the
+# cluster's names resolve through your network's resolver to the ingress VIP
+# and answer there, the checks that read cluster state pass, and the tree holds
+# no literal address of the host your services ran on before the cluster.
 # The same thin-wrapper shape verify-cluster-platform.yml, verify-data-tier.yml
-# and verify-observability.yml established for 3b.13, 4b.11 and 6b.15: it
-# checks out the repo and hands every decision to scripts/k3s/Test-Cutover.ps1.
+# and verify-observability.yml use: it checks out the repo and hands every
+# decision to scripts/k3s/Test-Cutover.ps1.
 #
-# Not "Provision 6": read-only, the same reason none of the other verify-*.yml
-# workflows are numbered into that sequence either.
+# Read-only, so not a numbered Provision step, the same reason none of the
+# other verify-*.yml workflows are numbered into that sequence either.
 #
 # One thing here is not like the gates before it. Every one of those reaches
 # the cluster by dialling the ingress VIP directly and sending the hostname as
-# SNI, because until 7b.4 pointed pfSense Unbound at the VIP there was no DNS
-# record to follow. This one resolves names normally, and that makes
-# `runs-on: self-hosted` load-bearing rather than only a billing choice: a
-# self-hosted runner is a client on the house LAN, resolving through the same
-# Unbound the house does, which is the vantage point 7c.11 asks about. A
-# GitHub-hosted runner would answer a question nobody asked - and would have
-# no route to the nodes or the VIP anyway. As a side effect, runs never
-# consume Actions minutes.
+# SNI, which works before any DNS record points at the VIP. This one resolves
+# names normally, and that makes `runs-on: self-hosted` load-bearing rather
+# than only a billing choice: a self-hosted runner is a client on your LAN,
+# resolving through the same resolver as your network's other clients, which is
+# the vantage point the check is about. A GitHub-hosted runner would answer a
+# question nobody asked - and would have no route to the nodes or the VIP
+# anyway. As a side effect, runs never consume Actions minutes.
 #
-# **This run is the LAN half of the name checks.** A tailnet client's resolver
-# is Tailscale's 100.100.100.100 forwarding ${DOMAIN} on to that same pfSense
-# by split DNS, and no client is both at once from DNS's point of view. The
+# **This run is the LAN half of the name checks.** If the hosts are on a
+# tailnet, a client there resolves through Tailscale's 100.100.100.100, which
+# forwards ${DOMAIN} on to your network's resolver by split DNS, and no client
+# is both at once from DNS's point of view. The script says which vantage point
+# it ran from rather than letting a green check imply both;
+# scripts/k3s/Test-NameResolution.ps1, run by hand from a tailnet client, is the
+# other half.
 # script says which vantage point it ran from rather than letting a green
 # check imply both; scripts/k3s/Test-NameResolution.ps1, run by hand from a
 # tailnet client, is the other half.
@@ -79,15 +85,14 @@ concurrency:
 
 jobs:
   verify:
-    name: Phase 7 gate
+    name: Cutover gate
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # One SSH round trip for the cluster objects, one more per node for etcd,
     # then six DNS queries and three TLS handshakes. Nothing here waits
     # on a reconciliation. A hang is most likely a resolver accepting a query
     # and never answering, which the script reports per name.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:
@@ -123,7 +128,7 @@ jobs:
       # third byte is a curly closing quote and PowerShell treats curly quotes
       # as real string delimiters. Test-Cutover.ps1 itself is ASCII throughout
       # for the same reason.
-      - name: Assert 7c.11's checklist
+      - name: Assert the cutover checklist
         shell: powershell
         env:
           IP_ADDRESS: ${{ inputs.ip_address }}

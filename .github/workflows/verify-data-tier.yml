@@ -1,11 +1,9 @@
-# The cluster plan Phase 4b's last step: the phase gate, as something that
-# exits 0 - the same shape verify-cluster-platform.yml established for Phase
-# 3b.13.
-#
-# Steps 4b.1-4b.10 each carry an *Exit* line; this dispatches the one script
-# that asserts those of 4b.3-4b.6 and 4b.10, plus the WAL_BUCKET grep. Not
-# "Provision 7": read-only, the same reason verify-cluster-platform.yml isn't
-# numbered into that sequence either.
+# Asserts the data tier in one run, as something that exits 0: the WAL
+# credential, the backup plugin, the ObjectStore, the Postgres Cluster and a
+# completed, recent Backup are all in place, and deploy/ holds no literal
+# WAL_BUCKET. It reports which checks failed rather than stopping at the
+# first. Read-only, so not a numbered Provision step, the same reason
+# verify-cluster-platform.yml isn't numbered into that sequence either.
 #
 # Same thin-wrapper rule as every other workflow here: this checks out the
 # repo and hands every decision to scripts/k3s/Test-DataTier.ps1, which also
@@ -64,12 +62,11 @@ concurrency:
 
 jobs:
   verify:
-    name: Phase 4 gate
+    name: Data tier gate
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # One SSH round trip. Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:
@@ -112,7 +109,7 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
 
-      - name: Assert the Phase 4b data tier
+      - name: Assert the data tier
         shell: powershell
         env:
           IP_ADDRESS: ${{ inputs.ip_address }}
