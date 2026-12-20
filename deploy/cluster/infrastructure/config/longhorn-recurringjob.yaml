@@ -1,5 +1,5 @@
-# The cluster plan Phase 8b.10 - the nightly Longhorn backup of the three
-# volumes whose loss would actually cost something.
+# The nightly Longhorn backup of the three volumes whose loss would actually
+# cost something.
 #
 # Layer 2, beside the StorageClasses, for the reason ./kustomization.yaml
 # gives: a RecurringJob is an instance of a type ../controllers/longhorn.yaml
@@ -12,7 +12,9 @@
 # cleanly, still creates its CronJob, and still fires every night - each run
 # failing per volume against a target that is not there. An unavailable target
 # and a RecurringJob that has never run look identical from the bucket, which
-# is why note 5 in that file is 8b.10's prerequisite rather than 8b.9's detail.
+# is why note 5 in that file (the backup target does not reach a running
+# cluster on its own) is a prerequisite of this object rather than a detail of
+# the Longhorn install.
 #
 # ---------------------------------------------------------------------------
 # How Longhorn actually chooses volumes, and why this file names a group
@@ -20,7 +22,7 @@
 # Selection is by *label on the Volume CR*, not by StorageClass and not by
 # namespace: StartVolumeJobs looks up `recurring-job.longhorn.io/<name>` and
 # then one `recurring-job-group.longhorn.io/<group>` per entry in spec.groups,
-# and backs up the union. Finding 2 is the whole argument for
+# and backs up the union. The argument below is the whole case for
 # which of those two this file uses:
 #
 #   - A StorageClass's `recurringJobSelector` parameter only stamps that label
@@ -32,20 +34,22 @@
 #     any volume carrying no recurring-job label of its own - is worse than
 #     useless here. It would sweep in Prometheus's TSDB and OpenSearch's
 #     indices: two volumes of disposable observability history, not worth
-#     backing up, and the two that would dominate the S3 bill. Worse on this
-#     cluster than that implies, because Longhorn has stamped
-#     `recurring-job-group.longhorn.io/default=enabled` *explicitly* on all
-#     five Longhorn volumes (8a.3 found this) - so "no other label" is not even
-#     the guard it reads as. The way that trap stays shut is by never creating
-#     a job in the `default` group, not by editing labels.
+#     backing up, and the two that would dominate the S3 bill. Worse than that
+#     implies, because Longhorn stamps
+#     `recurring-job-group.longhorn.io/default=enabled` *explicitly* on its
+#     volumes - so "no other label" is not even the guard it reads as. The
+#     way that trap stays shut is by never creating a job in the `default`
+#     group, not by editing labels.
 #
 # So the selection is `aerie-critical`, a group name this repository invented,
-# applied by hand in 8a.3 to exactly three Volume CRs - the ones behind
+# applied by hand to exactly three Volume CRs - the ones behind
 # Grafana, uptime-kuma-data and Alertmanager, which is the set
 # ./longhorn-storageclasses.yaml's longhorn-r3 already encodes. That label is
 # the only thing connecting this file to those volumes, and a volume recreated
 # by a restore comes back **without** it and with no error anywhere, which is
-# why 8b.16 asserts the label set permanently rather than trusting 8a.3 once.
+# why scripts/k3s/Test-Backup.ps1 asserts that the labelled volumes are exactly
+# the volumes of the longhorn-r3 class, every time it runs, rather than
+# trusting the hand-applied label once.
 #
 # ---------------------------------------------------------------------------
 # Five properties of this object checked against longhorn-manager v1.11.3
@@ -93,7 +97,8 @@
 #    All three of these volumes are attached in steady state, so this is not a
 #    gap today - but scale Grafana to zero for an afternoon and that night's
 #    backup of its volume does not happen and does not fail. The thing that
-#    catches it is 8b.11's staleness alert on the newest backup, not this file.
+#    catches it is the LonghornVolumeBackupStale alert on the newest backup
+#    (../../observability/config/alerts/backup.yaml), not this file.
 # ---------------------------------------------------------------------------
 apiVersion: longhorn.io/v1beta2
 kind: RecurringJob
@@ -106,12 +111,13 @@ spec:
   # Note 1 - equal to metadata.name, and required.
   name: aerie-critical-daily
   # `backup`, not `snapshot`: a snapshot lives on the same replicas as the
-  # volume it was taken from and survives none of the failures Phase 8 exists
+  # volume it was taken from and survives none of the failures a backup exists
   # for. `backup-force-create` is the variant that ignores whether anything has
   # changed since the last run, which for three volumes this small would only
   # buy noise.
   task: backup
-  # 8a.3's label, and not `default` - the whole of finding 2, above.
+  # The hand-applied aerie-critical label, and not `default` - the whole of the
+  # selection argument above.
   groups:
     - aerie-critical
   # 02:00, in UTC. Kubernetes CronJobs run in UTC unless given a timeZone, and
@@ -120,16 +126,17 @@ spec:
   # ../../data/cluster/scheduledbackup.yaml and
   # ../../data/backup/backup-cronjob.yaml are already staggered against.
   # It deliberately shares the hour with CNPG's 02:00 base backup rather than
-  # dodging it: that stagger exists because finding 7's three restic clients
-  # contend for one repository lock, and this job shares neither a repository
-  # nor a volume with any of them. What it does share is an upload window, for
-  # three volumes measured in gigabytes.
+  # dodging it: that stagger exists to keep two backup jobs from reading the
+  # same primary at once and two restic writers from sharing one repository
+  # (../../data/backup/backup-cronjob.yaml), and this job shares neither a
+  # repository nor a volume with any of them. What it does share is an
+  # upload window, for three volumes measured in gigabytes.
   cron: "0 2 * * *"
   # Note 3 - seven backups in the bucket and seven snapshots on the volume.
   retain: 7
   # One volume at a time. The alternative is three filesystems frozen at once
   # (../controllers/longhorn.yaml sets freezeFilesystemForSnapshot: true, which
-  # is what makes finding 1's argument about SQLite hold) and three concurrent
-  # uploads out of a house connection. Longhorn's own default here is 10, which
-  # is a number for a cluster with more volumes than this one has.
+  # is what makes a snapshot of a live SQLite database consistent) and three
+  # concurrent uploads out of a house connection. Longhorn's own default here
+  # is 10, which is a number for a cluster with more volumes than this one has.
   concurrency: 1
