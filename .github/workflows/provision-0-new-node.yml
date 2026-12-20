@@ -1,8 +1,7 @@
 # Provision 0 of the provisioning pipeline. The number is the workflow's name,
 # not its place; README.md, "Provisioning, in order", gives the order.
 #
-# Builds a Hyper-V node VM (the cluster plan Phase 1). Dispatched or called,
-# one host per run.
+# Builds a Hyper-V node VM. Dispatched or called, one host per run.
 #
 # This is the primary way to run Initialize-AerieNode.ps1 - the workflow is
 # deliberately thin, checking out the repo on the target Hyper-V host and
@@ -261,11 +260,11 @@ jobs:
     # building on a first run, and cloud-init does a full package upgrade
     # plus a reboot. Failing at 80m means something hung.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). Thin history (7 green runs).
-    # A first-run golden-image build has never been measured, so 'Provision
-    # node' is set by the script's own 45-minute node wait, not by history.
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs. A
+    # first-run golden-image build is not covered by the estimate, so
+    # 'Provision node' is set by the script's own 45-minute node wait.
     timeout-minutes: 80
 
     steps:
@@ -310,14 +309,16 @@ jobs:
       # Native Windows install, not a container: Docker Desktop's WSL2 backend
       # gives every container the WSL VM's own network namespace, not the real
       # host's - a containerized Tailscale could join the tailnet but could
-      # only ever advertise the VM's private subnet, never the actual LAN.
-      # This makes the host a Tailscale subnet router, so any tailnet device can
-      # reach the LAN (and therefore every *.${DOMAIN} host Traefik routes to)
-      # once the advertised route is approved in the admin console. This runs
-      # on every Hyper-V host: a subnet router belongs on a machine with the
-      # LAN interface, and the hosts outlive any cluster rebuild (the design
-      # decision that keeps this workload off the cluster). What it does, and
-      # when it does nothing, is scripts/runner/Connect-AerieTailscale.ps1.
+      # only ever advertise the VM's private subnet, never the actual LAN. This
+      # makes the host a Tailscale subnet router, so any device on the hosts'
+      # tailnet can reach the LAN (and therefore every *.${DOMAIN} host Traefik
+      # routes to) once the advertised route is approved in the admin console.
+      # Tailnets are optional: with no key and no routes, the step does
+      # nothing. This runs on every Hyper-V host: a subnet router belongs on a
+      # machine with the LAN interface, and the hosts outlive any cluster
+      # rebuild (the design decision that keeps this workload off the cluster).
+      # What it does, and when it does nothing, is
+      # scripts/runner/Connect-AerieTailscale.ps1.
       - name: Ensure Tailscale is installed and running
         timeout-minutes: 5
         shell: powershell
@@ -364,7 +365,7 @@ jobs:
           # over SSH. It is never written into the VM.
           NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
           # Public key, NTP source and domain aren't secret; they're variables
-          # so they stay identical across all three hosts without being
+          # so they stay identical across every host without being
           # retyped per run.
           NODE_SSH_PUBLIC_KEY: ${{ vars.NODE_SSH_PUBLIC_KEY }}
           NTP_SERVER: ${{ vars.NTP_SERVER }}

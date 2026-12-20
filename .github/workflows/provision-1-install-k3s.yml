@@ -1,7 +1,7 @@
 # Provision 1 of the provisioning pipeline. The number is the workflow's name,
 # not its place; README.md, "Provisioning, in order", gives the order.
 #
-# Installs k3s on one node (the cluster plan Phase 2) - as a server that forms
+# Installs k3s on one node - as a server that forms
 # the cluster's embedded etcd or joins an existing one, or as an agent (worker)
 # that joins without becoming an etcd member at all. Dispatched or called, one
 # node per run.
@@ -31,15 +31,16 @@
 # GitHub-hosted runner (which has no route to these LAN addresses anyway) and
 # never consume Actions minutes.
 #
-# Also the mechanism behind the cluster plan's Phase 6b.1 and the node-setting
-# plan's Phase 2: re-dispatching this workflow against a node that already
-# joined reconciles all four node-level settings - vm.max_map_count,
-# etcd-expose-metrics, kubelet's image-GC thresholds and journald's size cap -
+# Also the way to change a node's settings later: re-dispatching this workflow
+# against a node that already joined reconciles all four node-level settings -
+# vm.max_map_count, etcd-expose-metrics, kubelet's image-GC thresholds and
+# journald's size cap -
 # without a full reinstall (Install-K3sNode.ps1's "Node configuration" stage),
 # restarting k3s only if a file k3s reads at start actually changed.
 # Dispatch it once per node, one at a time, waiting for `kubectl get nodes` to
 # show every node Ready before reconfiguring the next - a restart takes that
-# node's etcd member down for its duration, and three members survive one.
+# node's etcd member down for its duration, and etcd needs a majority: a
+# three-member cluster survives one member down.
 # See scripts/k3s/README.md for why each setting is what it is.
 #
 # An agent reconciles three of those four: etcd-expose-metrics is a
@@ -157,11 +158,11 @@ jobs:
     # Generous on purpose: the install script pulls the k3s binary and, on
     # -reinstall, uninstalls first. Failing at 30m means something hung.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). Thin history (8 green runs).
-    # 'Install k3s' stays above the 15-minute ReadyTimeoutMinutes this
-    # workflow passes.
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
+    # 'Install k3s' stays above the 15-minute ReadyTimeoutMinutes this workflow
+    # passes.
     timeout-minutes: 30
 
     steps:

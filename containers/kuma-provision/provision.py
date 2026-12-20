@@ -79,13 +79,11 @@ def ensure_account(api: UptimeKumaApi) -> None:
     #      (server.js:712 in 2.4.0) - so no ack is ever sent, and this call
     #      hangs until socketio's own timeout raises TimeoutError. Every
     #      multi-argument caller inside uptime_kuma_api itself passes a
-    #      tuple; this was the one place in the repository that didn't.
+    #      tuple, and so does this.
     #   2. `needSetup` is the question to ask, not `setup`. The setup handler
     #      is only useful while Kuma has no account, and reading its failure
-    #      to find that out is what the old `except UptimeKumaException`
-    #      here was doing - which swallowed (1) into a silent "already
-    #      configured" on any Kuma that answered at all, and would have gone
-    #      on swallowing it.
+    #      to find that out would swallow (1) into a silent "already
+    #      configured" on any Kuma that answered at all.
     if not api._call("needSetup"):
         print("Kuma already has an admin account, nothing to set up")
         return

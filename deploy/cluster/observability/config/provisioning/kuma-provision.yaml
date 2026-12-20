@@ -1,6 +1,5 @@
-# The cluster plan Phase 6b.13 - kuma-provision as a built image and a
-# CronJob. Finding 6's second half; ./opensearch-provision.yaml (6b.11) is
-# the same shape one directory tenant over, against OpenSearch instead of
+# kuma-provision as a built image and a CronJob. ./opensearch-provision.yaml
+# is the same shape one directory tenant over, against OpenSearch instead of
 # Kuma.
 #
 # Image built by ../../../../../.github/workflows/publish.yml from
@@ -49,8 +48,9 @@
 # `value` in this tree needs the same care.
 #
 # ghcr-pull in imagePullSecrets: a first-party image in a private
-# repository, and 6b.2's third namespace on registry/pull-username and
-# registry/pull-token exists for exactly this - unlike ./opensearch-provision.yaml's
+# repository, and ../../../infrastructure/config/external-secrets/
+# observability-ghcr-pull.yaml (registry/pull-username and registry/pull-token)
+# exists for exactly this - unlike ./opensearch-provision.yaml's
 # curlimages/curl, which is public and needs none.
 apiVersion: batch/v1
 kind: CronJob
@@ -69,7 +69,7 @@ spec:
       template:
         spec:
           restartPolicy: Never
-          # 6b.14's PriorityClass.
+          # ../../controllers/priorityclass.yaml's aerie-observability.
           priorityClassName: aerie-observability
           imagePullSecrets:
             - name: ghcr-pull
@@ -100,10 +100,9 @@ spec:
                       name: alert-webhook
                       key: token
                       optional: true
-              # Per the sizing table's "provisioning CronJobs" row - transient,
-              # no CPU limit per the same table's "whole stack peaked at 5% of
-              # one core" finding every other HelmRelease/manifest in this
-              # phase leaves uncapped on.
+              # Transient, so small. No CPU limit, per the convention every
+              # workload in this tree follows: the observability stack uses a
+              # small fraction of a core, and a limit would only throttle it.
               resources:
                 requests:
                   cpu: 10m
