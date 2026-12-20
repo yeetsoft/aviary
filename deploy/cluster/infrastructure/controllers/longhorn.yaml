@@ -1,17 +1,18 @@
-# The cluster plan Phase 3b.11 - Longhorn, the replicated block storage every
-# stateful workload that is not Postgres binds to.
+# Longhorn, the replicated block storage every stateful workload that is not
+# Postgres binds to.
 #
 # Fifth component of layer 1 (../../infrastructure.yaml), and the only one whose
 # correctness depends on something that happened outside this repository:
-# Provision 5 (3b.2) has to have formatted the second VHDX and mounted it at
-# /var/lib/longhorn on every node *before* this release installs. Longhorn's
-# default data path is that same directory on the root filesystem, so installing
-# first means Longhorn quietly claims a 32 GB OS disk while a 200 GB data disk
-# sits untouched beside it. That ordering is the whole reason 3b.2 is a step
-# rather than a footnote, and it is not expressible in this tree - nothing here
-# can wait on it, so `findmnt /var/lib/longhorn` on each node is the check, and
-# this step's own *Exit* line (the disk's capacity, read back from
-# nodes.longhorn.io) is what proves it after the fact.
+# Provision 5 (scripts/k3s/Initialize-NodeStorage.ps1) has to have formatted the
+# second VHDX and mounted it at /var/lib/longhorn on every node *before* this
+# release installs. Longhorn's default data path is that same directory on the
+# root filesystem, so installing first means Longhorn quietly claims the small
+# OS disk while a much larger data disk sits untouched beside it. That ordering
+# is the whole reason Provision 5 is a step rather than a footnote, and it is
+# not expressible in this tree - nothing here can wait on it, so
+# `findmnt /var/lib/longhorn` on each node is the check, and the disk's
+# capacity, read back from nodes.longhorn.io, is what proves it after the
+# fact.
 #
 # What this file does NOT contain is the per-volume StorageClasses. Those are
 # ../config/longhorn-storageclasses.yaml, for the layering reason every other
@@ -19,11 +20,11 @@
 # and for a second reason specific to this one: the counts in their names are
 # fixed and structural, while everything below is the *default* for a volume
 # that names no class, which is a per-installation number that changes when the
-# third node joins in Phase 7.
+# cluster's node count does.
 #
 # This chart ships no values.schema.json (the extracted 1.11.3 artifact holds
 # Chart.yaml, values.yaml, questions.yaml, README and templates/ - nothing else),
-# so every key below is unvalidated in the sense 3b.8's kube-vip footnote
+# so every key below is unvalidated in the sense ./kube-vip.yaml's footnote
 # describes: a misspelling installs cleanly and is never read. Longhorn adds a
 # second layer of the same trap on top - see note 4 at the bottom, because it
 # swallows bad *values*, not just bad keys.
@@ -40,7 +41,8 @@
 # every Longhorn Volume in the cluster, and the CRDs go with it (crds.yaml
 # carries no helm.sh/resource-policy: keep, so Helm removes them too, taking
 # every remaining Longhorn object). There is no confirmation and no undo, and
-# from Phase 6 onward that is Grafana, Kuma, OpenSearch and Prometheus data. If
+# once the observability layer is running that is Grafana, Kuma, OpenSearch and
+# Prometheus data. If
 # Longhorn ever has to come out, take a backup first and mean it.
 #
 # The PodSecurity label is not needed today and is set anyway: k3s ships no
@@ -80,12 +82,12 @@ spec:
   chart:
     spec:
       chart: longhorn
-      # Chosen in the cluster plan 3a.6: the stable, widely-adopted line, against a
-      # 1.12.1 that was a day old when the table was written. Chart 1.11.3
-      # carries appVersion v1.11.3 and declares kubeVersion '>= 1.25.0-0' - the
-      # 3a.6 table says "requires Kubernetes >= 1.34", which is what Longhorn's
-      # own release notes recommend rather than what the chart enforces; either
-      # way the v1.35.7+k3s1 pin in scripts/versions.json sits inside both.
+      # Why this version: the stable, widely-adopted line, against a 1.12.1 that
+      # had only just been released. Chart 1.11.3 carries appVersion v1.11.3 and
+      # declares kubeVersion '>= 1.25.0-0'. Longhorn's own release notes
+      # recommend Kubernetes >= 1.34, which is guidance rather than what the
+      # chart enforces; either way the v1.35.7+k3s1 pin in scripts/versions.json
+      # sits inside both.
       version: 1.11.3
       sourceRef:
         kind: HelmRepository
@@ -117,19 +119,18 @@ spec:
     remediation:
       retries: 0
   upgrade:
-    # Override, above the shared 8m: 5b.11's resource-request sweep (the
-    # commit immediately before this one) was this DaemonSet's pod template's
-    # first change since install, and its real bottleneck isn't the new pods
-    # starting - longhorn-manager's own post-upgrade hook
+    # Override, above the shared 8m: the first change to this DaemonSet's pod
+    # template after install is slow to roll, and its real bottleneck isn't the
+    # new pods starting - longhorn-manager's own post-upgrade hook
     # (waitManagerUpgradeComplete, github.com/longhorn/longhorn-manager
     # app/post_upgrade.go) compares each pod's *spec* image, which is set the
     # instant a replacement pod is created, so a crashing new pod can't slow
     # it down. What it actually waits on is the *old* pod leaving the list,
     # i.e. graceful termination - exercised for the first time by this
     # rollout. Longhorn's own authors clearly expect this can run long: the
-    # hook itself polls for up to 360*5s = 30m. Measured live on
-    # 2026-08-19: 8m10s, then 9m32s, then 9m35s across three attempts, so
-    # 9m30s failed one of them by two seconds. 12m is real margin over the
+    # hook itself polls for up to 360*5s = 30m. Measured live: 8m10s, then
+    # 9m32s, then 9m35s across three attempts, so 9m30s failed one of them by
+    # two seconds. 12m is real margin over the
     # worst of those, and ../../infrastructure.yaml's infra-controllers
     # Kustomization timeout is raised to 15m alongside it, so the layer
     # actually observes whichever way this resolves instead of timing out
@@ -144,23 +145,23 @@ spec:
       # good release and touches no data.
       strategy: rollback
     cleanupOnFail: true
-  # 5b.11's sweep originally set resources here too - a postRenderers patch
-  # reaching the driver-deployer Deployment, the UI Deployment, the
-  # pre-pull-share-manager-image sidecar in the manager DaemonSet, and the
-  # three Helm hook Jobs, none of which the chart exposes a values key for -
-  # plus values.longhornManager.resources below for the one container that
-  # does have one. Reverted 2026-08-19: the DaemonSet patch and the
-  # longhornManager value both change longhorn-manager's pod template, which
-  # was that DaemonSet's first template change since install, and rolling it
-  # stalled the HelmRelease three times running (measured 8m10s, 9m32s/9m35s,
-  # 12m12s/11m41s against timeouts raised twice - see the git history on this
-  # file and on ../../infrastructure.yaml's infra-controllers timeout for the
-  # investigation) without Postgres or any instance-manager ever being
-  # touched. Worth re-attempting deliberately, off-incident, now that it's
-  # known this DaemonSet's rollout needs real headroom - not worth chasing
-  # further live. The widened timeouts above and on infra-controllers stay:
-  # harmless now, and correct groundwork for whenever this or a real chart
-  # version bump next rolls these pods.
+  # Resources are deliberately not set here. Setting them was tried: a
+  # postRenderers patch reaching the driver-deployer Deployment, the UI
+  # Deployment, the pre-pull-share-manager-image sidecar in the manager
+  # DaemonSet, and the three Helm hook Jobs, none of which the chart exposes a
+  # values key for - plus values.longhornManager.resources for the one container
+  # that does have one. It was reverted: the DaemonSet patch and the
+  # longhornManager value both change longhorn-manager's pod template, and
+  # rolling that template stalled the HelmRelease three times running (measured
+  # 8m10s, 9m32s/9m35s, 12m12s/11m41s against timeouts raised twice) without
+  # Postgres or any instance-manager ever being touched. What the investigation
+  # concluded is the account under `upgrade.timeout` above: the stall is the old
+  # manager pods' graceful termination, which longhorn-manager's own
+  # post-upgrade hook waits on, not a fault in the resources themselves. So
+  # this DaemonSet's rollout needs real headroom, and re-attempting it is worth
+  # doing deliberately, off-incident, not live. The widened timeouts above and
+  # on infra-controllers stay: harmless now, and correct groundwork for
+  # whenever this or a real chart version bump next rolls these pods.
   values:
     # ---------------------------------------------------------------------
     # Longhorn's own settings - the longhorn-default-setting ConfigMap
@@ -168,22 +169,26 @@ spec:
     defaultSettings:
       # Matches the mount point Provision 5 creates, and equal to the chart's
       # own default ("/var/lib/longhorn/") but for the trailing slash. Written
-      # out because it is the single line tying this release to 3b.2: read it
-      # and the disk it lands on is a question you can answer, rather than a
-      # default nobody looked at. A path outside /dev/ is a filesystem-type
-      # disk for the v1 data engine, which is what 3b.2 prepared.
+      # out because it is the single line tying this release to Provision 5:
+      # read it and the disk it lands on is a question you can answer, rather
+      # than a default nobody looked at. A path outside /dev/ is a
+      # filesystem-type disk for the v1 data engine, which is what
+      # scripts/k3s/Initialize-NodeStorage.ps1 prepares.
       defaultDataPath: /var/lib/longhorn
-      # 2 during the two-node build window; Phase 7 raises the variable and
-      # re-runs Provision 4, with no commit. See note 1 below for what this
+      # The replica count is a cluster-config variable, not a number in git:
+      # it must never exceed the number of nodes that can hold a replica, or
+      # every volume sits permanently Degraded and its alarms become noise.
+      # Raising it when a node is added is a change to the variable and a
+      # re-run of Provision 4, with no commit. See note 1 below for what this
       # does and - more importantly - what it does not do.
       defaultReplicaCount: "${LONGHORN_REPLICA_COUNT}"
       # Longhorn's default is 30, and it is 30 because the default data path is
       # normally the node's root filesystem, where handing all of it to
-      # replicas fills the OS disk. 3b.2 gave Longhorn a dedicated disk that
-      # holds nothing else, so that reasoning does not apply here and 30% of a
-      # whole data disk is simply unusable capacity - and this step's *Exit*
-      # criterion, the disk schedulable "at the data disk's capacity", would be
-      # visibly and confusingly untrue.
+      # replicas fills the OS disk. Provision 5 gives Longhorn a dedicated disk
+      # that holds nothing else, so that reasoning does not apply here and 30%
+      # of a whole data disk is simply unusable capacity - and the disk would
+      # read back from nodes.longhorn.io as schedulable at far less than its
+      # capacity, visibly and confusingly.
       #
       # Not 0: a Longhorn disk driven to genuinely full fails replica rebuilds
       # and snapshot operations in ways that are much harder to unpick than
@@ -200,9 +205,9 @@ spec:
       storageReservedPercentageForDefaultDisk: 10
       # Off. It periodically calls Longhorn's upgrade responder and its only
       # output is a banner in a UI recommending a version this repository pins
-      # in git; goal 6.5's Renovate ask is the mechanism that is supposed to
-      # act on versions here, and it works on scripts/versions.json and on the
-      # `version:` field above, not on a notification.
+      # in git; whatever is meant to act on versions here works on
+      # scripts/versions.json and on the `version:` field above, not on a
+      # notification.
       upgradeChecker: false
       # True, and it is the single line backing SQLite up through Longhorn
       # rests on. A Longhorn backup takes a snapshot first, and an unfrozen
@@ -213,7 +218,8 @@ spec:
       # supported path rather than a hope. Grafana's database and Uptime Kuma's
       # are the two volumes this exists for; without this line, backing them up
       # through Longhorn rather than through restic loses its argument, and
-      # 8b.10's RecurringJob is producing images nobody should trust.
+      # the RecurringJob in ../config/longhorn-recurringjob.yaml is producing
+      # images nobody should trust.
       #
       # The code path is worth stating because it is not the one the setting's
       # own description implies. Longhorn describes the freeze as applying to a
@@ -271,7 +277,7 @@ spec:
       # LONGHORN_BACKUP_BUCKET is its own bucket, not WAL_BUCKET and not the
       # restic one: Longhorn owns the backupstore/ layout underneath it and
       # expects to be its only writer, which is the argument
-      # ../../data/postgres/objectstore.yaml already makes for keeping the WAL
+      # ../../data/cluster/objectstore.yaml already makes for keeping the WAL
       # bucket to itself.
       backupTarget: s3://${LONGHORN_BACKUP_BUCKET}@${AWS_REGION}/
       # ../config/external-secrets/longhorn-system-longhorn-backup-target.yaml,
@@ -296,17 +302,17 @@ spec:
     # The StorageClass the chart ships - see note 2
     # ---------------------------------------------------------------------
     persistence:
-      # k3s already ships local-path as the default StorageClass, and the
-      # storage split in the cluster plan deliberately puts Postgres on it. Two
+      # k3s already ships local-path as the default StorageClass, and Postgres
+      # (../../data/cluster/cluster.yaml) is deliberately on it. Two
       # default classes make any PVC that omits storageClassName undefined -
       # whichever the API server picks first wins, and it is not stable.
       defaultClass: false
-      # The line 3b.11's bullets do not mention and the one that actually
-      # bites. defaultReplicaCount above is a Longhorn *setting*; the
-      # `longhorn` StorageClass this chart creates reads this value instead,
-      # its default is 3, and the class is created unconditionally - there is
-      # no switch that suppresses it. Setting only the setting therefore leaves
-      # a 3-replica class installed on a two-node cluster: exactly the
+      # The easy line to miss, and the one that actually bites.
+      # defaultReplicaCount above is a Longhorn *setting*; the `longhorn`
+      # StorageClass this chart creates reads this value instead, its default is
+      # 3, and the class is created unconditionally - there is no switch that
+      # suppresses it. Setting only the setting therefore leaves a 3-replica
+      # class installed on a cluster with fewer than three nodes: exactly the
       # permanently-Degraded volume, and exactly the alarm noise, that
       # LONGHORN_REPLICA_COUNT exists to prevent.
       defaultClassReplicaCount: "${LONGHORN_REPLICA_COUNT}"
@@ -316,10 +322,8 @@ spec:
     # ---------------------------------------------------------------------
     longhornUI:
       # The chart's default is 2. The UI is an operator convenience with no
-      # workload behind it and no entry on the cluster plan's HA-required list -
-      # the same call ../cert-manager.yaml's note 4 makes for its own single
-      # replica - and this cluster is two VMs that Phases 4 and 5 still have to
-      # fit Postgres and the app tier into.
+      # workload behind it, so one replica is enough - the same call
+      # ../cert-manager.yaml's note 4 makes for its own single replica.
       replicas: 1
 # ---------------------------------------------------------------------------
 # Five properties of this release that later steps depend on, none of them
@@ -374,7 +378,7 @@ spec:
 #      nothing between this file and a live cluster will tell you a value was
 #      wrong. `kubectl -n longhorn-system get settings.longhorn.io
 #      default-replica-count -o jsonpath='{.value}'` is the read-back, and
-#      3b.13's gate is where it belongs.
+#      scripts/k3s/Test-ClusterPlatform.ps1 is where it belongs.
 #
 #      Expect `{"v1":"2","v2":"2"}` rather than `2`. On this chart version the
 #      data-engine-specific settings hold one value per engine, and a scalar
@@ -384,8 +388,8 @@ spec:
 #      cluster that answers with a bare scalar is an older one.
 #
 #   5. The backup target does NOT reach a running cluster on its own. This is
-#      the one asymmetry between the two ConfigMaps this file writes, and it
-#      cost 8b.9 an assumption. longhorn-default-setting is watched: the manager
+#      the one asymmetry between the two ConfigMaps this file writes, and an
+#      easy one to assume away. longhorn-default-setting is watched: the manager
 #      compares the ConfigMap's resourceVersion against an annotation on each
 #      Setting CR (note 1), so freezeFilesystemForSnapshot above lands within a
 #      reconcile of the Helm upgrade and no pod restarts.
@@ -396,9 +400,9 @@ spec:
 #      change to defaultBackupStore updates a ConfigMap that nothing then reads.
 #
 #      On a fresh install this is free: the manager's first start does the work.
-#      On this cluster, where those pods have been up since 3b.11, one manager
-#      pod has to restart before the BackupTarget CR moves -
-#      `kubectl -n longhorn-system delete pod -l app=longhorn-manager
+#      On a cluster that is already running, where those pods have been up since
+#      the install, one manager pod has to restart before the BackupTarget CR
+#      moves - `kubectl -n longhorn-system delete pod -l app=longhorn-manager
 #      --field-selector spec.nodeName=<one node>` is enough, since every daemon
 #      runs the same startup sync against the same ConfigMap. That is a single
 #      pod, not the DaemonSet rollout whose 8-12 minute graceful termination the
@@ -414,10 +418,10 @@ spec:
 #      an empty value, which at least fails in the honest direction.
 #
 # And one thing deliberately absent: no Ingress. The chart can publish the
-# Longhorn UI (ingress.enabled), and the wildcard certificate from 3b.10 would
-# serve it happily - but the UI has no authentication of its own, so that is an
-# unauthenticated admin console for the cluster's storage, on the LAN, reachable
-# by anything that can resolve a name. `kubectl -n longhorn-system port-forward
-# svc/longhorn-frontend 8080:80` is the access path until something in front of
-# it can ask who is asking.
+# Longhorn UI (ingress.enabled), and the wildcard certificate from
+# ../config/wildcard-certificate.yaml would serve it happily - but the UI has no
+# authentication of its own, so that is an unauthenticated admin console for the
+# cluster's storage, on the LAN, reachable by anything that can resolve a name.
+# `kubectl -n longhorn-system port-forward svc/longhorn-frontend 8080:80` is the
+# access path until something in front of it can ask who is asking.
 # ---------------------------------------------------------------------------
