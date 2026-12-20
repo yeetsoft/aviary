@@ -42,12 +42,12 @@ spec:
     deletionPolicy: Retain
   data:
     # Account the SMB share SHARE_HOST and SHARE_NAME name is mounted as. Identifies, does not authenticate - same split as every access key id. Required: a share that admits guests still needs an account name and a password seeded.
-    # Consumed by: 8b.4 local-repo-volume.yaml PersistentVolume nodeStageSecretRef
+    # Consumed by: local-repo-volume.yaml PersistentVolume nodeStageSecretRef
     - secretKey: username
       remoteRef:
         key: /aerie/smb/username
     # Password for smb/username. Required with it: both land in the one Secret smb-share, which the SMB CSI driver reads when a node stages the volume.
-    # Consumed by: 8b.4 local-repo-volume.yaml PersistentVolume nodeStageSecretRef
+    # Consumed by: local-repo-volume.yaml PersistentVolume nodeStageSecretRef
     - secretKey: password
       remoteRef:
         key: /aerie/smb/password
