@@ -64,11 +64,13 @@ metadata:
 spec:
   secretName: aerie-wildcard-tls
   # ###################################################################
-  # THE ONE DELIBERATE STOP IN THE CERTIFICATE CHAIN.
+  # PROVING A NEW SOLVER: STAGING FIRST.
   #
-  # This says `letsencrypt-staging`, and it is committed that way on
-  # purpose. Issue against staging first, read the result, and only then
-  # change this one word to `letsencrypt-prod` and commit again.
+  # This names `letsencrypt-prod`. To prove a solver that has never issued
+  # - a new zone, zone id or credential - set the name below to
+  # `letsencrypt-staging`, commit, read the result with the commands here,
+  # then set `letsencrypt-prod` back and commit again. While it says
+  # staging, browsers warn on every host the wildcard serves.
   #
   #   1. Watch the order:
   #        kubectl describe certificate aerie-wildcard -n kube-system
@@ -94,15 +96,15 @@ spec:
   #          -o jsonpath='{.data.tls\.crt}' | base64 -d | \
   #          openssl x509 -noout -issuer -ext subjectAltName
   #      Expect a STAGING issuer and both names in the SAN list.
-  #   3. Then flip the name below to `letsencrypt-prod` and commit.
+  #   3. Then set the name below back to `letsencrypt-prod` and commit.
   #
-  # Nothing else has to be done to make that flip take effect. The
+  # Nothing else has to be done to make either change take effect. The
   # certificates-trigger controller's policy chain includes
   # SecretIssuerAnnotationsMismatch (verified at v1.21.1 in
   # internal/controller/certificates/policies/policies.go), so a changed
   # issuerRef is itself a re-issuance trigger - the Secret carries the
   # issuer it was signed by as an annotation and the mismatch is what
-  # fires. Deleting the staging Secret so a fresh order runs is
+  # fires. Deleting the Secret so a fresh order runs is
   # unnecessary, and it is not free: between the delete and the new
   # order completing there is no default certificate, so Traefik answers
   # 443 with its own self-signed one. Change the word, commit, and watch
@@ -130,8 +132,8 @@ spec:
 #
 # No `privateKey.rotationPolicy`. It defaults to `Always` since cert-manager
 # v1.18, which is what is wanted - a new key on every re-issuance, including the
-# staging-to-production flip above. Set explicitly it would read as a decision;
-# the decision here is to take the default and to know what it is.
+# switch to staging and back described above. Set explicitly it would read as a
+# decision; the decision here is to take the default and to know what it is.
 #
 # No `revisionHistoryLimit`, which defaults to 1: one CertificateRequest kept
 # per Certificate. A cluster that keeps every revision accumulates one object
