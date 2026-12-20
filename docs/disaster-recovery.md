@@ -1,10 +1,22 @@
 # Disaster Recovery
 
-> **Written to be followed, not read.** Every command below has been run against
-> this installation — most of them on 2026-08-24. Where something has
-> *not* been exercised it says so in the same voice, because a runbook that
-> does not distinguish the two is a runbook that gets discovered to be fiction
-> at 3am.
+> **Written to be followed, not read.** The commands are the platform's and run
+> as written, with your values in place of the `${...}` ones. What this page
+> cannot promise is that something has already run them against *your*
+> installation. So each procedure says whether anything rehearses it for you,
+> and how to tell it worked:
+>
+> | Procedure | What rehearses it |
+> |---|---|
+> | 1. One database, from restic | The weekly verify Job reads the local repository only. `Invoke-DrRehearsal.ps1` reads both, when someone runs it by hand. |
+> | 2. Postgres, to a point in time | Nothing. |
+> | 3. One Longhorn volume | Nothing. The quarterly `DR rehearsal` workflow reminds you: it opens an issue asking a person to do it. |
+> | 4. The parameter tree | `Invoke-DrRehearsal.ps1` reads the export back, when someone runs it by hand. |
+> | The full sequence | Nothing. Its parts are rehearsed as above. |
+>
+> Where nothing does, run the procedure once in a scratch namespace before you
+> rely on it. A runbook that does not distinguish the two is a runbook that gets
+> discovered to be fiction at 3am.
 
 ## What is backed up
 
@@ -14,7 +26,7 @@ Six rows, and the last one is a decision rather than an omission:
 |---|---|---|---|
 | Postgres, physical + PITR | [`cluster.yaml`](../deploy/cluster/data/cluster/cluster.yaml)'s `plugins:` block archives WAL; [`scheduledbackup.yaml`](../deploy/cluster/data/cluster/scheduledbackup.yaml) takes the base backups | `s3://${WAL_BUCKET}/`, AWS | continuous WAL + a base backup at 02:00 |
 | `hatch-pg`, physical + PITR | the same plugin against the hatch silo's own Cluster ([`cluster.yaml`](../deploy/cluster/hatch/database/cluster.yaml)'s `plugins:` block, [`scheduledbackup.yaml`](../deploy/cluster/hatch/database/scheduledbackup.yaml)) | `s3://${WAL_BUCKET}/`, AWS, under its own `hatch-pg` prefix | continuous WAL + a base backup at 02:30 |
-| Postgres, logical + portable | `pg_dump -Fc` of every database `aerie-pg`'s connecting role owns - discovered from `pg_database`, not a fixed list - pushed by [`backup-cronjob.yaml`](../deploy/cluster/data/backup/backup-cronjob.yaml) | restic: **both** `${RESTIC_S3_REPOSITORY}` and the house share | 03:10 daily |
+| Postgres, logical + portable | `pg_dump -Fc` of every database `aerie-pg`'s connecting role owns - discovered from `pg_database`, not a fixed list - pushed by [`backup-cronjob.yaml`](../deploy/cluster/data/backup/backup-cronjob.yaml) | restic: **both** `${RESTIC_S3_REPOSITORY}` and the backup share | 03:10 daily |
 | The `/aerie/*` parameter tree | `aws ssm get-parameters-by-path --with-decryption`, into the same restic snapshot | same two repositories | 03:10 daily, same snapshot |
 | Grafana / Uptime Kuma / Alertmanager volumes | Longhorn `RecurringJob` `aerie-critical-daily` against the three `longhorn-r3` volumes | `s3://${LONGHORN_BACKUP_BUCKET}@${AWS_REGION}/`, AWS | 02:00 daily, 7 retained |
 | **Prometheus TSDB, OpenSearch indices** | **nothing, deliberately** | — | — |
@@ -50,15 +62,16 @@ with `restic snapshots --host aerie` and remove them by hand with
 
 ## The root of trust
 
-**The printed `RESTIC_PASSWORD` is the whole of it**, and after Phase 8b.7 that
-is more true than it used to be:
+**The printed `RESTIC_PASSWORD` is the whole of it**, and the parameter tree
+makes that more true than it would otherwise be:
 
 - restic encryption is not recoverable without that password. There is no
   escrow, no recovery key, and no support channel.
-- The parameter tree — every secret this installation holds, including the
-  copy of `RESTIC_PASSWORD` at `/aerie/backup/restic-password` — is now
-  *inside* the restic snapshot. Which means the offline copy is the only thing
-  that can open the box that contains the copy.
+- The parameter tree — every secret your installation holds, including the
+  copy of `RESTIC_PASSWORD` at `/aerie/backup/restic-password` — sits
+  *inside* the restic snapshot (`cluster-backup.sh` exports it there). Which
+  means the offline copy is the only thing that can open the box that contains
+  the copy.
 - **GitHub Actions secrets are write-only.** Provision 2 can seed SSM from
   them; nothing can read them back out. A rebuild that has lost both AWS and
   the offline password has lost the installation's secrets permanently, and
@@ -76,8 +89,8 @@ Three destinations, deliberately not three copies of the same dependency:
 - **`${WAL_BUCKET}`** — CNPG's WAL and base backups. AWS.
 - **`${RESTIC_S3_REPOSITORY}`** — the logical dumps and the parameter export.
   AWS, **same account** as the bucket above.
-- **The house share** — `//${SHARE_HOST}/${SHARE_NAME}/${RESTIC_LOCAL_SUBPATH}`,
-  a machine in the house, reached over SMB by
+- **The backup share** — `//${SHARE_HOST}/${SHARE_NAME}/${RESTIC_LOCAL_SUBPATH}`,
+  a machine on your network, outside the cluster, reached over SMB by
   [`local-repo-volume.yaml`](../deploy/cluster/data/backup/local-repo-volume.yaml)'s
   statically-provisioned PV and mounted at `/mnt/restic-local` by the backup
   and verify Jobs. **This copy is not in AWS.** Beside the current dailies it
@@ -87,6 +100,9 @@ The rule of three only holds because of the third one. If the AWS account is
 gone, the first two are gone together, and what remains is the share: both
 databases, the parameter tree, and any `cutover-final` snapshot — encrypted with
 the password on the paper.
+
+**Check where the share lives.** If it shares a building or a circuit with the
+cluster, the two fail together, and AWS is your only independent copy.
 
 ## How you find out something stopped
 
@@ -100,6 +116,15 @@ When you silence something for maintenance: **silence by `alertname`, never by
 receiver.** A receiver-wide silence eats the backup-age alert, which is exactly
 the one the maintenance window is a reason to keep armed.
 
+**Check that the dead-man's switch is armed on your installation.** Alertmanager
+pushes the always-firing `Watchdog` alert to a push monitor in Uptime Kuma every
+few minutes, so that something notices if Alertmanager itself dies. Open Uptime
+Kuma and find the monitor named `Watchdog`: it should be green, with a recent
+heartbeat. Red or missing means Alertmanager's push is failing. Look for
+`alertmanager_notifications_failed_total{integration="webhook"}` climbing, or
+`AlertmanagerFailedToSendAlerts` firing. Until `Watchdog` is green, nothing
+notices Alertmanager dying.
+
 ---
 
 # Restore procedures
@@ -110,7 +135,9 @@ Four, in the order you are most likely to need them. Each is commands.
 
 **Data recovery is scripted.** The two procedures below that get data back out
 of restic - the databases and the parameter tree - are exercised end to end by
-one command, against both repositories:
+one command, against both repositories. Nothing schedules it: you run it by
+hand, and the quarterly `DR rehearsal` workflow only opens an issue asking
+you to:
 
 ```sh
 pwsh scripts/k3s/Invoke-DrRehearsal.ps1 -IPAddress <a k3s server> -SshPrivateKeyPath ~/.ssh/aerie_node
@@ -120,15 +147,16 @@ It restores the newest `daily` snapshot from each repository, loads both dumps
 into a Postgres it stands up and tears down inside its own Job, counts the
 tables against the *live* database schema by schema, reads the parameter export
 back, and proves that the copy of `RESTIC_PASSWORD` inside the snapshot is the
-credential that opened it - by SHA-256, so nothing prints a secret. Six minutes,
-one table of findings, exit 0 or 1. It writes to no repository and to no live
-database.
+credential that opened it - by SHA-256, so nothing prints a secret. A few
+minutes, one table of findings, exit 0 or 1. It writes to no repository and its
+only contact with the live database is one `SELECT count(*)`.
 
 **Why the script rather than the steps.** In an outage nobody should be reading
 a runbook; a command that is known to work is worth more than a procedure that
 is known to be correct. So this is the quarterly rehearsal *and* the first
-thing to run in an incident - if it passes, the backups are not your problem
-and you can look elsewhere.
+thing to run in an incident. If it passes, the restic copies restore. It says
+nothing about the CNPG archive (procedure 2) or the Longhorn backups
+(procedure 3), so check those separately.
 
 The hand procedures below stay, and they are what you need in the case the
 script cannot cover: when the cluster that runs the Job is itself gone. Read
@@ -146,8 +174,9 @@ Postgres first** unless you are certain: `pg_restore` into the live database is
 destructive by design (`--clean --if-exists`), and the difference between the
 two is one argument.
 
-The weekly verify Job does exactly this against the local repository and is
-the thing that keeps this procedure honest —
+The weekly verify Job does exactly this against the local repository only; the
+S3 repository is read back only when someone runs the script above. It is the
+thing that keeps this procedure honest —
 [`cluster-verify.sh`](../containers/backup/scripts/cluster-verify.sh) restores
 the newest snapshot, loads every `.dump` file it holds into a scratch
 instance it stands up in its own `/tmp` - each into a database of its own -
@@ -191,10 +220,13 @@ races Flux.
 
 ## 2. Postgres, to a point in time, from CNPG
 
+**Nothing rehearses this, for either cluster. Run it once in a scratch
+namespace before you rely on it.**
+
 **Recovery always bootstraps a new `Cluster`; it never acts in place.** That is
 CNPG's model and it is a feature — the rehearsal is cheap and cannot be
-performed on the live database by accident. This is the shape that has been
-rehearsed, in the plugin form the cluster actually runs:
+performed on the live database by accident. This is the shape, in the plugin
+form the cluster actually runs:
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -213,7 +245,7 @@ spec:
       recoveryTarget:
         # Omit the whole recoveryTarget block to recover to the end of the
         # WAL stream. With it, any moment inside the 30d retention window.
-        targetTime: "2026-08-24 02:30:00+00"
+        targetTime: "YYYY-MM-DD HH:MM:SS+00"   # UTC, quoted so it stays YAML
   externalClusters:
     - name: aerie-pg
       plugin:
@@ -231,6 +263,9 @@ kubectl -n aerie exec -it aerie-pg-pitr-1 -- psql -U postgres aerie -c '<your ch
 # Then decide: extract what you need, or repoint the application at it.
 kubectl -n aerie delete cluster aerie-pg-pitr        # when you are done
 ```
+
+**It worked** when the new Cluster reaches `Cluster in healthy state` and your
+check query returns the rows as they were at `targetTime`.
 
 The base backup is the floor and the WAL is the resolution: PITR can reach any
 instant after the oldest surviving base backup, which is why the
@@ -260,15 +295,18 @@ step with each other. The `quartz` half is scheduler state — a recovered
 instance may fire triggers it has already fired, which is a thing to expect
 rather than a thing to fix.
 
-> **Not yet rehearsed against `hatch-pg`.** The shape above is the one exercised
-> against `aerie-pg` with the values substituted, not a PITR that has been run
-> against this cluster. Until it has been run, treat the substitution as
-> arithmetic that has not been checked against the bucket.
+> **Not yet rehearsed against `hatch-pg`.** Nobody has run a point-in-time
+> restore of this cluster. The shape above is `aerie-pg`'s with the values
+> substituted. Until you have run it, treat the substitution as arithmetic that
+> has not been checked against the bucket. It worked when the new Cluster is
+> healthy and `\l` in `psql` lists both `hatch` and `quartz`.
 
 ## 3. One Longhorn volume, from a backup
 
-**Verified end to end on 2026-08-24** — restored from the S3 backup target into
-a new volume, mounted, and read.
+**Nothing runs this.** The quarterly `DR rehearsal` workflow opens an issue
+asking a person to; run it once before you rely on it. It worked when a
+throwaway pod mounting the restored volume lists the application's files (for
+Uptime Kuma: `kuma.db`, `kuma.db-wal` and `kuma.db-shm`).
 
 ```sh
 # 1. Find the backup. The objects carry the PVC name in their KubernetesStatus
@@ -340,7 +378,7 @@ export.** `freeze-filesystem-for-snapshot` is on
 ([`longhorn.yaml`](../deploy/cluster/infrastructure/controllers/longhorn.yaml)),
 so `fsfreeze` runs before the snapshot and the image is filesystem-consistent
 rather than merely crash-consistent. SQLite recovers from it exactly as it
-recovers from power loss — the restored Kuma volume came back with `kuma.db`,
+recovers from power loss — the restored Kuma volume should hold `kuma.db`,
 `kuma.db-wal` and `kuma.db-shm` beside each other, which is the supported path
 and not a hope. The whole argument for putting these three volumes on
 Longhorn's backup target rather than into restic rests on that setting: check
@@ -355,9 +393,10 @@ kubectl -n longhorn-system delete volumes.longhorn.io kuma-restore
 
 ## 4. The parameter tree, from the export
 
-Every secret this installation holds, readable with nothing but the offline
-password and a copy of the repository. **Verified on 2026-08-24**: 21
-parameters, which is every `required: true` entry in
+Every secret your installation holds, readable with nothing but the offline
+password and a copy of the repository. `Invoke-DrRehearsal.ps1` reads the
+export back when someone runs it by hand. It worked when `jq 'length'` below
+covers every `required: true` name in
 [`parameters.json`](../scripts/secrets/parameters.json).
 
 ```sh
@@ -438,20 +477,12 @@ aborts the run before the S3 copy is pruned too.
 
 Named, not solved.
 
-- **A hardcoded schema list silently narrowed two sanity checks, and would
-  have again.** A fixed list of schema names lets a count pass on a dump that
-  lost one, so `cluster-verify.sh` counts every non-system schema instead. The
-  weekly verify Job still cannot catch a *backup* that never contained a
-  schema - it has `RESTIC_PASSWORD` and the repository and no database
-  credential, on purpose - so that assertion lives in `Invoke-DrRehearsal.ps1`,
-  which compares against the live database, and it runs quarterly rather than
-  weekly.
-- **The full-DR sequence above has not been rehearsed end to end.** Its parts
-  have: PITR in 4b.10, the restic restore weekly, the Longhorn restore on
-  2026-08-24. The sequence has not.
-- **Same building, same circuit.** The share and the cluster are one blast
-  radius, which is why AWS is the second copy rather than the third.
-- **Kuma's watchdog push has never completed a cycle** (404, `Monitor not found
-  or not active`), so the dead-man's switch that would notice Alertmanager
-  itself dying is not armed. The rest of the alert path is proven end to end;
-  this one hop is not.
+- **The weekly verify cannot see a schema the backup never held.** It has
+  `RESTIC_PASSWORD` and the repository and no database credential, on purpose,
+  so it counts every non-system schema in the dump and cannot compare to the
+  live database. `Invoke-DrRehearsal.ps1` does compare, and you run it by hand.
+- **Nothing has run the full sequence above end to end.** Its parts are
+  rehearsed as the list at the top says.
+- **The backup share and the cluster may be one blast radius.** See "Where the
+  copies are": check whether yours shares a building or a circuit with the
+  cluster. If it does, AWS is the second copy rather than the third.
