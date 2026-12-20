@@ -1,4 +1,4 @@
-# The cluster plan Phase 3b.9 - Traefik's HelmChartConfig.
+# Traefik's HelmChartConfig.
 #
 # k3s ships Traefik itself: a HelmChart CR named `traefik` in `kube-system`,
 # reconciled by k3s's own bundled helm-controller (a different controller from
@@ -44,10 +44,11 @@
 # and a real Status struct with Conditions) declares neither. There is nothing
 # for kstatus to poll: the moment kustomize-controller applies this object
 # successfully, infra-config's `wait: true` considers it Ready, whether or not
-# k3s's helm-controller has even started the Job that consumes it. This step's
-# real proof is therefore its own *Exit* line - `kubectl -n kube-system get svc
-# traefik` and a curl against the VIP - never the Kustomization's status, the
-# same gap 3b.5's footnote calls out for ClusterSecretStore.
+# k3s's helm-controller has even started the Job that consumes it. The real
+# proof is therefore `kubectl -n kube-system get svc traefik` and a curl
+# against the VIP (scripts/k3s/Test-ClusterPlatform.ps1 makes that connection),
+# never the Kustomization's status - the same gap ./cluster-secret-store.yaml
+# calls out for ClusterSecretStore.
 #
 # One more correction, to infrastructure.yaml's framing rather than to this
 # object: that file says nothing under config/ "can even be applied until
@@ -56,7 +57,7 @@
 # installs at cluster bring-up as part of its own bundled helm-controller, not
 # something infra-controllers' HelmReleases register. This file has no real
 # dependency on layer 1 at all; it sits in infra-config only because that is
-# where every other per-installation, ${...}-bearing object in this phase
+# where every other per-installation, ${...}-bearing object in this layer
 # lives, and splitting one file out for a technicality would cost more clarity
 # than it buys.
 # ---------------------------------------------------------------------------
@@ -68,11 +69,13 @@ metadata:
 spec:
   valuesContent: |-
     service:
-      # The one setting this whole step exists for: without it,
+      # The one setting this whole block exists for: without it,
       # kube-vip-cloud-provider still assigns *an* address to this Service
-      # (3b.8's pool holds exactly one), but nothing pins it to the specific
-      # VIP 3a.2 chose and verified free - a real risk the day the pool ever
-      # grows past one entry for a second LoadBalancer Service.
+      # (the pool in ../controllers/kube-vip.yaml holds exactly one), but
+      # nothing pins it to the specific VIP the installation chose as
+      # INGRESS_VIP - which scripts/k3s/Set-ClusterConfig.ps1 checks is on the
+      # node's subnet - a real risk the day the pool ever grows past one entry
+      # for a second LoadBalancer Service.
       #
       # Written as the annotation kube-vip reads directly, and deliberately not
       # as the core `service.spec.loadBalancerIP` field. Both are supported
@@ -96,7 +99,7 @@ spec:
       # stack. Nothing reports a fault - HelmChartConfig, the helm-install Job,
       # the Traefik pod and its EndpointSlice are all healthy and Ready.
       #
-      # Observed exactly this way on 2026-08-16, with `iptables-save | grep
+      # Observed exactly this way, with `iptables-save | grep
       # ${INGRESS_VIP}` on the VIP-holding node returning zero rules while the
       # websecure nodePort had its own. Rendering the annotation as part of the
       # Service closes the window - it is present in every render, so kube-vip
@@ -116,18 +119,17 @@ spec:
       # in values.yaml are inputs to a generator that never ran for this
       # artifact. Nothing here is schema-checked at install time, so a
       # misspelled key installs cleanly and is silently never read - the same
-      # trap 3b.7's cert-manager footnote and 3b.8's kube-vip footnote flag for
-      # their own values blocks, and it applies to the ports block below too.
+      # trap ../controllers/kube-vip.yaml and ../controllers/external-secrets.yaml
+      # flag for their own values blocks, and it applies to the ports block
+      # below too.
       annotations:
         kube-vip.io/loadbalancerIPs: "${INGRESS_VIP}"
     ports:
-      # The cluster plan Phase 5b.9 - HTTP to HTTPS, permanent. Caddy did this
-      # implicitly (its whole reason for existing); Traefik does not
-      # redirect on its own, so every one of 5b.9's four Ingresses would
-      # otherwise serve plaintext on 80 side-by-side with 443 rather than
-      # bouncing to it. entryPoint.to: websecure names the entrypoint key
-      # above, not a Service or a host - this fires before any router match,
-      # for every host this cluster answers for.
+      # HTTP to HTTPS, permanent. Traefik does not redirect on its own, so
+      # without this every Ingress would serve plaintext on 80 side-by-side
+      # with 443 rather than bouncing to it. entryPoint.to: websecure names
+      # the entrypoint key above, not a Service or a host - this fires before
+      # any router match, for every host this cluster answers for.
       #
       # Nested under `http`, exactly as websecure's TLS block below is: the
       # chart reads `ports.<entrypoint>.http.redirections`. An earlier revision
@@ -147,7 +149,7 @@ spec:
         # Every house Ingress names no entrypoints of its own, so a router
         # with none is attached to every entrypoint that exists. Adding
         # hatch-tailnet below without this would put every house hostname on
-        # it too, when the business tailnet is for reaching Hatch and nothing
+        # it too, when the operator's tailnet is for reaching Hatch and nothing
         # else. `asDefault` is what keeps "no entrypoints named" meaning "web
         # and websecure" rather than "every entrypoint this chart renders."
         #
@@ -170,8 +172,9 @@ spec:
             # Already the chart's own default in the pinned version (checked
             # in traefik/values.yaml: `enabled: true` under
             # ports.websecure.http.tls, annotated `@default -- true`) - set
-            # explicitly anyway, for the same reason 3b.4 sets
-            # `installCRDs: true` and 3b.7 sets `crds.keep: true` over their
+            # explicitly anyway, for the same reason
+            # ../controllers/external-secrets.yaml sets `installCRDs: true` and
+            # ../controllers/cert-manager.yaml sets `crds.keep: true` over their
             # own chart defaults: a default that flips upstream, silently,
             # in a routine chart bump would otherwise serve plaintext HTTP on
             # 443 and nothing here would report it.
@@ -197,7 +200,7 @@ spec:
         # hatch-tailnet entrypoint and why. Confirmed at values.yaml:985-986, the
         # chart's own commented example for this exact key.
         asDefault: true
-      # The business tailnet's own path to Hatch alone, named for what it is
+      # The operator's tailnet's own path to Hatch alone, named for what it is
       # reachable from rather than for the hostname it carries, since a second
       # tailnet-only hostname would share this entrypoint rather than add one.
       # Not in the `asDefault` set above, which is what keeps every other
@@ -241,8 +244,8 @@ spec:
     metrics:
       prometheus:
         service:
-          # The cluster plan Phase 6b.6 - the half of Traefik's metrics scrape
-          # that belongs to this layer rather than to
+          # The half of Traefik's metrics scrape that belongs to this layer
+          # rather than to
           # ../../observability/config/scrape/traefik.yaml. Prometheus
           # support is already on by default in this chart (values.yaml:
           # "Prometheus is enabled by default. It can be disabled by setting
@@ -262,8 +265,8 @@ spec:
           # before observability-controllers has registered that CRD. The
           # ServiceMonitor that actually scrapes this Service is the
           # hand-written object in ../../observability/config/scrape/
-          # traefik.yaml, in the phase 6 layer where every instance of that
-          # CRD in this repository lives.
+          # traefik.yaml, in the observability layer where every instance of
+          # that CRD in this repository lives.
           #
           # Verified against templates/service-metrics.yaml and
           # templates/_service-metrics.tpl at the pinned
@@ -282,9 +285,9 @@ spec:
           # default, it is a value k3s chose deliberately). It is kept because
           # this file's own values.yaml comment - "usually with the Service
           # provided by this Chart" - is exactly true here, and because
-          # leaving 3b.9's own bullet ("sets ... publishedService") represented
-          # by nothing in the manifest would make this file harder to audit
-          # against the plan than the one line of duplication costs.
+          # leaving publishedService, which this file's header lists among the
+          # values it sets, represented by nothing in the manifest would make
+          # the file harder to audit than the one line of duplication costs.
           enabled: true
     # -----------------------------------------------------------------------
     # Traefik stops being a single point of failure.
@@ -292,9 +295,9 @@ spec:
     # Everything below this line is about survivability rather than routing:
     # with one replica, whichever node holds it takes all ingress down with
     # it on its Patch Tuesday reboot, for as long as rescheduling takes. That
-    # is true today. .github/workflows/stagger-update-reboots.yml's rotation
-    # is what turns that from one monthly reboot risk into four smaller
-    # weekly ones.
+    # is true on any cluster of more than one node.
+    # .github/workflows/stagger-update-reboots.yml's rotation is what turns
+    # that from one monthly reboot risk into smaller weekly ones.
     deployment:
       # Two, and the anti-affinity below is what makes it two. `replicas` is a
       # sibling of the `podAnnotations` k3s's own valuesContent sets, and
@@ -304,10 +307,10 @@ spec:
       # would replace - which is why the `tolerations` k3s sets are not
       # touched here either.)
       #
-      # Not three. Two replicas across three nodes survive any one node
-      # leaving, which is the whole ask; a third buys nothing until there is a
-      # fourth node to put it on and costs a pod's memory on a cluster whose
-      # limits already overcommit.
+      # Not three. The anti-affinity below puts two replicas on two different
+      # nodes whenever two exist, so two survive any one node leaving, which is
+      # the whole ask; a third buys nothing against the loss of a single node
+      # and costs a pod's memory for it.
       #
       # One thing this count is checked against by the chart itself, and it is
       # worth knowing why it does not bite: templates/deployment.yaml *fails*
@@ -315,9 +318,9 @@ spec:
       # contains ".acme." - Traefik's own ACME resolver stores certificates in
       # a file that cannot be shared between replicas. This installation does
       # not use it. Certificates come from cert-manager into a Secret, served
-      # through 3b.10's TLSStore, which every replica reads equally. Verified
-      # against k3s's packaged traefik.yaml at the pinned version: its
-      # valuesContent sets no additionalArguments at all.
+      # through ./traefik-tlsstore.yaml's TLSStore, which every replica reads
+      # equally. Verified against k3s's packaged traefik.yaml at the pinned
+      # version: its valuesContent sets no additionalArguments at all.
       replicas: 2
       # Measured, not precautionary. scripts/k3s/Invoke-DrainRehearsal.ps1 (via
       # .github/workflows/drain-rehearsal.yml) drained the node holding one of
@@ -345,7 +348,7 @@ spec:
       # ever changes. SleepAction is handled by the kubelet, needs nothing from
       # the image, and is GA since Kubernetes 1.30 against the 1.35 here.
       #
-      # Five seconds: endpoint propagation on a four-node cluster is well under
+      # Five seconds: endpoint propagation on a small cluster is well under
       # two. It is a margin, not a tuned value, and it is bounded by
       # terminationGracePeriodSeconds (60, the chart's default, untouched), so
       # Traefik still has 55 seconds to finish in-flight requests.
@@ -367,9 +370,10 @@ spec:
     # The cost, stated because it is real: the chart's updateStrategy is
     # maxSurge 1 / maxUnavailable 0, so a rolling update briefly wants a third
     # pod, and hard anti-affinity means it needs a third node with no Traefik
-    # pod on it. With three nodes that is satisfied. With one of the three
-    # already cordoned, the rollout stalls rather than proceeding - it does not
-    # drop traffic, and it resolves itself when the node returns. A stalled
+    # pod on it. That is satisfied whenever the cluster has a node beyond the
+    # two its replicas occupy. When it does not - a node already cordoned, or a
+    # cluster of only two - the rollout stalls rather than proceeding: it does
+    # not drop traffic, and it resolves itself when the node returns. A stalled
     # upgrade during a drain is the correct trade against two replicas sharing
     # a node during normal operation.
     #
@@ -420,6 +424,7 @@ spec:
 # No `service.type`. Already `LoadBalancer` in the chart's own default
 # (traefik/values.yaml: `service.spec.type: LoadBalancer`), which is also the
 # only type kube-vip-cloud-provider watches - repeating it here would be
-# 3b.4-style insurance for a value with no chart-level alternative for k3s to
-# drift toward, so it is left at the default instead of restated.
+# the kind of insurance ../controllers/external-secrets.yaml's `installCRDs`
+# is, for a value with no chart-level alternative for k3s to drift toward, so
+# it is left at the default instead of restated.
 # ---------------------------------------------------------------------------
