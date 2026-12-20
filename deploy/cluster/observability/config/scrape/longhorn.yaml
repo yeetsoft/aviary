@@ -1,4 +1,4 @@
-# The cluster plan Phase 6b.6, target 4 of 5 - Longhorn's manager metrics.
+# Longhorn's manager metrics - scrape target 4 of 5.
 #
 # ../../../infrastructure/controllers/longhorn.yaml installs the chart with no
 # monitoring flag of its own to turn on or off - unlike CloudNativePG's, this
@@ -17,9 +17,10 @@
 # out of this object; the Service's own selector already resolves to exactly
 # the manager pods.
 #
-# Volume health, replica counts and rebuild progress live here - 6b.8's
-# degraded-volume alert (`longhorn_volume_robustness == 2`) reads this job,
-# and 6b.7's Longhorn dashboard is provisioned against it.
+# Volume health, replica counts and rebuild progress live here - the
+# degraded-volume alert (`longhorn_volume_robustness == 2`, in
+# ../alerts/cluster.yaml) reads this job, and the Longhorn dashboard
+# (../dashboards/longhorn.json) is provisioned against it.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:

@@ -1,12 +1,11 @@
-# The cluster plan Phase 6b.9 - the fourth public-facing hostname this phase
-# adds, in the same shape
-# ../../../infrastructure/config (5b.9's Ingresses, referenced there and
-# again by ../controllers/kube-prometheus-stack.yaml's metrics.${DOMAIN})
-# already established: no `tls:` block, because
-# ../../../infrastructure/config/traefik-tlsstore.yaml's default certificate
+# The OpenSearch Dashboards hostname, in the same shape as the Ingresses in
+# ../../infrastructure/config (referenced there and
+# again by ../controllers/kube-prometheus-stack.yaml's metrics.${DOMAIN}):
+# no `tls:` block, because
+# ../../infrastructure/config/traefik-tlsstore.yaml's default certificate
 # covers every hostname in the cluster from one Secret in kube-system, and an
 # Ingress naming no Secret of its own inherits it without asking. That is the
-# entire argument for having bought a wildcard, applied a fourth time.
+# entire argument for having bought a wildcard, applied once more.
 #
 # Backend is ../controllers/opensearch.yaml's opensearch-dashboards Service,
 # port 5601 - the chart's own default, unchanged by that file's values.

@@ -1,4 +1,4 @@
-# The cluster plan Phase 6b.12 - the platform's own Uptime Kuma monitors, the
+# The platform's own Uptime Kuma monitors, the
 # ones every installation has something to point at. One ConfigMap, not a
 # configMapGenerator: its name is referenced literally by ./autokuma.yaml's
 # volume, the same reason ./kustomization.yaml's fluent-bit-lua generator sets
@@ -16,7 +16,7 @@
 # from config/ it could not: that layer dependsOn observability-controllers
 # with wait: true, controllers waits on AutoKuma's health, and AutoKuma's pod
 # was stuck in ContainerCreating on `configmap "kuma-static-monitors" not
-# found` - a deadlock that also held the 6b.11 provisioning CronJobs, in the
+# found` - a deadlock that also held the provisioning CronJobs, in the
 # same blocked layer, hostage for as long as it lasted. ../config/
 # kustomization.yaml's own rule already covers this case and names the right
 # home for it: an object a workload in this layer *mounts* belongs beside that
@@ -53,7 +53,7 @@
 #                automatically, so a bad build arrives without anybody
 #                committing anything.
 #
-# The push monitor kube-prometheus-stack.yaml's Watchdog route now targets -
+# The push monitor kube-prometheus-stack.yaml's Watchdog route targets -
 # see that file's own comment on the receiver side of this pairing:
 #
 #   watchdog.toml - type "push", AutoKuma's heartbeat monitor. push_token is
@@ -72,7 +72,7 @@
 #                delivered cadence of the route that pushes here, which is not
 #                the same as the repeat_interval written on it: see
 #                ./kube-prometheus-stack.yaml's group_interval note. At the
-#                3m cadence that route now delivers, this tolerates two
+#                3m cadence that route delivers, this tolerates two
 #                consecutive missed pushes.
 apiVersion: v1
 kind: ConfigMap
