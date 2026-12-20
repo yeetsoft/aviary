@@ -1,9 +1,9 @@
 # Hyper-V node provisioning
 
-Repeatable creation of the Hyper-V Linux VMs a cluster needs in two places:
-the Phase 0 scratch VM for the DR-restore gate, and the Phase 1 node VMs (one
-per Windows host). Same VM shape both times — only the cloud-init payload
-(`-ExtraPackages` / `-RunCmd`) differs.
+Repeatable creation of the Hyper-V Linux VMs a cluster needs: one node VM on
+each Windows host. The same scripts build a scratch VM, for example to rehearse
+a restore. The two differ only in cloud-init payload (`-ExtraPackages` /
+`-RunCmd`).
 
 ## The GitHub Actions workflow is the way to run this
 
@@ -37,12 +37,10 @@ It checks the items below that a computer must have before a runner can build
 a node, and names the command that fixes each one. See
 [Checking a host before you start](../runner/README.md#checking-a-host-before-you-start).
 
-**Two of them only bite on a Windows client SKU**, which is why the first three
-hosts never met them and the fourth met both on its first dispatch: a Server
-install defaults to a `RemoteSigned` execution policy and brings the Hyper-V
-PowerShell module with the role, and a client install does neither. Both are
-now converged by the workflows themselves as far as it is safe to — see items
-1 and 6.
+**Two of them only bite on a Windows client SKU**: a Server install defaults to
+a `RemoteSigned` execution policy and brings the Hyper-V PowerShell module with
+the role, and a client install does neither. Both are converged by the
+workflows themselves as far as it is safe to — see items 1 and 6.
 
 1. **Hyper-V enabled** — and on a Windows *client* SKU, that is two features,
    not one. The **role** on Windows Server brings its PowerShell module with
@@ -73,7 +71,7 @@ now converged by the workflows themselves as far as it is safe to — see items
    New-VMSwitch -Name ExternalSwitch -NetAdapterName "<adapter name>" -AllowManagementOS $true
    ```
 
-   `-AllowManagementOS $true` matters on these single-NIC home hosts — without
+   `-AllowManagementOS $true` matters on a single-NIC host — without
    it, creating the switch drops the host itself off the network. That is also
    exactly why this isn't scripted: on a remote session it would sever the
    session that was running it.
@@ -93,7 +91,7 @@ now converged by the workflows themselves as far as it is safe to — see items
    into the VM by cloud-init; the private half is used only from the host to
    verify the result, and is never written into the VM.
 
-5. **A pfSense DHCP reservation per VM**, keyed to the MAC you're about to
+5. **A DHCP reservation per VM on your router**, keyed to the MAC you're about to
    pass in. Do this *before* running — cloud-init needs DHCP during first
    boot, and the reservation is what makes the node's address predictable.
 
@@ -155,7 +153,7 @@ D:\aerie\
   VMs\                                 -VMStoragePath — Hyper-V config plus one directory per VM
     aerie-node-1\
       os-disk.vhdx                     -OsDiskPath — fixed 100GB, converted from the template
-      data-disk.vhdx                   -DataDiskPath — fixed, unformatted; Longhorn claims it in Phase 3
+      data-disk.vhdx                   -DataDiskPath — fixed, unformatted; Provision 5 prepares it for Longhorn
       seed.iso                         NoCloud cloud-init seed for this VM
       console-log-shipper.ps1          only when console-log shipping is on - see below
 ```
@@ -163,7 +161,7 @@ D:\aerie\
 **The rule: the OS disk goes on the host's fastest volume and is fixed; the
 Longhorn data disk goes on its largest and is fixed; nothing Aviary creates on
 a host is dynamic, and no Aviary VM has automatic checkpoints.** That last
-clause belongs in the same sentence as the first three, because an automatic
+clause belongs in the same sentence as the rest, because an automatic
 checkpoint layers a dynamic differencing disk over a fixed one and makes them
 untrue again — Hyper-V's default is on, and it is per-VM, so every VM has to
 turn it off. `New-AerieVM.ps1` does, at creation.
@@ -173,13 +171,10 @@ never booted: it stays dynamic so it is ~2GB to copy between hosts rather than
 100GB, and `New-AerieVM.ps1` converts it to fixed when it cuts a VM's OS disk
 from it. Its provenance JSON records which it is.
 
-Why this is a rule rather than a preference: every node built before it had
-a *dynamic* OS disk on the slowest volume its host owned, sized 32 GB from a
-template rather than from the workload. That put etcd's write-ahead-log fsync
-p99 in the hundreds of milliseconds — one node at 1130 ms — against a healthy
-target of single-digit ms, and left root filesystems at 80-85% and climbing.
-Migrating all three onto fixed disks on measured-fast volumes put the entire
-fsync distribution under 32 ms, with ~90% at or under 8 ms.
+Why this is a rule rather than a preference: a *dynamic* OS disk on a slow
+volume puts etcd's write-ahead-log fsync p99 in the hundreds of milliseconds,
+against a healthy target of single-digit ms. And an OS disk sized from a
+template rather than from the workload leaves the root filesystem to fill.
 
 All three roots are defaults, not assumptions. `-VMStoragePath` (the
 workflow's `vm_storage_path`) sets where both disks go; `-OsDiskPath` and
@@ -190,9 +185,8 @@ directories are created on first run.
 ## Choosing the OS disk's volume — measure, don't infer
 
 The rule above says "the host's fastest volume with room". Which one that is
-has to be **measured per host**, and it is not the same answer on every
-machine. Three nodes were migrated onto three different volumes, one of which
-was not the boot volume.
+has to be **measured per host**. The answer differs between machines and is not
+always the boot volume.
 
 Read per-physical-disk latency from `windows_exporter`, which every host
 already runs (Provision 0 installs and converges it). Average over days rather
@@ -212,21 +206,19 @@ is always a latency-seconds counter over an operations counter.)
 Then check free space on the candidate: a fixed OS disk needs its own size
 **plus a 40 GB margin**, and `Move-NodeOsDisk.ps1` refuses a destination that
 does not have it. A fixed VHDX must never be the reason a Windows boot volume
-fills. On one of the three hosts the boot volume was the fastest by a wide
-margin and still lost, on size alone.
+fills. The fastest volume can still lose on size alone.
 
-**Two wrong readings are available here, and both were made.** The first
-assumed the documented `D:\aerie\VMs` default without checking, and so
-measured a volume the VM was not on — read the layout from the host, never
-from this file's defaults. The second took "it is already on an SSD" at face
-value and concluded no move was needed.
+**Two wrong readings are easy to make here.** The first assumes the documented
+`D:\aerie\VMs` default without checking, and so measures a volume the VM is
+not on — read the layout from the host, never from this file's defaults. The
+second takes "it is already on an SSD" at face value and concludes no move is
+needed.
 
 What settles it is a **comparison, not a datasheet**. Point the same question
 at every volume on the host and compare the answers: identical workloads
-measuring 6.8, 5.7 and 49 ms is a statement about the media, where any one of
-those numbers alone is not. The claim worth holding to is not "SSDs are
-faster" — it is that the fastest storage in a machine is usually idle while
-the one latency-bound workload in the house is somewhere else.
+measuring very differently is a statement about the media, where any one number
+alone is not. The claim worth holding to is not "SSDs are faster" — it is that the fastest storage in a machine is usually idle while
+the one latency-bound workload is somewhere else.
 
 ### Maintenance on a live node: never merge a checkpoint chain
 
@@ -235,17 +227,12 @@ disk and the chain has to be merged before anything can convert it. **Merge
 only with the VM off**, which is what `Move-NodeOsDisk.ps1` does and why its
 merge happens after the drain rather than in preflight.
 
-That ordering was bought the hard way. Merging rewrites every block the
-`.avhdx` holds. On a host whose volume backs both the node's OS disk and its
-200 GB Longhorn disk, a merge against the *running* node saturated the volume
-the guest was living on: 53% iowait, ext4 journal threads blocked in `D`
-state, kubelet stalled, pods stuck `Terminating`, Longhorn's instance-manager
-killed and its replicas rebuilding onto the same saturated disk. The load then
-shifted to another node, which briefly reported `Ready=Unknown` — taking the
-cluster to bare etcd quorum on what was supposed to be routine maintenance.
-
-Nothing was lost, and the lesson is cheap to keep: with the VM off there is no
-guest to starve, the node is already down for the conversion that follows, and
+Merging rewrites every block the `.avhdx` holds. Where one volume backs both
+the node's OS disk and its Longhorn disk, a merge against a *running* node can
+saturate the volume the guest is living on. The kubelet stalls, Longhorn's
+replicas rebuild onto the same saturated disk, and the load that shifts to other
+nodes can put etcd quorum at risk. With the VM off there is no guest to
+starve, the node is already down for the conversion that follows, and
 the merge is faster for having no concurrent writes.
 
 ## Flow B — GitHub Actions (primary)
@@ -301,7 +288,8 @@ Same `-PreflightOnly` switch, same effect as the workflow's checkbox above.
    `MicrosoftUEFICertificateAuthority` template (required for a shim-signed
    Linux guest), MAC spoofing on, static memory, autostart, `ShutDown` as the
    stop action, and Hyper-V's Time Synchronization integration service
-   disabled so it can't fight the in-guest chrony config.
+   disabled so it can't fight the in-guest chrony config, which takes its time
+   from `NTP_SERVER`, usually your router's.
 
    The seed also sets a **break-glass console password** for the `aerie` user
    (`-ConsolePassword`, default `password`). `ssh_pwauth` stays `false`, so it
@@ -345,7 +333,7 @@ Same `-PreflightOnly` switch, same effect as the workflow's checkbox above.
 
    Skippable with `-SkipWaitForReady` / `skip_wait`, but skipping means the run
    proves only that a VM started. It does **not** prove the DHCP reservation
-   is right, which is the single most common Phase 1 mistake.
+   is right, which is the single most common mistake at this step.
 
 ### Why verification is more than "wait for port 22"
 
@@ -397,9 +385,9 @@ the `url` and `sha256` in `versions.json` **together** — a bumped URL with a
 stale hash fails the build, and a bumped URL with no hash is worse than no pin
 at all. Get the new hash with `Get-FileHash -Algorithm SHA256 <the zip>`.
 
-## Phase-specific usage
+## Sizing a node VM
 
-**Phase 1 — node VMs.** Size each node VM to what its host can spare with
+Size each node VM to what its host can spare with
 `-MemoryGB`, and set `-DataDiskSizeGB` to whatever you're carving out of that
 host's storage for Longhorn.
 Nothing k3s-specific goes in `-RunCmd` — that's a separate step, once this
@@ -424,8 +412,8 @@ reconciles all of them at once:
    minting and rotating that credential. `plan_host` is one label from
    `hosts`, whichever one you like, since this job only computes the
    schedule and touches no host. The list is sorted and spread evenly
-   across the week (3 hosts today →
-   Monday/Wednesday/Friday), all at the same `reboot_hour`. The mapping only
+   across the week (three labels, for example, get Monday, Wednesday and
+   Friday), all at the same `reboot_hour`. The mapping only
    depends on sorted order, so rerunning with the same `hosts` value
    reassigns everyone consistently with no other bookkeeping. Check the job
    summary, or dispatch with `dry_run: true` to see the computed schedule
@@ -444,8 +432,8 @@ removed, or renamed.
 ## Still manual
 
 - The one-time host prerequisites above (switch, runner, keypair).
-- **The pfSense DHCP reservation.** Verification proves it's right; it doesn't
-  create it.
+- **The DHCP reservation on your router.** Verification proves it's right; it
+  doesn't create it.
 - Physical-disk passthrough, if you'd rather Longhorn used a whole disk than a
   VHDX. These scripts always create a VHDX on `-DataDiskPath`'s volume.
 
@@ -457,12 +445,16 @@ removed, or renamed.
 | [`Get-GoldenImage.ps1`](Get-GoldenImage.ps1) | Builds the distro template VHDX. |
 | [`New-AerieVM.ps1`](New-AerieVM.ps1) | Creates one VM from the template. Bypasses preflight — use directly when you know better than a check. |
 | [`Test-NodeVm.ps1`](Test-NodeVm.ps1) | Reads one VM back and asserts it against the on-disk layout rule above — fixed OS disk, allocated, no checkpoints, static memory, the start action asked for — plus the guest's root filesystem over SSH. Read-only. Dispatch as **Verify: Node VM shape**. |
-| [`Move-NodeOsDisk.ps1`](Move-NodeOsDisk.ps1) | Moves a live node's OS disk to the host's fastest volume as a fixed, larger VHDX, one node at a time. Also `-Rollback` and `-RemoveSourceDisk`. For a node built before the layout rule above; new nodes never need it. |
+| [`Move-NodeOsDisk.ps1`](Move-NodeOsDisk.ps1) | Moves a live node's OS disk to the host's fastest volume as a fixed, larger VHDX, one node at a time. Also `-Rollback` and `-RemoveSourceDisk`. For a node whose OS disk breaks the layout rule above; new nodes never need it. |
 | [`lib/New-NoCloudIso.ps1`](lib/New-NoCloudIso.ps1) | Builds the cloud-init seed ISO via Windows' built-in IMAPI2FS — no ADK or oscdimg needed. |
 | [`lib/AerieSsh.ps1`](lib/AerieSsh.ps1) | Post-boot verification over SSH. |
 | [`lib/Register-VmConsoleLogShipper.ps1`](lib/Register-VmConsoleLogShipper.ps1) | Registers the Scheduled Task that ships one VM's serial console to the receiver. |
 | [`lib/Send-VmConsoleLog.ps1`](lib/Send-VmConsoleLog.ps1) | Drains a VM's COM1 named pipe and POSTs lines to the log receiver. What that Scheduled Task actually runs. |
 | [`cloud-init/`](cloud-init/) | `user-data` / `meta-data` templates. |
+
+`Test-NodeVm.ps1` prints a step id beside each check. Step ids such as
+`3.6.disk` are labels. They are section numbers from the platform's original
+build plan, and no document stands behind them.
 
 ## Troubleshooting
 
@@ -501,18 +493,19 @@ the previous one:
    holds the address; it should be the VM's.
 
 **The VM has the right hostname, so cloud-init must have run.** No — this is
-the single most misleading signal on the box. pfSense hands the reservation's
-hostname over DHCP (option 12) and the guest's network stack applies it as the
-transient hostname, with cloud-init uninvolved. A VM that applied *none* of its
-`user-data` still shows `Debian GNU/Linux 13 aerie-node-1 tty1` at the console.
-Check the datasource, not the hostname.
+the single most misleading signal on the box. Your router can hand the
+reservation's hostname over DHCP (option 12) and the guest's network stack
+applies it as the transient hostname, with cloud-init uninvolved. A VM that
+applied *none* of its `user-data` can still show
+`Debian GNU/Linux 13 aerie-node-1 tty1` at the console. Check the datasource,
+not the hostname.
 
 **`Get-VMNetworkAdapter` shows `IPAddresses : {}`.** Not conclusive on its
 own. That list is populated by the guest KVP daemon from `hyperv-daemons`,
 which cloud-init installs *over the network* — so an empty list is equally
-consistent with "no lease yet" and "cloud-init hasn't finished `apt` yet". The
-DHCP lease table on pfSense is the authoritative check for whether the VM's
-MAC ever got an address.
+consistent with "no lease yet" and "cloud-init hasn't finished `apt` yet". Your
+router's DHCP lease table is the authoritative check for whether the VM's MAC
+ever got an address.
 
 **`systemd-ssh-generator: Failed to query local AF_VSOCK CID` on the console.**
 Harmless, and unrelated to any SSH problem you're chasing. systemd tries to
@@ -529,6 +522,6 @@ POSIX modes. Keys written by the scripts are locked down automatically; a key
 you pass with `-SshPrivateKeyPath` needs its own ACL to grant only you.
 
 **The run seems stuck creating the data disk.** A fixed-size VHDX is zeroed up
-front, so a 200GB disk takes a long time on spinning storage. This is why the
+front, so a large disk takes a long time on spinning storage. This is why the
 workflow gives the whole job 80 minutes (`timeout-minutes: 80`) and its
 `Provision node` step 75.
