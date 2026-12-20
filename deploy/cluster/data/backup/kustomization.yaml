@@ -1,22 +1,17 @@
-# The cluster plan Phase 8 - the third tenant of the data layer, beside
-# ../cluster (the database) and ../schema (everything that assumes the
-# database answers). It sits here rather than under ../../observability
-# because what it backs up is this database: 8b.5's CronJob reads
-# `aerie-pg-app` for its credentials and dumps through `aerie-pg-rw`, and
-# a restore job - its exact inverse - is one directory over sharing the
-# same image and, from 8b.10, the same `restic` Secret.
+# The third tenant of the data layer, beside ../cluster (the database). It sits
+# here rather than under ../../observability because what it backs up is this
+# database: ./backup-cronjob.yaml reads `aerie-pg-app` for its credentials and
+# dumps through `aerie-pg-rw`.
 #
-# Its own Flux Kustomization now: the data-backup Kustomization in
-# ../../data.yaml reaches this directory directly, with dependsOn:
-# data-cluster - a CronJob whose PGHOST comes from a Secret CNPG has not
-# created yet is the same failure the cluster/schema split exists to
-# prevent. It carries its own postBuild.substituteFrom, where
-# ${SHARE_HOST}, ${SHARE_NAME}, ${RESTIC_LOCAL_SUBPATH} and
-# ${PLATFORM_IMAGE_REGISTRY} resolve.
+# Its own Flux Kustomization: data-backup in ../../data.yaml reaches this
+# directory directly, with dependsOn: data-cluster - a CronJob whose PGHOST
+# comes from a Secret CNPG has not created yet is what that dependsOn prevents.
+# It carries its own postBuild.substituteFrom, where ${SHARE_HOST},
+# ${SHARE_NAME}, ${RESTIC_LOCAL_SUBPATH} and ${PLATFORM_IMAGE_REGISTRY}
+# resolve.
 #
-# This directory still carries its own kustomization.yaml because ci.yml's
-# deploy-manifests job discovers build roots by finding them, so everything
-# below is built standalone there as well as through ../schema.
+# `make kustomize-build` finds this root by its kustomization.yaml, so
+# everything below is built standalone there.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

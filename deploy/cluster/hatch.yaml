@@ -138,8 +138,8 @@ spec:
   interval: 10m
   retryInterval: 1m
   # 15m: a first pull of an image nothing on the
-  # node has seen, then three replicas spread across three nodes reaching
-  # Ready against a readiness probe that touches the database.
+  # node has seen, then three replicas, spread over whatever nodes there are,
+  # reaching Ready against a readiness probe that touches the database.
   timeout: 15m
   dependsOn:
     # The migration, and site-config for ${HATCH_IMAGE_TAG} - the same value
@@ -159,9 +159,9 @@ spec:
   wait: true
   postBuild:
     substituteFrom:
-      # As hatch-migrate above, and for the same reasons: ${DOMAIN},
-      # ${HATCH_HOST} and ${IMAGE_REGISTRY} from the cluster's own ConfigMap,
-      # ${HATCH_IMAGE_TAG} from the site repo's. Neither is optional.
+      # As hatch-migrate above, and for the same reasons: ${HATCH_HOST} and TZ
+      # from the cluster's own ConfigMap, ${HATCH_IMAGE_TAG} from the site
+      # repo's. Neither is optional.
       - kind: ConfigMap
         name: aerie-cluster-config
       - kind: ConfigMap

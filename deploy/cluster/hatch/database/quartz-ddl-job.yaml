@@ -36,9 +36,8 @@ spec:
             - ON_ERROR_STOP=1
             - -f
             - /ddl/quartz-ddl.sql
-          # The same conservative floor every one-shot Job in this tree uses;
-          # no measurement exists for a single psql invocation, and the memory
-          # limit is 2x the request as every limit in this repository is.
+          # A conservative floor; no measurement exists for a single psql
+          # invocation. The memory limit is 2x the request.
           resources:
             requests:
               cpu: 10m

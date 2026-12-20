@@ -1,10 +1,9 @@
-# The host itself, and the only place in this silo that reads ${HATCH_HOST}.
+# The host itself: the one Ingress in this silo.
 #
-# One Ingress, every path straight to the pod, no middleware. Upstream serves
-# the board at the origin's root and permanently redirects /apps/hatch/* there
-# (upstream 92ea6f6c), so the replacePathRegex that used to send this host into
-# /apps/hatch/ - and the `hatch-direct` Ingress that kept /apps and /api off it
-# - are gone: with both in place every page answered a 301 to itself.
+# Every path goes straight to the pod, with no middleware. Upstream serves the
+# board at the origin's root and permanently redirects /apps/hatch/* there, so
+# a path rewrite that sends this host into /apps/hatch/ loops: every page
+# answers a 301 to itself.
 #
 # **No auth middleware anywhere here.** Not because the host is open:
 # the wall is up (Auth__Enabled in ./deployment.yaml), and Hatch enforces it
@@ -25,19 +24,19 @@ metadata:
     # Ingress names none, which under ../../infrastructure/config/
     # traefik-helmchartconfig.yaml's asDefault leaves it on web and websecure
     # alone; naming all three here is what puts this host on hatch-tailnet
-    # too, alongside the house's own two. A new host must not copy this
-    # annotation onto its own Ingress - that would serve it on the business
-    # tailnet's hatch-tailnet entrypoint, and the business tailnet is meant to
+    # too, alongside the other two. A new host must not copy this
+    # annotation onto its own Ingress - that would serve it on the
+    # hatch-tailnet entrypoint, and the operator's tailnet is meant to
     # reach this host alone.
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure,hatch-tailnet
 spec:
   ingressClassName: traefik
-  # Unlike every other Ingress in the house, whose certificate is the default
-  # TLSStore's `*.${DOMAIN}` wildcard. This host is not under ${DOMAIN}, so the
-  # wildcard is the wrong certificate for it and the block has to name one -
-  # `hatch-tls`, the Secret ./certificate.yaml issues into. Until that
-  # certificate is Ready, Traefik falls back to the wildcard and a browser
-  # warns, which is expected and is the only symptom.
+  # Unlike the other Ingresses here, which are served the default TLSStore's
+  # `*.${DOMAIN}` wildcard, this one names its certificate: the wildcard need
+  # not cover this host. `hatch-tls` is the Secret ./certificate.yaml issues
+  # into. Until that certificate is Ready, Traefik falls back to the wildcard,
+  # and where that does not cover the name a browser warns, which is expected
+  # and is the only symptom.
   tls:
     - hosts:
         - "${HATCH_HOST}"
