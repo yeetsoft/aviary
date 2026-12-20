@@ -8,6 +8,6 @@ resources:
   - namespace.yaml
   - operator.yaml
   - external-secrets/
-  # The one Service the operator above is for: Hatch alone, on the business
+  # The one Service the operator above is for: Hatch alone, on the operator's
   # tailnet.
   - hatch-service.yaml

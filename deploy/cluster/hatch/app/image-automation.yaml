@@ -18,19 +18,19 @@
 # it is the *product's* registry and not the operator's - this installation
 # does not build the Hatch api image, it follows somebody else's builds. That
 # is `ghcr.io/cloudnative-pg/postgresql` in ../../data/cluster/cluster.yaml,
-# not `${IMAGE_REGISTRY}/aerie-backup` in ../../data/backup/.
+# not the PLATFORM_IMAGE_REGISTRY image in ../../data/backup/.
 #
-# And no secretRef, which is why this is the one image pair in the tree without
-# one: the upstream packages are public, so scanning them needs no credential
-# and neither does pulling them. While upstream's package visibility still
+# And no secretRef: the upstream packages are public, so scanning them needs no
+# credential and neither does pulling them. If upstream's package visibility
 # refuses an anonymous pull, the refusal is contained to these layers -
 # `flux get image repository hatch` says so and nothing else in the house is
 # affected - which is exactly what the layer split in ../../hatch.yaml was
 # chosen for. The fix is upstream's visibility, not a pull secret here.
 #
-# The operator adds the marker line to the site repository by hand: the
-# ImageUpdateAutomation can only *move* a value beside an existing marker,
-# never add one, and nothing in this repository can do it for them.
+# The ImageUpdateAutomation can only *move* a value beside an existing marker,
+# never add one, so the site repository has to carry the marker line: the
+# starter's image-tags.yaml does, and a site repository written by hand needs
+# it added by hand.
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
 metadata:

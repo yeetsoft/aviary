@@ -28,8 +28,7 @@ spec:
   backoffLimit: 2
   # **No ttlSecondsAfterFinished, deliberately.** A Job that deletes itself on
   # success is one Flux re-creates on the next reconcile - a migration that
-  # runs again for no reason - and it takes its own logs with it, which are the
-  # only record of what the migration that ran last Tuesday did. Without a TTL
+  # only record of what the last migration did. Without a TTL
   # there is exactly one Job on the cluster at a time, replaced when the tag
   # moves.
   #
@@ -50,9 +49,9 @@ spec:
       # which is true: a migration reads a database and nothing else.
       automountServiceAccountToken: false
       # **No imagePullSecrets.** Upstream's Hatch packages are public, so the
-      # pull needs no credential - the one workload in this tree that carries
-      # none. A refused pull here is upstream's package visibility, not a
-      # missing Secret; see ../app/image-automation.yaml's footer.
+      # pull needs no credential. A refused pull here is upstream's package
+      # visibility, not a missing Secret; see
+      # ../app/image-automation.yaml's header.
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -67,10 +66,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          # A migration is a
-          # burst of EF model building against a database that answers in
-          # milliseconds, and the memory limit is 2x the request as every
-          # limit in this repository is.
+          # A migration is a burst of EF model building against a database that
+          # answers in milliseconds, and the memory limit is 2x the request.
           resources:
             requests:
               cpu: 200m
@@ -79,10 +76,10 @@ spec:
               memory: 768Mi
           env:
             # Docker, which ../app/deployment.yaml also sets, and it reads
-            # like a mistake without this note: the image's
-            # own appsettings.Docker.json carries connection strings naming the
-            # compose stack's `db` container. The block below overrides them,
-            # because .NET adds the environment provider *after* the JSON
+            # like a mistake without this note: the image's own Docker settings
+            # carry connection strings for the database upstream runs beside it
+            # in a container, which is not this one. The block below overrides
+            # them, because .NET adds the environment provider *after* the JSON
             # files.
             - name: DOTNET_ENVIRONMENT
               value: Docker

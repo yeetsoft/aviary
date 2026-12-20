@@ -1,28 +1,26 @@
-# The cluster plan Phase 8b.8 - the weekly proof that the backups this
-# directory writes can be read back. What it runs is
-# ../../../../containers/backup/scripts/cluster-verify.sh: restore the newest
-# snapshot, load every dump it holds into a throwaway Postgres the image
-# stands up in its own /tmp - each into a scratch database of its own - count
-# tables, tear it down. The reasoning about *what* counts as proof lives in
-# that script; this file is the schedule, the credential and the mount.
+# The weekly proof that the backups this directory writes can be read back.
+# What it runs is ../../../../containers/backup/scripts/cluster-verify.sh:
+# restore the newest snapshot, load every dump it holds into a throwaway
+# Postgres the image stands up in its own /tmp - each into a scratch database
+# of its own - count tables, tear it down. The reasoning about *what* counts as
+# proof lives in that script; this file is the schedule, the credential and the
+# mount.
 #
-# This is the cluster's replacement for the check Phase 0 had and the cluster
-# has not had since 7b.2. Until it passes once, ./backup-cronjob.yaml has
-# produced backups nobody has restored.
+# Until it passes, nobody has restored these backups.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: aerie-backup-verify
   namespace: aerie
 spec:
-  # Sunday 04:00 - Phase 0's slot, kept. The distance from ./backup-cronjob.yaml's
-  # 03:10 is the point: restic's `forget --prune` there takes an *exclusive*
-  # repository lock, and a restore holding its shared lock when that fires
-  # makes the prune fail rather than wait. Fifty minutes is more than either
-  # job has ever needed, and activeDeadlineSeconds below is what keeps that
-  # sentence true when one of them misbehaves. UTC, for the same reason the
-  # daily is: no timeZone anywhere in this directory, so the gaps between
-  # these expressions are gaps in one reference frame.
+  # Sunday 04:00. The distance from ./backup-cronjob.yaml's 03:10 is the point:
+  # restic's `forget --prune` there takes an *exclusive* repository lock, and a
+  # restore holding its shared lock when that fires makes the prune fail rather
+  # than wait. Fifty minutes is ample for a small database, and
+  # activeDeadlineSeconds below is what keeps the two apart when one of them
+  # misbehaves. UTC, for the same reason the daily is: no timeZone anywhere in
+  # this directory, so the gaps between these expressions are gaps in one
+  # reference frame.
   schedule: "0 4 * * 0"
   # Not because two verifies would corrupt anything - the job only reads - but
   # because a second one would restore a second copy into a second scratch
@@ -38,7 +36,9 @@ spec:
       # this whole file exists to produce, so retrying is only worth doing for
       # the transient case it can actually clear: a CIFS mount that was slow
       # or briefly unavailable. A second failure is a finding, not noise, and
-      # should reach 8b.11's alert on the first Sunday rather than the second.
+      # should reach the ResticBackupJobFailed alert
+      # (../../observability/config/alerts/backup.yaml) on the first Sunday
+      # rather than the second.
       backoffLimit: 1
       # An hour. The daily backup has no deadline because a slow dump that
       # finishes is still a backup; here the bound is load-bearing. A verify
@@ -46,7 +46,7 @@ spec:
       # and the next `forget --prune` in ./backup-cronjob.yaml - Monday 03:10,
       # twenty-three hours later - fails against it rather than waiting. This
       # kills the pod at 05:00 Sunday, which is inside the gap and outside any
-      # honest run: the whole job is one restore of a few hundred megabytes
+      # honest run: the whole job is one restore of a small database
       # and a `pg_restore` into a local instance.
       activeDeadlineSeconds: 3600
       # Three weeks, by the same arithmetic ./backup-cronjob.yaml does for
@@ -78,12 +78,11 @@ spec:
               command: ["sh", "/app/scripts/cluster-verify.sh"]
               env:
                 # The `restic` Secret in this namespace - the same one
-                # ./backup-cronjob.yaml reads and, from 8b.10, the same one
-                # a restore job reads. One Secret for the thing
-                # that writes backups, the thing that verifies them and the
-                # thing that restores them is the reason 8b.1 put all three
-                # backup/* parameters in `aerie` rather than in a namespace of
-                # their own.
+                # ./backup-cronjob.yaml reads, and the one a restore reads
+                # (docs/disaster-recovery.md). One Secret for what writes
+                # backups, what verifies them and what restores them, which is
+                # why all three backup/* parameters are synced into `aerie`
+                # rather than into a namespace of their own.
                 - name: RESTIC_PASSWORD
                   valueFrom:
                     secretKeyRef:
@@ -91,16 +90,15 @@ spec:
                       key: password
                 # No AWS_ACCESS_KEY_ID, no AWS_SECRET_ACCESS_KEY, no
                 # RESTIC_REPOSITORY_S3, and none of that is an oversight.
-                # 8b.8 verifies the **local** repository on two deliberate
+                # This job verifies the **local** repository on two deliberate
                 # axes: it exercises the copy that is not in AWS, so an AWS
                 # account that has quietly stopped accepting writes cannot be
-                # what makes this job pass; and it exercises the CIFS mount
-                # under ./local-repo-volume.yaml, which that file's own comment
-                # names as the least-proven thing in this phase. restic
-                # coordinates through lock files and CIFS's handling of them is
-                # the corner nobody has run yet - this job runs it weekly.
-                # Handing this pod S3 credentials it has no use for would be
-                # the only copy of them in a workload that does not need them.
+                # what makes it pass; and it exercises the CIFS mount under
+                # ./local-repo-volume.yaml, whose comment names restic's
+                # locking on CIFS as the least-exercised corner of the design -
+                # this job runs against it weekly. Handing this pod S3
+                # credentials it has no use for would put a copy of them in a
+                # workload that does not need them.
                 - name: RESTIC_REPOSITORY_LOCAL
                   value: /mnt/restic-local
               volumeMounts:
@@ -126,7 +124,7 @@ spec:
                 limits:
                   memory: 2Gi
           volumes:
-            # 8b.4's statically-provisioned SMB claim, the same PVC
+            # The statically-provisioned SMB claim, the same PVC
             # ./backup-cronjob.yaml mounts. ReadWriteMany, so the two never
             # contend for the volume - only, and briefly, for restic's lock,
             # which is what the schedule above keeps them out of.

@@ -3,12 +3,13 @@
 # ---------------------------------------------------------------------------
 # Why this is a layer of its own
 #
-# The operator's OAuth client belongs to a tailnet that does not exist until
-# somebody sets it up by hand (docs/tailscale-vpn-architecture.md, One-time
-# manual setup), after this layer is applied - the opposite order from every
-# other credential in this tree, where the value is seeded before or beside
-# the manifest that reads it. Until then its ExternalSecret sits in
-# SecretSyncError (deploy/cluster/tailscale/external-secrets/, generated from
+# The Tailscale operator's OAuth client belongs to the operator's tailnet,
+# which does not exist until somebody sets it up by hand
+# (docs/tailscale-vpn-architecture.md, One-time manual setup), after this layer
+# is applied - the opposite order from every other credential in this tree,
+# where the value is seeded before or beside the manifest that reads it. Until
+# then its ExternalSecret sits in SecretSyncError
+# (deploy/cluster/tailscale/external-secrets/, generated from
 # scripts/secrets/parameters.json's path-carrying blocks - see that file and
 # New-ExternalSecrets.ps1 for why a block with 'path' is allowed to be
 # 'required: false').
@@ -18,8 +19,8 @@
 # cannot reach past this layer: nothing here is a dependency of anything else
 # in the tree. The alternative - rendering into infra-config, which `wait:
 # true`s and which every other layer depends on - would hold the whole
-# cluster NotReady until an operator who has not yet signed up for a second
-# tailnet gets around to it.
+# cluster NotReady until somebody who has not yet set up that tailnet gets
+# around to it.
 #
 # Expected report until the credential is seeded: `flux get kustomizations`
 # shows `tailscale` NotReady, reason SecretSyncError on `operator-oauth`
@@ -31,9 +32,9 @@
 # One Kustomization, not two
 #
 # Unlike a tenant with a database/app split, there is no database here: the
-# operator is one Deployment from one HelmRelease. No ${...} token appears
-# anywhere under deploy/cluster/tailscale/ either - nothing here is
-# per-installation - so, unlike every file this one otherwise follows the
+# operator is one Deployment from one HelmRelease. No manifest under
+# deploy/cluster/tailscale/ substitutes a ${...} token either - nothing there
+# is per-installation - so, unlike every file this one otherwise follows the
 # shape of, there is no `postBuild`.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

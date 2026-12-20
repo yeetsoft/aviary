@@ -1,7 +1,6 @@
-# The cluster plan Phase 5b.4 - the source half of reaching the private
-# per-installation site repo (5a.3). Its counterpart, site-config in
-# ../site.yaml, is what actually reconciles what this points at; this object
-# only says where that is.
+# The source half of reaching the private per-installation site repository. Its
+# counterpart, site-config in ../site.yaml, is what actually reconciles what
+# this points at; this object only says where that is.
 #
 # url is a ${...} token because a site repo's clone URL is true of exactly
 # one installation - the same reasoning docs/ethos.md gives for every other
@@ -11,15 +10,17 @@
 # Kustomization, which doesn't have one; a GitRepository cannot substitute
 # into itself, since substitution happens to the manifest that *defines* it.
 #
-# ref.branch is not a ${...} token, unlike url. 5a.3 creates the site repo
-# with exactly one branch, so its name is structural rather than
-# per-installation - every fresh GitHub repository defaults to `main`, and
-# nothing in this phase gives an operator a reason to rename it.
+# ref.branch is not a ${...} token, unlike url. The site repository needs one
+# branch only, and a fresh GitHub repository defaults to `main`, so the name is
+# structural rather than per-installation and nothing here gives an operator a
+# reason to rename it.
 #
-# secretRef names aerie-site-git, the Secret 5b.1 seeds into flux-system from
-# site/git-username and site/git-token - a fine-grained PAT scoped to this one
-# repository, contents:write. Basic auth over HTTPS is what a GitRepository
-# expects for a token credential; there is no separate "token" field.
+# secretRef names aerie-site-git, the Secret
+# ../infrastructure/config/external-secrets/flux-system-aerie-site-git.yaml
+# syncs into flux-system from site/git-username and site/git-token - a
+# fine-grained PAT scoped to the site repository, contents:write. Basic auth
+# over HTTPS is what a GitRepository expects for a token credential; there is no
+# separate "token" field.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:

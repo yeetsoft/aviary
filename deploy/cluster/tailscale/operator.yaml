@@ -1,5 +1,5 @@
 # Kept in the component's own namespace for the reason
-# ../../infrastructure/controllers/external-secrets.yaml gives for its own:
+# ../infrastructure/controllers/external-secrets.yaml gives for its own:
 # the whole component is this one file, and the HelmRelease's sourceRef then
 # needs no namespace field and so does not rely on cross-namespace source
 # references being permitted.
@@ -24,10 +24,10 @@ spec:
   chart:
     spec:
       chart: tailscale-operator
-      # Exact, never a range - the same argument ../../infrastructure/
-      # controllers/external-secrets.yaml makes about its own pin. Chart
-      # version and appVersion are identical in this chart, published as
-      # 1.104.7 / v1.104.7, current at the time this layer was written.
+      # Exact, never a range - the same argument
+      # ../infrastructure/controllers/external-secrets.yaml makes about its own
+      # pin. Chart version and appVersion are identical in this chart,
+      # published as 1.104.7 / v1.104.7.
       version: 1.104.7
       sourceRef:
         kind: HelmRepository
@@ -64,14 +64,14 @@ spec:
     # tries to template a second one over it.
 
     # ---------------------------------------------------------------------
-    # The Kubernetes API, off the business tailnet - a chart bump must not be
+    # The Kubernetes API, off the tailnet - a chart bump must not be
     # able to turn this on
     # ---------------------------------------------------------------------
     # "false" is already the chart's own default; written anyway so a future
     # chart version that changes that default cannot change this installation
     # without a line here also changing. This operator's only job is the proxy
     # Service in ./hatch-service.yaml, never the apiserver, because the
-    # business tailnet is for Hatch alone.
+    # operator's tailnet is for Hatch alone.
     apiServerProxyConfig:
       mode: "false"
 
@@ -80,7 +80,7 @@ spec:
     # under a name that says what it is.
     #
     # proxyConfig.defaultTags is left at its chart default, `tag:k8s` - not
-    # set here either. The business tailnet's policy makes that tag's owner
+    # set here either. The operator's tailnet policy makes that tag's owner
     # `tag:k8s-operator`, which is operatorConfig.defaultTags' own default and
     # also left unset.
 
@@ -90,10 +90,10 @@ spec:
     # The chart ships operatorConfig.resources: {} - no request, no limit,
     # and no commented-out suggestion the way external-secrets' chart carries
     # one. 10m / 32Mi matches this tree's other small controllers anyway
-    # (../../infrastructure/controllers/external-secrets.yaml). No memory
+    # (../infrastructure/controllers/external-secrets.yaml). No memory
     # limit: this operator is not in Postgres's or the app tier's data path,
-    # and an OOMKill here costs a restart, not a stuck rollout. No CPU limit,
-    # the same rule 5b.11 states for every workload in this tree.
+    # and an OOMKill here costs a restart, not a stuck rollout. No CPU limit:
+    # a quota throttles a burst even on an idle node.
     operatorConfig:
       resources:
         requests:

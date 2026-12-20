@@ -4,9 +4,9 @@
 # leaves an existing one alone) and keeps it that way.
 #
 # Unlike ./database.yaml's `hatch`, this one was never in a bootstrap block at
-# all - initdb creates exactly one database, and upstream's pginit.sql created
-# the second with a second CREATE DATABASE statement that this object
-# replaces. ./quartz-ddl.sql is what goes inside it, and ./quartz-ddl-job.yaml
+# all - initdb creates exactly one database, and upstream's setup creates the
+# second with a second CREATE DATABASE statement that this object replaces.
+# ./quartz-ddl.sql is what goes inside it, and ./quartz-ddl-job.yaml
 # is what puts it there.
 apiVersion: postgresql.cnpg.io/v1
 kind: Database

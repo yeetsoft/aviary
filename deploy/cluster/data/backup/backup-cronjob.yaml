@@ -1,10 +1,9 @@
-# The cluster plan Phase 8b.5 - the daily logical backup, as a CronJob. The
-# exact inverse of a restore job one directory over: same image,
-# same `aerie-pg-app` credential, opposite direction. What it runs is
+# The daily logical backup, as a CronJob. What it runs is
 # ../../../../containers/backup/scripts/cluster-backup.sh, and that script
 # rather than this file is where the reasoning about *what* gets dumped lives
-# (8b.6's `--keep-tag cutover-final` is on the `forget` in there, beside the
-# retention it protects).
+# (the `--keep-tag cutover-final` on its `forget` is there too, beside the
+# retention it protects). docs/disaster-recovery.md covers restoring what it
+# writes.
 #
 # That script asks the server which databases to dump rather than naming them
 # here: every database PGUSER owns, discovered from pg_database at run time.
@@ -14,31 +13,29 @@
 # list restic backs up, which starts a new retention group
 # (docs/disaster-recovery.md says what that means for the old one).
 #
-# A CronJob, not the compose-era supercronic the image used to run: 8b.3
-# deleted that crontab because a container that schedules itself inside a
-# cluster that schedules containers is two schedulers disagreeing about what
-# "daily" means. The image's ENTRYPOINT is now a bare shell and the `command`
-# below names the script, the same shape a restore job uses.
+# A CronJob, not a crontab inside the image: a container that schedules itself
+# inside a cluster that schedules containers is two schedulers disagreeing
+# about what "daily" means. The image's ENTRYPOINT is a bare shell and the
+# `command` below names the script.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: aerie-backup
   namespace: aerie
 spec:
-  # 03:10, the slot Phase 0 used, an hour and ten minutes after 02:00, left
-  # free for the base backup ../cluster/scheduledbackup.yaml runs. That gap is
-  # finding 7's stagger - two backup jobs reading the same primary at once -
-  # and it only exists if both expressions are read in the same reference
-  # frame. There is deliberately no `timeZone: ${TZ}` here: CNPG's
-  # ScheduledBackup has no timezone field at all and fires in the operator's
-  # time (UTC), so pinning this one to a local zone would slide it by the UTC
-  # offset and could land it *before* the CNPG backup rather than after. Both
-  # are UTC; the stagger survives. ${TZ} is the app tier's key, not this one's.
+  # 03:10, an hour and ten minutes after the 02:00 base backup
+  # ../cluster/scheduledbackup.yaml runs, so that two backup jobs are not
+  # reading one primary at once. That stagger only exists if both expressions
+  # are read in the same reference frame. There is deliberately no
+  # `timeZone: ${TZ}` here: CNPG's ScheduledBackup has no timezone field at all
+  # and fires in the operator's time (UTC), so pinning this one to a local zone
+  # would slide it by the UTC offset and could land it *before* the CNPG backup
+  # rather than after. Both are UTC; the stagger survives. ${TZ} is the
+  # applications' key, not this job's.
   schedule: "10 3 * * *"
-  # Finding 7 again, and it matters more here than it does for the
-  # provisioning CronJobs this shape came from: two concurrent restic writers
-  # against one repository is the failure being prevented, not just a doubled
-  # workload. A run still going at the next tick is skipped, not queued.
+  # Two concurrent restic writers against one repository is the failure being
+  # prevented, not just a doubled workload. A run still going at the next tick
+  # is skipped, not queued.
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
@@ -56,12 +53,11 @@ spec:
       template:
         spec:
           restartPolicy: Never
-          # ghcr.io/<owner>/aviary-backup is private, like every image this
-          # repository publishes. Without this the kubelet falls back to an
-          # anonymous token and reports a bare `401 Unauthorized`, which reads
-          # like a missing image rather than a missing credential -
-          # a restore job hit exactly that on its first run. The
-          # Secret is ../../infrastructure/config/external-secrets/aerie-ghcr-pull.yaml.
+          # ghcr.io/<owner>/aviary-backup is private unless its publisher makes
+          # it otherwise. Without this the kubelet falls back to an anonymous
+          # token and reports a bare `401 Unauthorized`, which reads like a
+          # missing image rather than a missing credential. The Secret is
+          # ../../infrastructure/config/external-secrets/aerie-ghcr-pull.yaml.
           imagePullSecrets:
             - name: ghcr-pull
           containers:
@@ -90,11 +86,11 @@ spec:
                     secretKeyRef:
                       name: aerie-pg-app
                       key: port
-                # The `aerie` role. The script above discovers every
-                # database this role owns rather than assuming this Cluster
-                # holds exactly two - finding 6's reason the per-database
-                # dumps carry everything a restore needs and the superuser
-                # globals carry nothing it can use.
+                # The `aerie` role. The script above discovers every database
+                # this role owns, and per-database dumps of those suffice:
+                # the role owns each of them, and CNPG disables the superuser,
+                # so a cluster-wide globals dump has no credential to run under
+                # and nothing a restore could use.
                 - name: PGUSER
                   valueFrom:
                     secretKeyRef:
@@ -105,11 +101,9 @@ spec:
                     secretKeyRef:
                       name: aerie-pg-app
                       key: password
-                # The `restic` Secret 8b.1 syncs into this namespace from the
-                # three backup/* parameters that had been "seeded but consumed
-                # by nothing" since Phase 2 -
+                # The `restic` Secret, synced into this namespace from the
+                # three backup/* parameters -
                 # ../../infrastructure/config/external-secrets/aerie-restic.yaml.
-                # This is the consumer that makes them true.
                 - name: RESTIC_PASSWORD
                   valueFrom:
                     secretKeyRef:
@@ -126,25 +120,24 @@ spec:
                       name: restic
                       key: secret-access-key
                 # Not for restic, which takes its region from the regional
-                # endpoint inside RESTIC_REPOSITORY_S3 below (finding 5's
-                # reason there is no restic region key) - for the aws-cli in
-                # 8b.7's export-parameters.sh, which has no endpoint to read
-                # one out of and fails with "You must specify a region" when
-                # it is unset. Harmless to restic, required by the export, so
-                # it is one env var rather than two.
+                # endpoint inside RESTIC_REPOSITORY_S3 below (so there is no
+                # restic region key) - for the aws-cli in
+                # containers/backup/scripts/export-parameters.sh, which has no
+                # endpoint to read one out of and fails with "You must specify
+                # a region" when it is unset. Harmless to restic, required by
+                # the export, so it is one env var rather than two.
                 - name: AWS_DEFAULT_REGION
                   value: ${AWS_REGION}
-                # 8b.7's export, and the one value in this file that is not a
-                # substitution and not a mount path. It is /aerie because
+                # The export's prefix, and the one value in this file that is
+                # not a substitution and not a mount path. It is /aerie because
                 # scripts/secrets/parameters.json's own `prefix` field is,
-                # which is also what the generated ExternalSecrets one
-                # directory over have baked into every remoteRef - so the two
-                # halves of the secret story keep agreeing. Set explicitly
-                # rather than left to the script's default so that an
-                # installation running Sync-AerieSecrets.ps1 with
-                # -ParameterPrefix has one obvious line to change, in the same
-                # place its ../../infrastructure/config/external-secrets/
-                # regeneration would show up.
+                # which the generated ExternalSecrets under
+                # ../../infrastructure/config/external-secrets/ have baked into
+                # every remoteRef - so the two halves of the secret story keep
+                # agreeing. Set explicitly rather than left to the script's
+                # default so that an installation running Sync-AerieSecrets.ps1
+                # with -ParameterPrefix has one obvious line to change, in the
+                # same place that regeneration would show up.
                 - name: PARAMETER_PREFIX
                   value: /aerie
                 # The off-site half. A full repository string rather than a
@@ -164,14 +157,14 @@ spec:
               volumeMounts:
                 - name: restic-local
                   mountPath: /mnt/restic-local
-              # No CPU limit, per the convention every workload in this tree
-              # follows. The memory *limit* is deliberately loose rather than
-              # sized to the steady state: restic's `forget --prune` holds the
+              # No CPU limit: a quota throttles a burst even on an idle node.
+              # The memory *limit* is deliberately loose rather than sized to
+              # the steady state: restic's `forget --prune` holds the
               # repository index in memory and grows with the repo, and an
               # OOMKill lands mid-prune - which leaves a stale lock for the
-              # next run to trip over and throws away the repack it had
-              # already done. A backup job that occasionally costs a gigabyte
-              # for a few minutes is cheaper than that.
+              # next run to trip over and throws away the repack it had already
+              # done. A backup job that occasionally costs a gigabyte for a few
+              # minutes is cheaper than that.
               resources:
                 requests:
                   cpu: 100m
@@ -179,7 +172,8 @@ spec:
                 limits:
                   memory: 1Gi
           volumes:
-            # 8b.4's statically-provisioned SMB claim. No emptyDir beside it:
+            # The statically-provisioned SMB claim ./local-repo-volume.yaml
+            # declares. No emptyDir beside it:
             # cluster-backup.sh stages the dumps in /tmp on the container's
             # own writable layer, and they only have to outlive the `restic
             # backup` two lines later - the script's own trap removes them.

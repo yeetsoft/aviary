@@ -1,5 +1,5 @@
-# The hatch silo's own Postgres. Three instances, RPO=0, and the backups every
-# other Postgres in the house has.
+# The hatch silo's own Postgres. Three instances, RPO=0, and backups of the
+# same shape as aerie-pg's.
 #
 # Every field here is a shape the tree already runs:
 # ../../data/cluster/cluster.yaml carries the reasoning behind the HA and
@@ -28,17 +28,17 @@ spec:
   # node: the API next door runs three replicas and its readiness probe touches
   # this database. Three is also what makes dataDurability: required below
   # affordable - at two instances one node rebooting takes the only synchronous
-  # candidate away and every write blocks until it comes back, which is the
-  # self-inflicted write outage ../../data/cluster/cluster.yaml records against
-  # its own two-instance window.
+  # candidate away and every write blocks until it comes back, the
+  # self-inflicted write outage ../../data/cluster/cluster.yaml describes for
+  # two instances.
   instances: 3
 
   # The default (minimal) flavour, pinned to the patch version, for the reason
   # ../../data/cluster/cluster.yaml gives at length: pg_restore only goes
   # forwards across major versions, so an unpinned major is a one-way change
-  # that could arrive inside a routine bump. 18.4 is what the other three
-  # clusters run, which is not required but is one less version pair to reason
-  # about - and ./quartz-ddl-job.yaml's psql is this same tag.
+  # that could arrive inside a routine bump. 18.4 is what aerie-pg runs, which
+  # is not required but is one less version pair to reason about - and
+  # ./quartz-ddl-job.yaml's psql is this same tag.
   imageName: ghcr.io/cloudnative-pg/postgresql:18.4
 
   storage:
@@ -47,8 +47,8 @@ spec:
     storageClass: local-path
     # Smaller than aerie-pg's 20Gi: what lands here is one tracker's issues,
     # comments, events and its Quartz scheduler state - rows, not blobs.
-    # local-path is expandable in the sense that matters: the PVC can be
-    # edited and the nodes have the space.
+    # local-path does not enforce the figure: the volume is a directory on the
+    # node's disk, so the disk is what runs out.
     size: 10Gi
 
   # A separate PVC from pgdata, same class, for the reason
@@ -91,9 +91,8 @@ spec:
 
   # required, not the preferred default: preferred will happily co-locate two
   # instances on one node under pressure, which silently converts an HA
-  # database into a single point of failure. Three instances need three nodes,
-  # and this cluster has three - a fourth instance here would sit Pending
-  # forever rather than double up.
+  # database into a single point of failure. Three instances need three nodes:
+  # with fewer, the excess pod sits Pending rather than double up.
   affinity:
     enablePodAntiAffinity: true
     podAntiAffinityType: required
@@ -106,27 +105,26 @@ spec:
 
   # The scheduler cannot place what it cannot size.
   #
-  # The memory lines are a measurement. This cluster started on a 256Mi/512Mi
-  # placeholder, and under a tracker's load the primary was OOM-killed at it -
-  # and an OOM kill here takes the whole container rather than one backend, so
-  # each one is a failover, and with dataDurability: required above a primary
-  # that comes back before its standbys do holds every write until one
-  # attaches. The limit is a sum a reader can redo:
+  # The memory lines are not a guess. 256Mi/512Mi is too small: under a
+  # tracker's load the primary is OOM-killed at 512Mi - and an OOM kill here
+  # takes the whole container rather than one backend, so each one is a
+  # failover, and with dataDurability: required above a primary that comes back
+  # before its standbys do holds every write until one attaches. The limit is a
+  # sum a reader can redo:
   #
   #   shared_buffers                                      512MB
   #   max_connections (100) x ~10MB per busy backend    ~1000MB
   #   instance manager, WAL senders, background workers  ~150MB
   #
-  # The per-backend figure is what the kernel's own accounting showed across
-  # the backends alive at each kill. A long-lived pooled backend that has
-  # read wide rows sits nearer 30MB, which is why the sum is not run up to
-  # the limit - and why ../app/deployment.yaml caps its pools, so that the
+  # The per-backend figure is what the kernel's own accounting shows across the
+  # backends alive at such a kill. A long-lived pooled backend that has read
+  # wide rows sits nearer 30MB, which is why the sum is not run up to the
+  # limit - and why ../app/deployment.yaml caps its pools, so that the
   # connection term is one the API cannot reach on its own.
   #
-  # The request is half the limit, as everywhere in this repository, and is
-  # about the steady state: full shared buffers plus the two dozen backends
-  # an ordinary day holds open. CPU is unchanged and has not been measured
-  # the same way.
+  # The request is half the limit, and is about the steady state: full shared
+  # buffers plus the two dozen backends an ordinary day holds open. CPU has not
+  # been measured the same way.
   resources:
     requests:
       cpu: 100m
@@ -174,7 +172,7 @@ spec:
   # be a sign one of them is doing something it should not.
   enableSuperuserAccess: false
 
-  # False, matching every other Cluster in this tree and for the same
+  # False, as on aerie-pg and for the same
   # reason: the Cluster-level toggle is deprecated upstream in favour of a
   # hand-written PodMonitor, and this cluster's scrape is
   # ../../observability/config/scrape/cloudnative-pg.yaml - whose

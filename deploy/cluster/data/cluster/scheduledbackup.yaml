@@ -1,7 +1,7 @@
 # Nightly base backups through the same barman-cloud plugin ./cluster.yaml's
 # `plugins:` block already enables for continuous WAL archiving. Needs only
-# the Cluster to exist, not the ownership ../schema's quartz DDL assumes -
-# see ../../data.yaml for why that keeps this out of that layer.
+# the Cluster to exist, which is why it sits in this layer - see
+# ../../data.yaml.
 apiVersion: postgresql.cnpg.io/v1
 kind: ScheduledBackup
 metadata:
@@ -27,5 +27,6 @@ spec:
   backupOwnerReference: self
   # Take the first base backup on apply rather than waiting for 02:00 - which
   # is what lets the backup check in scripts/k3s/Test-DataTier.ps1 pass in the
-  # same sitting this is committed in, rather than after the first night.
+  # sitting the data layer is first applied in, rather than after the first
+  # night.
   immediate: true
