@@ -2,9 +2,9 @@
 # serves it.
 #
 # The wildcard next door (../../infrastructure/config/wildcard-certificate.yaml)
-# covers every hostname under ${DOMAIN} and this one is not under it. That is
-# the whole reason this object exists - there is no third option between a
-# wildcard that cannot reach this name and a certificate issued for it alone.
+# covers ${DOMAIN} and the names one label under it, and this host need not be
+# one of them: it is a key of its own, and may sit in a zone the wildcard knows
+# nothing about. So it gets a certificate issued for it alone.
 #
 # ---------------------------------------------------------------------------
 # Why this lives in `hatch` and not in kube-system
@@ -43,27 +43,26 @@ metadata:
 spec:
   secretName: hatch-tls
   # ###################################################################
-  # THE SECOND DELIBERATE STOP OF THIS KIND IN THE TREE.
+  # PROVING A NEW SOLVER: STAGING FIRST.
   #
-  # This says `letsencrypt-staging`, and it is committed that way on
-  # purpose - the same stop wildcard-certificate.yaml established, and
-  # the second issuance in this cluster's life to have earned one.
-  # Issue against staging first, read the result, and only then change
-  # this one word to `letsencrypt-prod` and commit again.
+  # This names `letsencrypt-prod`. To prove a solver that has never issued
+  # - a new zone, zone id or credential - set the name below to
+  # `letsencrypt-staging`, commit, read the result with the commands here,
+  # then set `letsencrypt-prod` back and commit again. While it says
+  # staging, browsers warn on this host.
   #
-  # What is unproven here is not the propagation self-check - 3b.10
-  # proved that. It is the three things this host introduces, and each
-  # fails differently:
+  # Beyond what the wildcard's solver already exercises, this host
+  # introduces three things, and each fails differently:
   #   - a `selector.dnsZones` that fails to match, which is an Order
   #     sitting with no solver configured, reported only in an event;
   #   - a wrong HATCH_ROUTE53_HOSTED_ZONE_ID, which is NoSuchHostedZone
   #     on the Challenge;
-  #   - the hatch solver's own Route53 credential. It is a SECOND IAM
-  #     user, in the AWS account that owns this host's zone rather than
-  #     the one 3b.10 proved - an IAM policy grants access to resources
-  #     in its own account, so there is nothing to widen. A key that is
-  #     missing, wrong or scoped to the other zone is AccessDenied on
-  #     the Challenge.
+  #   - the hatch solver's own Route53 credential, separate from the
+  #     wildcard's, for the AWS account that owns this host's zone. An
+  #     IAM policy grants access to resources in its own account only, so
+  #     where that is another account there is nothing to widen on the
+  #     wildcard's user. A key that is missing, wrong or scoped to the
+  #     other zone is AccessDenied on the Challenge.
   # Against production each attempt spends one of five duplicate
   # certificates per registered domain per week; against staging there
   # is no comparable limit and the loop closes in minutes.
@@ -80,10 +79,10 @@ spec:
   #          openssl x509 -noout -issuer -ext subjectAltName
   #      Expect a STAGING issuer and exactly one name in the SAN list -
   #      the host itself, and no wildcard.
-  #   3. Then flip the name below to `letsencrypt-prod` and commit.
+  #   3. Then set the name below back to `letsencrypt-prod` and commit.
   #
-  # Nothing else has to be done to make that flip take effect, and the
-  # staging Secret must NOT be deleted first. The certificates-trigger
+  # Nothing else has to be done to make either change take effect, and the
+  # Secret must NOT be deleted first. The certificates-trigger
   # controller's policy chain includes SecretIssuerAnnotationsMismatch,
   # so a changed issuerRef is itself a re-issuance trigger - the Secret
   # carries the issuer it was signed by as an annotation and the
@@ -93,10 +92,9 @@ spec:
   issuerRef:
     name: letsencrypt-prod
     kind: ClusterIssuer
-  # One name, and no wildcard sibling. The zone above this host belongs to
-  # whoever owns that domain and this installation owns one name in it; a
-  # wildcard there would be a certificate for names it does not serve. This is
-  # also the value the second solver in
+  # One name, and no wildcard sibling: the zone above this host may hold names
+  # this installation does not serve, and a wildcard there would be a
+  # certificate for all of them. This is also the value the second solver in
   # ../../infrastructure/config/cluster-issuers.yaml selects on, so the two
   # read the same token or the challenge finds no solver.
   dnsNames:
