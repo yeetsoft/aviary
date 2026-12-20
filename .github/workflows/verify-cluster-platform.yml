@@ -1,15 +1,15 @@
-# The cluster plan Phase 3b's last step: the phase gate, as something that exits 0.
+# Asserts the cluster platform is up, in one run, and exits 0 only if it is:
+# the nodes are Ready, the layers are at the committed revision, the CRDs, the
+# secrets and the wildcard certificate are in place, the ingress VIP and
+# Traefik answer from the LAN, and Longhorn has its data disks. It reports
+# which checks failed rather than stopping at the first, so "the platform is
+# up" is a run with a green tick next to it rather than something remembered.
 #
-# Steps 3b.1-3b.12 each carry an *Exit* line - a command whose output proves
-# that step landed. This dispatches the one script that asserts all of them and
-# reports which failed. "Phase 3 is done" stops being something remembered and
-# becomes a run with a green tick next to it.
-#
-# **Not named "Provision 6", on purpose.** Every Provision workflow changes the
-# cluster; this one is strictly read-only, and numbering it into that sequence
-# would put a verification step in a list whose whole convention is "these
-# build the thing". Re-run it whenever - after a node rebuild, after a restore,
-# before starting Phase 4 - with no more consequence than a report.
+# **Read-only, so not a numbered Provision step, on purpose.** Every Provision
+# workflow changes the cluster; this one never does, and numbering it into
+# that sequence would put a verification step in a list whose whole
+# convention is "these build the thing". Re-run it whenever - after a node
+# rebuild, after a restore - with no more consequence than a report.
 #
 # Same thin-wrapper rule as Provision 0-5: this file checks out the repo and
 # hands every decision to scripts/k3s/Test-ClusterPlatform.ps1, which also runs
@@ -21,7 +21,7 @@
 # committed maps (scripts/k3s/cluster-config.json,
 # scripts/secrets/parameters.json), so there is nothing to remember to pass and
 # nothing that can be passed wrongly. The exception is `data_disk_gb`, which is
-# a *description* of what Phase 1 attached - the same input Provision 5 takes,
+# a *description* of the hardware - the same input Provision 5 takes,
 # and it has to match what was given there.
 #
 # Billing: `runs-on` pins `self-hosted`, so runs never land on a GitHub-hosted
@@ -91,13 +91,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Phase 3 gate
+    name: Platform gate
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # One SSH round trip for the cluster, one per node, and three LAN probes.
     # Nothing here waits on a reconciliation.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:
@@ -140,7 +139,7 @@ jobs:
           Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           & .\scripts\runner\Install-RunnerDependencies.ps1 -Dependency OpenSshClient
 
-      - name: Assert every Phase 3b exit criterion
+      - name: Assert every platform exit criterion
         shell: powershell
         env:
           # Same quoting hazard as the Provision workflows: every input arrives
@@ -153,8 +152,9 @@ jobs:
           VALUES_FROM_CALLER: ${{ inputs.values_from_caller }}
 
           # Same keypair provision-0/1/2/3/4/5 used. The script SSHes to every
-          # node the cluster reports, not just the one named above, because
-          # 3b.2's mount is per-node work and is not shared through etcd.
+          # node the cluster reports, not just the one named above, because the
+          # Longhorn data mount is per-node work and is not shared through
+          # etcd.
           NODE_SSH_PRIVATE_KEY: ${{ secrets.NODE_SSH_PRIVATE_KEY }}
         timeout-minutes: 2
         run: |
@@ -183,9 +183,9 @@ jobs:
 
           # Propagated explicitly. This is the one script in the repo whose
           # *result* is an exit code rather than an exception - a gate reports
-          # twelve findings and then fails, where the Provision scripts throw
+          # every finding and then fails, where the Provision scripts throw
           # on the first one - and `exit` inside a script invoked with & sets
           # $LASTEXITCODE without ending the caller. The Actions shell wrapper
-          # happens to forward it too; a phase gate that fails silently if that
+          # happens to forward it too; a gate that fails silently if that
           # implementation detail ever changes is not a gate.
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

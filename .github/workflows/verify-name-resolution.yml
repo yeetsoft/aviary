@@ -1,23 +1,24 @@
-# The cluster plan Phase 7b.6, as something that exits 0 - the same thin
-# wrapper shape verify-cluster-platform.yml, verify-data-tier.yml and
-# verify-observability.yml established. It checks out the repo and hands every
+# Asserts that the cluster's hostnames resolve to the ingress VIP through your
+# network's resolver, and answer from it, as something that exits 0 - the same
+# thin wrapper shape verify-cluster-platform.yml, verify-data-tier.yml and
+# verify-observability.yml use. It checks out the repo and hands every
 # decision to scripts/k3s/Test-NameResolution.ps1.
 #
-# Not a phase gate, and deliberately not named like one: 7c.11's
-# verify-cutover.yml is Phase 7's gate, and it re-asserts this property among
-# many others. This exists because 7b.6 happens in the middle of the cutover
-# evening, hours before the third node exists, and every other assertion that
-# gate makes would fail for reasons that are correct at that moment.
+# Read-only, so not a numbered Provision step, and deliberately not named like
+# a gate: verify-cutover.yml re-asserts this property among many others. This
+# exists because the name check runs partway through a cutover, hours before
+# the third node exists, while every other assertion that gate makes would
+# rightly fail at that moment.
 #
-# **This run is the LAN half of 7b.6, and only the LAN half.** A self-hosted
-# runner is a client on the house LAN, resolving through the same pfSense
-# Unbound 7b.4 just repointed, which is exactly the vantage point the first
-# half of the step asks about. The second half - the same names seen from a
-# tailnet client, where split DNS forwards ${DOMAIN} (and, by a second
-# host-scoped entry, ${HATCH_HOST}) to that same resolver - cannot be reached
-# from here, so the script says so in its own output rather than letting a
-# green check imply it. Run it by hand from a tailnet client for that half:
-#
+# **This run is the LAN half, and only the LAN half.** A self-hosted runner is
+# a client on your LAN, resolving through the same resolver as your network's
+# other clients, which is the vantage point the first half of the check asks
+# about. The second half - the same names seen from a client on the hosts'
+# tailnet, if you use one, where split DNS forwards ${DOMAIN} (and, by a
+# second host-scoped entry, ${HATCH_HOST}) to that same resolver - cannot be
+# reached from here, so the script says so in its own output rather than
+# letting a green check imply it. Run it by hand from a tailnet client for
+# that half:
 #   pwsh scripts/k3s/Test-NameResolution.ps1 -Domain <domain> -IngressVip <vip> -HatchHost <host>
 #
 # It is a plain PowerShell script with no dependencies beyond PowerShell, and
@@ -70,15 +71,14 @@ concurrency:
 
 jobs:
   verify:
-    name: 7b.6 name resolution (LAN half)
+    name: Name resolution (LAN half)
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # Four DNS queries per resolver plus four TLS handshakes, none of which
     # waits on a reconciliation. A hang is most likely a resolver that is
     # accepting the query and never answering, which the script reports
     # per name.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:
@@ -106,7 +106,7 @@ jobs:
       # third byte is a curly closing quote and PowerShell treats curly quotes
       # as real string delimiters. Test-NameResolution.ps1 itself is ASCII
       # throughout for the same reason.
-      - name: Assert 7b.6 from the LAN
+      - name: Assert name resolution from the LAN
         shell: powershell
         env:
           # The same three repository variables provision-4-cluster-config.yml

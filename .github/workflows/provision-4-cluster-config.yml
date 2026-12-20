@@ -5,10 +5,10 @@
 # `aerie-cluster-config` ConfigMap, which every Kustomization under deploy/
 # then reads through postBuild.substituteFrom.
 #
-# Why this exists at all: Phases 0-2 passed ${DOMAIN} and friends as vars.* at
-# deploy time, and Flux reconciles from git, where docs/ethos.md forbids them.
-# Nothing bridged that gap. This is the bridge - the values arrive out of band,
-# once, and the manifests stay identical for every installation.
+# Why this exists at all: Flux reconciles from git, where docs/ethos.md forbids
+# values such as ${DOMAIN}, so they cannot be passed as vars.* at deploy time.
+# This is the bridge - the values arrive out of band, once, and the manifests
+# stay identical for every installation.
 #
 # **Run this straight after Provision 3.** Flux then applies the whole deploy/
 # tree, and a Kustomization whose substitution source is missing fails until
@@ -34,8 +34,8 @@
 # Re-runnable, and re-running is the *supported way to change a value*: set
 # the repository variable, dispatch again, and the next reconciliation picks
 # it up. No commit - which is the entire reason these live in a ConfigMap
-# rather than in the manifests, and is what Phase 7 relies on to raise
-# LONGHORN_REPLICA_COUNT to 3.
+# rather than in the manifests, and is how LONGHORN_REPLICA_COUNT is raised as
+# nodes join.
 #
 # Cluster-scoped, not per node: this writes one object to etcd, which every
 # server shares. Run it once, against any k3s server. (Provision 5, node
@@ -114,10 +114,9 @@ jobs:
     # One apply and a handful of read-only checks over SSH. Failing at 10m
     # means the node stopped answering, not that the work is slow.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). 20 green runs; the step
-    # ceilings are measured, apart from the dependency install.
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
     timeout-minutes: 10
 
     steps:
