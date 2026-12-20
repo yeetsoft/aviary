@@ -1,4 +1,4 @@
-# The cluster plan Phase 6b.6 - every scrape target this phase adds, as a
+# Every scrape target this layer adds, as a
 # hand-written object in this layer rather than a layer-1 chart flag.
 #
 # **The rule, and why it lives here:**
@@ -24,14 +24,14 @@
 # case: it renders a plain v1 Service, a type every cluster understands from
 # its first boot, and this directory's traefik.yaml is the object that turns
 # that Service into a scrape target. The distinction is whether the chart's
-# own output references a CRD this phase installs - not whether the flag has
+# own output references a CRD this layer installs - not whether the flag has
 # the word "monitoring" in its name.
 #
-# Five objects here; a sixth target (Traefik) is split across this directory
-# and that HelmChartConfig for the reason above, and a seventh
-# (kubelet/cAdvisor/kube-state-metrics/node-exporter) needs nothing here at
+# Five targets are listed below. Traefik is split across this directory and
+# that HelmChartConfig for the reason above, and
+# kubelet/cAdvisor/kube-state-metrics/node-exporter need nothing here at
 # all - kube-prometheus-stack wires those itself. Each
-# file's header explains it.
+# file's header explains its target.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

@@ -1,7 +1,8 @@
-# The cluster plan Phase 6b.5 - Prometheus, its operator and CRDs, Alertmanager,
+# Prometheus, its operator and CRDs, Alertmanager,
 # Grafana, node-exporter and kube-state-metrics, as one pinned HelmRelease. The
-# largest single object in this phase, and most of its length is turning things
-# off or pointing them at objects 6b.6-6b.8 add.
+# largest single object in this layer, and most of its length is turning things
+# off or pointing them at the scrape, alert and dashboard objects under
+# ../config.
 #
 # No Namespace here, unlike ../../infrastructure/controllers/longhorn.yaml and
 # cloudnative-pg.yaml: `observability` already exists, created by
@@ -12,8 +13,8 @@
 #
 # Several things read from ../../infrastructure/config/aerie-cluster-config,
 # all already required by the time this file lands: WINDOWS_EXPORTER_TARGETS
-# is 6b.6's, not this file's; kubeEtcd.endpoints below (K3S_SERVER_ADDRESSES)
-# is this release's own substitution; ALERT_WEBHOOK_URL (6b.8, below) is the
+# is ../config/scrape/windows-exporter.yaml's, not this file's; kubeEtcd.endpoints below (K3S_SERVER_ADDRESSES)
+# is this release's own substitution; ALERT_WEBHOOK_URL (below) is the
 # Alertmanager receiver's. See scripts/k3s/cluster-config.json's
 # K3S_SERVER_ADDRESSES entry for why that value is a bare IP list with no port,
 # unlike WINDOWS_EXPORTER_TARGETS' host:port pairs.
@@ -40,11 +41,11 @@ spec:
     spec:
       chart: kube-prometheus-stack
       # 88.3.0, appVersion v0.93.0 (the prometheus-operator release, which is
-      # what actually matters for CRD compatibility). Not the newest chart at
-      # the time this was pinned - 88.5.0 was one day old and 88.4.0 a few
-      # hours older than that - which is the same call
+      # what actually matters for CRD compatibility). Not the newest chart when
+      # this was pinned - the two newer releases were days old at most - which
+      # is the same call
       # ../../infrastructure/controllers/longhorn.yaml's own comment makes
-      # about a 1.12.1 that was a day old when its table was written: a chart
+      # about a release a day old: a chart
       # this size (Prometheus, Alertmanager, Grafana, three subcharts and
       # eleven CRDs in one release) is not where this repo spends its first
       # week of soak on a line. kubeVersion is '>=1.25.0-0', comfortably under
@@ -68,8 +69,8 @@ spec:
     # and never touched by `helm upgrade` or `helm uninstall`, with no
     # resource-policy annotation needed because Helm does not delete from that
     # directory at all. A remediated failed install therefore cannot take the
-    # CRDs, or the ServiceMonitors/PodMonitors/PrometheusRules 6b.6 and 6b.8
-    # write as instances of them, with it - the same low blast radius
+    # CRDs, or the ServiceMonitors/PodMonitors/PrometheusRules under ../config
+    # that are instances of them, with it - the same low blast radius
     # ../../infrastructure/controllers/cloudnative-pg.yaml's note 4 describes
     # for its own (differently-delivered) CRDs, which is what makes retries:1
     # the right default here rather than Longhorn's exception.
@@ -81,13 +82,13 @@ spec:
     cleanupOnFail: true
   values:
     # -------------------------------------------------------------------
-    # CRDs - this step's exit criterion
+    # CRDs
     # -------------------------------------------------------------------
     crds:
       # Already the chart default, written out for the reason
       # ../../infrastructure/controllers/cloudnative-pg.yaml's crds.create
       # comment gives for its own: a default flipped upstream would take
-      # every CRD instance in this phase in a version bump that reads as
+      # every CRD instance in this stack in a version bump that reads as
       # routine.
       enabled: true
 
@@ -105,7 +106,7 @@ spec:
     # targets on a three-node cluster, and it fires.
 
     # -------------------------------------------------------------------
-    # The k3s control-plane scrapes - 6b.1's other half
+    # The k3s control-plane scrapes
     # -------------------------------------------------------------------
     # kube-scheduler, kube-controller-manager and kube-proxy all bind to
     # loopback on k3s (they run inside the single k3s server process, not as
@@ -124,10 +125,10 @@ spec:
     kubeProxy:
       enabled: false
 
-    # etcd stays enabled, pointed at the two ports 6b.1's
-    # etcd-expose-metrics config.yaml change opened. Verified against this
-    # pinned chart version (not copied from a blog post, per the cluster
-    # plan's own instruction): kubeEtcd.endpoints still renders a literal
+    # etcd stays enabled, pointed at the two ports
+    # scripts/k3s/Install-K3sNode.ps1's etcd-expose-metrics config.yaml change
+    # opened. Verified against this
+    # pinned chart version, not copied from a blog post: kubeEtcd.endpoints still renders a literal
     # `Endpoints` object from a bare IP list
     # (templates/exporters/kube-etcd/endpoints.yaml), and there is no
     # label-selector alternative to fall back to - k3s's embedded etcd is not
@@ -145,15 +146,15 @@ spec:
     # -------------------------------------------------------------------
     # Left at their chart default of true, Prometheus selects only objects
     # carrying this release's own Helm labels - so every hand-written
-    # ServiceMonitor/PodMonitor/ScrapeConfig 6b.6 adds and every
-    # PrometheusRule 6b.8 adds is silently ignored: no error, no event, no
-    # target, just a metric or an alert that never appears. Since this
-    # phase's entire scrape and alerting design is hand-written objects,
+    # ServiceMonitor/PodMonitor/ScrapeConfig under ../config/scrape and every
+    # PrometheusRule under ../config/alerts is silently ignored: no error, no
+    # event, no target, just a metric or an alert that never appears. Since this
+    # stack's entire scrape and alerting design is hand-written objects,
     # these five lines are load-bearing
-    # for all of it. Four are the ones the cluster plan names explicitly;
+    # for all of it. Four govern the scrape objects;
     # ruleSelectorNilUsesHelmValues is a fifth of the identical shape,
-    # governing 6b.8's PrometheusRules the same way the other four govern
-    # 6b.6's scrape objects, and left off this list only by omission there.
+    # governing the PrometheusRules the same way the other four govern
+    # the scrape objects.
     prometheus:
       prometheusSpec:
         serviceMonitorSelectorNilUsesHelmValues: false
@@ -163,13 +164,13 @@ spec:
         ruleSelectorNilUsesHelmValues: false
 
         # -----------------------------------------------------------------
-        # Storage - see the sizing section's "prometheus" row and its note
+        # Storage
         # -----------------------------------------------------------------
         # A StatefulSet's volumeClaimTemplates is immutable: getting the
         # class or the size wrong here is not an edit, it is deleting the
         # StatefulSet with --cascade=orphan and letting the operator rebuild
-        # it. longhorn-r2 (bulk, 2 replicas, loss tolerable) per the storage
-        # split - metrics and logs age out by design, unlike Grafana's own
+        # it. longhorn-r2 (bulk, 2 replicas, loss tolerable) because
+        # metrics and logs age out by design, unlike Grafana's own
         # dashboards below.
         storageSpec:
           volumeClaimTemplate:
@@ -187,18 +188,18 @@ spec:
         # overrides first.
         retentionSize: 16GiB
 
-        # 6b.14's PriorityClass. Covers the config-reloader sidecar the
+        # ./priorityclass.yaml's aerie-observability. Covers the config-reloader sidecar the
         # operator injects into this same pod too - priority is pod-scoped,
         # not per-container, so prometheusConfigReloader.resources below
         # needs no matching priorityClassName of its own.
         priorityClassName: aerie-observability
 
-        # The sizing table's estimate, not this cluster's own measurement -
+        # An estimate, not a measurement -
         # kube-prometheus-stack additionally scrapes kube-state-metrics,
-        # kubelet cAdvisor, Longhorn and Flux at several times a compose
-        # project's cardinality. Re-measure once it has a week of retention
-        # behind it; this is the one workload in this phase whose request
-        # the sizing section names as one to revisit rather than set once.
+        # kubelet cAdvisor, Longhorn and Flux, at several times the
+        # cardinality of a single-host setup. Re-measure once it has a week of
+        # retention behind it; this is the one workload here whose request is
+        # meant to be revisited rather than set once.
         resources:
           requests:
             cpu: 20m
@@ -207,13 +208,13 @@ spec:
             memory: 1.5Gi
 
     # -------------------------------------------------------------------
-    # Alertmanager - 6b.8's receiver, route and Watchdog wiring
+    # Alertmanager - the receiver, route and Watchdog wiring
     # -------------------------------------------------------------------
     #
-    # The cluster plan Phase 8b.12 - what this route was proven to do, and the
+    # What this route was proven to do, and the
     # one operating rule that is not expressible as configuration.
     #
-    # **Proven 2026-08-24, through the route rather than around it.** A
+    # **Proven through the route rather than around it.** A
     # hand-built alert (`AerieAlertPipelineTest`, severity critical) was POSTed
     # to /api/v2/alerts, took the default route below, and reached the webhook:
     # its receiver recorded a request 34s later - `group_wait: 30s`, visible -
@@ -236,8 +237,8 @@ spec:
     # otherwise tell a reader that the label has a consumer. The payload is
     # described in ../../../../docs/monitoring-alerting-architecture.md.
     #
-    # **Silence by `alertname`, never by receiver.** This is the discipline
-    # Phase 7 handed to 8b.12, and the reason to write it down is that the
+    # **Silence by `alertname`, never by receiver.** The reason to write it
+    # down is that the
     # wrong button is the easier one: silencing `receiver="alert-webhook"`
     # for a maintenance window is one matcher and it eats *every* alert,
     # including the backup-age rule that the window is precisely when you
@@ -245,16 +246,16 @@ spec:
     # `alertname=~"Longhorn.*"`; a database migration silences `alertname=~
     # "CNPG.*"`. Both leave the other paths armed.
     #
-    # **A standing failure worth knowing about while reading these
-    # counters.** `alertmanager_notifications_failed_total{integration=
-    # "webhook", reason="clientError"}` has been climbing every five minutes
-    # since the Watchdog route was created: Kuma answers the push URL below
-    # with `404 {"ok":false,"msg":"Monitor not found or not active."}`, so the
-    # dead-man's switch 6b.12 built has never once completed a cycle. It is
-    # not silent - it surfaces as the chart's own
-    # `AlertmanagerFailedToSendAlerts`, firing into the route above - but it
-    # is a Phase 6 repair rather than a Phase 8 one, and it is in Phase 8's
-    # manual list rather than fixed here.
+    # **A failure worth knowing about while reading these
+    # counters.** If `alertmanager_notifications_failed_total{integration=
+    # "webhook", reason="clientError"}` climbs every five minutes, Kuma is
+    # answering the push URL below
+    # with `404 {"ok":false,"msg":"Monitor not found or not active."}`: the
+    # Watchdog monitor does not exist in Kuma, so the
+    # dead-man's switch never completes a cycle. The usual cause is AutoKuma not
+    # loading ./static-monitors-configmap.yaml - see the file-source setting in
+    # ./autokuma.yaml. It is not silent - it surfaces as the chart's own
+    # `AlertmanagerFailedToSendAlerts`, firing into the route above.
     alertmanager:
       config:
         route:
@@ -272,7 +273,7 @@ spec:
             # prove the pipeline works) is deliberately NOT left on the
             # default route - every repeat_interval would otherwise page a
             # human to say nothing is wrong. Routed instead to
-            # ./static-monitors-configmap.yaml's (6b.12) Kuma push
+            # ./static-monitors-configmap.yaml's Kuma push
             # monitor: as long as this fires, Kuma stays green; if Prometheus,
             # this rule evaluation or Alertmanager itself dies, the pushes
             # stop and Kuma's own webhook notification takes over -
@@ -296,8 +297,8 @@ spec:
             # to the following tick: `repeat_interval: 5m` under the parent's
             # `group_interval: 5m` delivered a push every **ten** minutes, not
             # five. Kuma's monitor tolerates 300s + 3 x 60s = 486s, so the
-            # Watchdog went red for about two minutes out of every ten from
-            # the day this route started working until 2026-08-25 - the
+            # Watchdog went red for about two minutes out of every ten while the
+            # two were equal - the
             # dead-man's switch flapping on its own cadence rather than on
             # anything it was watching.
             #
@@ -371,7 +372,7 @@ spec:
               # through instead, so this URL is a fact of that file rather
               # than a value someone copies out of Kuma's UI after the fact.
               # Same-namespace bare Service name, like
-              # ../controllers/autokuma.yaml's AUTOKUMA__KUMA__URL.
+              # ./autokuma.yaml's AUTOKUMA__KUMA__URL.
               # send_resolved: false - this alert is not meant to resolve in
               # normal operation, and Kuma's push route ignores the request
               # body regardless (status/msg/ping come from the query string).
@@ -412,14 +413,14 @@ spec:
     # Grafana
     # -------------------------------------------------------------------
     grafana:
-      # 6b.14's PriorityClass - covers the dashboard sidecar and the
+      # ./priorityclass.yaml's aerie-observability - covers the dashboard sidecar and the
       # datasources sidecar below too, both in this same pod.
       priorityClassName: aerie-observability
 
       # The GitHub datasource the
       # Delivery dashboard's CI row reads from.
       #
-      # This is the one thing in this phase that makes a Grafana pod's start
+      # This is the one thing in this release that makes a Grafana pod's start
       # depend on the internet: the plugin binary is fetched from grafana.com
       # at startup. That is the dependency
       # ../config/dashboards/kustomization.yaml deliberately avoided for
@@ -456,8 +457,8 @@ spec:
       # Grafana as a grafana.ini override, and GF_GITHUB_TOKEN would silently
       # invent a [github] section rather than staying an ordinary variable.
       #
-      # github-datasource is 3b.6's ExternalSecret (parameters.json,
-      # github/read-token). A missing Secret is a Grafana pod stuck in
+      # github-datasource is an ExternalSecret generated from parameters.json's
+      # github/read-token. A missing Secret is a Grafana pod stuck in
       # CreateContainerConfigError, not a datasource that quietly 401s.
       envValueFrom:
         GITHUB_DATASOURCE_TOKEN:
@@ -465,8 +466,8 @@ spec:
             name: github-datasource
             key: token
       admin:
-        # admin/password until changed from Grafana's own UI - 6a.4 and
-        # 6b.4's admin-secrets.yaml carry the full reasoning. userKey and
+        # admin/password until changed from Grafana's own UI - ./admin-secrets.yaml
+        # carries the full reasoning. userKey and
         # passwordKey are left at the chart's own defaults (admin-user,
         # admin-password), which is exactly the pair grafana-admin holds.
         existingSecret: grafana-admin
@@ -486,8 +487,8 @@ spec:
         # No ingressClassName: k3s's bundled Traefik is the cluster's only
         # IngressClass and is marked default, the same reliance
         # ../../infrastructure/config/traefik-tlsstore.yaml's default
-        # certificate depends on. No tls: block, for the same reason 6b.9's
-        # ingress-logs.yaml gives in full: the wildcard Certificate's Secret
+        # certificate depends on. No tls: block, for the same reason
+        # ../config/ingress-logs.yaml gives in full: the wildcard Certificate's Secret
         # lives in kube-system as Traefik's TLSStore default, and every
         # Ingress in the cluster inherits it without naming it.
         enabled: true
@@ -496,8 +497,8 @@ spec:
       sidecar:
         dashboards:
           # Already the chart's own default (an override of the raw grafana
-          # subchart's enabled: false), written out because 6b.7's ConfigMaps
-          # depend on it: searchNamespace: ALL is what lets a dashboard
+          # subchart's enabled: false), written out because the dashboard
+          # ConfigMaps depend on it: searchNamespace: ALL is what lets a dashboard
           # ConfigMap live in the observability namespace and still be found,
           # since the sidecar otherwise only watches its own.
           enabled: true
@@ -516,11 +517,9 @@ spec:
       # No *Prometheus* datasource values here, deliberately:
       # sidecar.datasources.enabled and its uid: prometheus are already the
       # chart's own defaults, and uid: prometheus is exactly the fixed uid
-      # 6b.7's windows-exporter dashboard was pinned against - carried across
-      # unchanged rather than rewritten. Do not port the compose stack's
-      # grafana/provisioning/datasources/prometheus.yml (deleted in 7b.9, in
-      # git history), which points at a compose service name and would install
-      # a second, broken datasource beside the working one.
+      # ../config/dashboards/windows-exporter.json is pinned against. Do not
+      # add a hand-written Prometheus datasource file beside it: that would
+      # install a second datasource beside the working one.
       #
       # additionalDataSources is that same mechanism rather than a second one,
       # which is the whole reason the GitHub datasource is declared here and
@@ -574,7 +573,7 @@ spec:
           memory: 512Mi
 
     # -------------------------------------------------------------------
-    # The rest of the sizing table - the workloads the chart hides
+    # The workloads the chart hides
     # -------------------------------------------------------------------
     prometheusOperator:
       priorityClassName: aerie-observability
@@ -595,11 +594,8 @@ spec:
       # Prometheus and Alertmanager pod - one setting, shared by both, and
       # easy to miss because it is not under prometheus.prometheusSpec or
       # alertmanager.alertmanagerSpec where the main containers' requests
-      # live. Not in the sizing table (which only names the workloads that
-      # existed on the old host or are single objects the table could point
-      # at); the chart's own commented-out suggestion is the number used
-      # here, flagged the same way the sizing section flags its own
-      # estimates - for 6b.14's sweep to check against reality.
+      # live. The chart's own commented-out suggestion is the number used
+      # here, and it is an estimate to check against reality.
       prometheusConfigReloader:
         resources:
           requests:
@@ -634,8 +630,8 @@ spec:
       # No `namespace` label: one object per ImagePolicy the cluster
       # declares, all in flux-system, and
       # `name` alone identifies them, which also sidesteps the
-      # namespace/exported_namespace collision Finding 6 documents for the
-      # Flux PodMonitor. This chart's ServiceMonitor sets honorLabels: true,
+      # namespace/exported_namespace collision ../config/alerts/flux.yaml
+      # documents for the Flux PodMonitor. This chart's ServiceMonitor sets honorLabels: true,
       # so a `namespace` label here would have won rather than been renamed -
       # the opposite convention to ../config/scrape/flux.yaml's, and a
       # difference worth not having.
@@ -652,7 +648,7 @@ spec:
           - apiGroups: ["image.toolkit.fluxcd.io"]
             resources: ["imagepolicies"]
             verbs: ["get", "list", "watch"]
-          # The second CustomResourceState entry below (8b.11). Same three
+          # The second CustomResourceState entry below. Same three
           # verbs, and `get` is here only because the informer's error path
           # uses it - list and watch are what a dynamic informer runs.
           - apiGroups: ["postgresql.cnpg.io"]
@@ -689,14 +685,11 @@ spec:
                           tag: [status, latestRef, tag]
                           image: [status, latestRef, name]
 
-              # The cluster plan Phase 8b.11's fallback, and the reason it
-              # needed one. That step's table names
-              # cnpg_collector_last_available_backup_timestamp as the series
-              # the CNPGBackupTooOld rule reads, flagged as asserted from
-              # documentation rather than off this cluster - and checking it
-              # is what found this: the metric exists, is scraped, and reads
-              # **0** on all three instances while
-              # ../../data/cluster/scheduledbackup.yaml has been completing a
+              # Why the CNPGBackupTooOld rule cannot read
+              # cnpg_collector_last_available_backup_timestamp, the series
+              # that would be the obvious choice: the metric exists, is
+              # scraped, and reads **0** on every instance while
+              # ../../data/cluster/scheduledbackup.yaml completes a
               # base backup every night. So does its sibling
               # cnpg_collector_first_recoverability_point.
               #
@@ -711,15 +704,13 @@ spec:
               # `phase: completed`. A rule written against a metric that is
               # permanently 0 does not go quiet - `time() - 0` is fifty-six
               # years - so this one would have fired every night forever,
-              # which is the other half of 8b.11's own warning about rules
-              # that cannot mean what they say.
+              # which is the failure mode ../config/alerts/backup.yaml is most
+              # concerned with: rules that cannot mean what they say.
               #
               # The Backup objects themselves carry the truth
               # (`status.stoppedAt`, RFC3339, set when the plugin reports the
-              # backup complete), so this reads them directly - the same
-              # mechanism 8b.11 pre-authorized as the fallback for Longhorn,
-              # used for CNPG instead because Longhorn's own CronJob metric
-              # turned out to be real.
+              # backup complete), so this reads them directly. Longhorn needs
+              # no such workaround: its own CronJob metric is real.
               #
               # One label per object, `name`, which means the series count
               # grows by one per nightly backup rather than staying flat.
@@ -743,8 +734,8 @@ spec:
                   name: [metadata, name]
                   # Both alert and dashboard filter on this. A backup that
                   # failed still has a stoppedAt, and counting it as the
-                  # newest backup is exactly the silent gap this phase is
-                  # about - so nothing downstream reads this metric without
+                  # newest backup is exactly the silent gap these alerts exist
+                  # to close - so nothing downstream reads this metric without
                   # `phase="completed"` on it.
                   phase: [status, phase]
                 metrics:
@@ -782,9 +773,9 @@ spec:
         limits:
           memory: 256Mi
     prometheus-node-exporter:
-      # A DaemonSet, unlike everything else this key touches - but 6b.14's
-      # rule is "every workload in this phase", not "every workload that
-      # isn't a DaemonSet", and eviction of one node-exporter pod costs
+      # A DaemonSet, unlike everything else this key touches - but the
+      # priority class applies to every workload in this stack, not "every
+      # workload that isn't a DaemonSet", and eviction of one node-exporter pod costs
       # nothing an operator would notice the way an evicted Grafana might.
       priorityClassName: aerie-observability
       resources:

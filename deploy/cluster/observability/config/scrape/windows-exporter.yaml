@@ -1,4 +1,4 @@
-# The cluster plan Phase 6b.6, target 1 of 5 - the three Windows hosts.
+# The Windows hosts' exporter - scrape target 1 of 5.
 #
 # A ScrapeConfig rather than prometheus.prometheusSpec.additionalScrapeConfigs
 # (../../controllers/kube-prometheus-stack.yaml): the latter is a blob inside
@@ -7,24 +7,24 @@
 # in a layer that already holds objects, and a target list that changes
 # without touching the chart that installs Prometheus at all.
 #
-# targets below is 6b.2's WINDOWS_EXPORTER_TARGETS, substituted textually by
+# targets below is WINDOWS_EXPORTER_TARGETS, substituted textually by
 # Flux's postBuild before this file is even parsed as YAML - see
-# scripts/k3s/cluster-config.json's own entry and 3b.3's ConfigMap key for the
-# full argument. The value already carries its own brackets and quotes - see
-# that entry's `example` field for the shape - so the substituted result is a
-# plain YAML flow sequence in this position: do not add brackets here, the
-# token supplies them. The example is pointed at rather than quoted because
-# ci.yml's portability step rejects an IPv4 literal anywhere under deploy/,
-# and it is right to: a comment is where a "just documenting it" address
-# survives longest.
+# scripts/k3s/cluster-config.json's own entry and the ConfigMap key of the
+# same name for the full argument. The value already carries its own brackets
+# and quotes - see that entry's `example` field for the shape - so the
+# substituted result is a plain YAML flow sequence in this position: do not
+# add brackets here, the token supplies them. The example is pointed at rather
+# than quoted because .github/workflows/ci.yml's portability step rejects an
+# IPv4 literal anywhere under deploy/, and it is right to: a comment is where a "just
+# documenting it" address survives longest.
 #
-# These are the physical machines, scraped from inside the cluster instead of
-# from a container on the same host (6a.2) - still worth it after everything
-# else moved into VMs, because a failing disk or a thermal problem is a
+# These are the physical machines, scraped from inside the cluster rather than
+# from a container on the same host - worth it even though everything
+# else runs in VMs, because a failing disk or a thermal problem is a
 # property of the host, and the cluster's view of it is a VM that got slow.
-# windows-exporter.json (../dashboards/, 6b.7) reads this job by its metric
-# names, not by this object's name, so nothing here has to match the old
-# compose job_name (`windows-exporter`) for the dashboard to keep working.
+# windows-exporter.json (../dashboards/) reads this job by its metric
+# names, not by this object's name, so the job's name can change without the
+# dashboard breaking.
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: ScrapeConfig
 metadata:

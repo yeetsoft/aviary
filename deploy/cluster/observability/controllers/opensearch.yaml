@@ -1,33 +1,31 @@
-# The cluster plan Phase 6b.9 - OpenSearch and OpenSearch Dashboards,
+# OpenSearch and OpenSearch Dashboards,
 # single-node, plus the NetworkPolicy that keeps an OpenSearch with no
 # authentication from being reachable by every pod.
 #
 # Single-node is a decision, not a limitation: observability is explicitly
 # scoped out of HA and this is the single biggest memory consumer in the
-# cluster (3.2 GiB on one node). `singleNode: true` forces `replicas: 1`
+# cluster. `singleNode: true` forces `replicas: 1`
 # and implies
 # `discovery.type: single-node` in the rendered opensearch.yml - verified by
 # rendering the pinned chart below rather than assumed, since that is exactly
 # the kind of detail that otherwise gets found in a rebuild
-# instead of here. The corollary this step does NOT act on -
+# instead of here. The corollary this file does NOT act on -
 # `number_of_replicas: 0` on every index template, because a one-node cluster
 # can never allocate a replica shard and would otherwise sit permanently
-# yellow - is 6b.11's object, not this one; noted here so the decision reads
-# as made rather than forgotten between steps.
+# yellow - belongs to the provisioning scripts
+# (../config/provisioning/apply-index-template.sh), not to this release.
 #
-# Both charts are pinned to 3.7.0, the exact version
-# compose.observability.yml already ran (opensearchproject/opensearch:3.7.0)
-# rather than the 3.8.0 that was two weeks old at pin time - unlike
-# ../kube-prometheus-stack.yaml's one-day-old 88.3.0, there is a
-# same-shape-newer version available here with a real soak record on this
-# installation's own data, and no reason to spend it.
+# Both charts are pinned to 3.7.0, the same release line for the server and
+# Dashboards, which have to stay in step. Move the two together, and only to a
+# release that has had time to soak: a log store is the thing you open
+# when something else is broken.
 #
 # No ServiceMonitor: both charts carry `serviceMonitor.enabled: false` as
 # their own default, left there deliberately - turning it on would render a
 # monitoring.coreos.com object from a layer-1 chart flag, exactly the
-# ../../../infrastructure/controllers/cloudnative-pg.yaml mistake
-# ../../config/scrape/kustomization.yaml's rule exists to prevent. Nothing in
-# this phase scrapes OpenSearch (see 6b.6's six-item list), so the question
+# ../../infrastructure/controllers/cloudnative-pg.yaml mistake
+# ../config/scrape/kustomization.yaml's rule exists to prevent. Nothing in
+# ../config/scrape/ scrapes OpenSearch, so the question
 # does not arise a second way either.
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
@@ -54,7 +52,7 @@ spec:
         kind: HelmRepository
         name: opensearch
   # One StatefulSet, one image pull, one Longhorn volume to bind - lighter
-  # than ../kube-prometheus-stack.yaml's 10m but not as fast as a bare
+  # than ./kube-prometheus-stack.yaml's 10m but not as fast as a bare
   # Deployment, since kubelet has to wait on the PVC and the fsgroup-volume
   # chown initContainer ahead of the main container starting.
   timeout: 5m
@@ -68,20 +66,18 @@ spec:
   values:
     singleNode: true
 
-    # Carried across from compose.observability.yml's OPENSEARCH_JAVA_OPTS.
+    # A 512 MiB heap, a quarter of the 2Gi memory limit below: the rest is
+    # left to off-heap memory and the page cache Lucene relies on.
     opensearchJavaOpts: "-Xms512m -Xmx512m"
 
-    # Carried across from compose.observability.yml's DISABLE_SECURITY_PLUGIN.
-    # What that means is bigger here than it was there: on the old host this
-    # sat on a private compose network behind one loopback port; in the
-    # cluster an unauthenticated OpenSearch is reachable by every pod in
-    # every namespace, over data that now includes every system pod's logs.
-    # The LAN-trust reasoning in
+    # The security plugin is off, so an unauthenticated OpenSearch is
+    # reachable by every pod in every namespace, over data that includes every
+    # system pod's logs. The LAN-trust reasoning in
     # ../../../../docs/monitoring-alerting-architecture.md was written about
     # the humans on this network, not pod-to-pod reachability - the
     # NetworkPolicy below is the mitigation, and this comment is the other
     # half, the reason for accepting that: turning the security plugin on
-    # instead would buy a certificate lifecycle this phase should not own.
+    # instead would buy a certificate lifecycle this layer should not own.
     extraEnvs:
       - name: DISABLE_SECURITY_PLUGIN
         value: "true"
@@ -91,8 +87,8 @@ spec:
       accessModes: ["ReadWriteOnce"]
       size: 20Gi
       # Bulk, loss tolerable - logs age out by design, the same reasoning
-      # ../../../infrastructure/config/longhorn-storageclasses.yaml's own
-      # comment gives for every other r2 volume in this phase.
+      # ../../infrastructure/config/longhorn-storageclasses.yaml's own
+      # comment gives for every other r2 volume.
       storageClass: longhorn-r2
       # The chart's own fsgroup-volume initContainer defaults to
       # `busybox:latest` (values.yaml's persistence.imageTag, undocumented
@@ -103,21 +99,20 @@ spec:
       # written; bump deliberately, same as every other pin in this tree.
       imageTag: "1.37.0"
 
-    # The compose file's `nofile: {soft: 65536, hard: 65536}` ulimit has no
-    # equivalent here - confirmed by rendering the chart and reading its
+    # No `nofile` ulimit is set here, though OpenSearch wants 65536 - confirmed
+    # by rendering the chart and reading its
     # statefulset.yaml template, which sets no rlimit of any kind and exposes
     # no values key for one. Kubernetes' PodSpec has no field for per-container
     # rlimits at all; what a container gets is whatever the node's container
-    # runtime defaults to, which is why docker-compose needed an explicit
-    # override (Docker's classic daemon default is low) and containerd/runc
-    # under k3s does not carry the same low default forward. Nothing to set.
+    # runtime defaults to, and containerd/runc under k3s does not carry the
+    # low default Docker's classic daemon has. Nothing to set.
 
     # No `sysctlInit`/`sysctl` initContainer - already the chart's own
-    # default, written out because 6b.1 is where vm.max_map_count actually
-    # gets set (a node-level /etc/sysctl.d/ drop-in, applied before any pod
-    # using it exists) and the initContainer alternative is a privileged
-    # container mutating a kernel parameter on whichever node happens to
-    # schedule this pod, the exact thing 6b.1's own text rules out.
+    # default, written out because vm.max_map_count is set at the node level
+    # (scripts/k3s/Install-K3sNode.ps1 writes an /etc/sysctl.d/ drop-in, applied
+    # before any pod using it exists) and the initContainer alternative is a
+    # privileged container mutating a kernel parameter on whichever node
+    # happens to schedule this pod.
     sysctlInit:
       enabled: false
     sysctl:
@@ -130,13 +125,12 @@ spec:
       limits:
         memory: 2Gi
 
-    # 6b.14's sweep caught this one: persistence.enableInitChown defaults to
+    # persistence.enableInitChown defaults to
     # true (unset above, so it's on), which runs a fsgroup-volume
     # initContainer on every start - and that initContainer reads its own
     # initResources key, not the `resources:` block above. Confirmed by
     # rendering the pinned 3.7.0 chart: left unset it renders `resources: {}`,
-    # the exact chart-hidden gap the cluster plan's own text warns this step
-    # to look for.
+    # a chart-hidden gap: a container with no memory limit.
     initResources:
       requests:
         cpu: 10m
@@ -175,16 +169,16 @@ spec:
     # the security plugin disabled OpenSearch answers on plain http instead.
     opensearchHosts: "http://opensearch-cluster-master:9200"
 
-    # Carried across from compose.observability.yml's
-    # DISABLE_SECURITY_DASHBOARDS_PLUGIN.
+    # Matches the server's disabled security plugin above: Dashboards cannot
+    # talk to it over a login it does not have.
     extraEnvs:
       - name: DISABLE_SECURITY_DASHBOARDS_PLUGIN
         value: "true"
 
     # No `ingress.enabled: true` here - the ban on layer-1 chart flags covers
     # monitoring.coreos.com objects specifically, and a plain Ingress carries
-    # no such risk, but ../../config/ingress-logs.yaml is where every other
-    # hostname in this tree lives (5b.9's own shape) and there is no reason
+    # no such risk, but ../config/ingress-logs.yaml is where every other
+    # hostname in this tree lives and there is no reason
     # for this one to be the exception, routed through a chart flag instead
     # of an object next to its siblings.
 
@@ -204,9 +198,9 @@ spec:
         memory: 384Mi
       limits:
         # cpu explicitly nulled: the chart's own default sets limits.cpu:
-        # 100m, which this tree does not do anywhere else - 5a.6 found the
-        # whole observability stack peaking at 5% of one core, and every
-        # other HelmRelease in this phase leaves CPU unlimited on that
+        # 100m, which this tree does not do anywhere else - the whole
+        # observability stack uses a small fraction of one core, and every
+        # other HelmRelease here leaves CPU unlimited on that
         # evidence. Confirmed by rendering: without this the chart default
         # survives Helm's values merge silently.
         cpu: null
@@ -215,25 +209,23 @@ spec:
     priorityClassName: aerie-observability
 ---
 # The mitigation for DISABLE_SECURITY_PLUGIN: only
-# fluent-bit (6b.10, shipping logs in) and Dashboards (reading them back out)
+# fluent-bit (shipping logs in) and Dashboards (reading them back out)
 # may reach OpenSearch's REST port. Everything else in every namespace -
-# every pod this phase did not name - is denied by the implicit default-deny
-# a NetworkPolicy creates for whatever it selects; nothing before this phase
-# has needed one, so this is the first NetworkPolicy in the tree.
+# every pod this policy does not name - is denied by the implicit default-deny
+# a NetworkPolicy creates for whatever it selects.
 #
 # No rule for the transport port (9300): `discovery.type: single-node`
 # (this file's `singleNode: true` above) bypasses the cluster-formation
 # module entirely rather than forming a one-node cluster through it, so
 # nothing - not even the pod itself - opens a transport connection in this
-# configuration. Nothing scrapes the metrics port (9600) in this phase either
+# configuration. Nothing scrapes the metrics port (9600) either
 # (this file's own header note), so it is not opened.
 #
-# fluent-bit does not exist yet - it is 6b.10 - but its DaemonSet will carry
-# the fluent-bit chart's own default selector labels
-# (app.kubernetes.io/name: fluent-bit), which is what this policy matches
-# against rather than a name 6b.10 might change. A podSelector with no
-# namespaceSelector matches only pods in this NetworkPolicy's own namespace,
-# which is where 6b.10 lands it.
+# fluent-bit's DaemonSet carries the fluent-bit chart's own default selector
+# labels (app.kubernetes.io/name: fluent-bit), which is what this policy
+# matches against rather than a name the release might change. A podSelector
+# with no namespaceSelector matches only pods in this NetworkPolicy's own
+# namespace, which is where ./fluent-bit.yaml puts it.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -255,14 +247,13 @@ spec:
             matchLabels:
               app.kubernetes.io/name: opensearch-dashboards
               app.kubernetes.io/instance: opensearch-dashboards
-        # 6b.11's provisioning pods. Missing from this list when it was
-        # written, and the omission is easy to make twice: the policy was
+        # The provisioning pods. Leaving them out is easy to do: the policy is
         # reasoned about as "who reads and writes logs" - fluent-bit in,
         # Dashboards out - and the thing that *configures* the cluster is
         # neither. What it cost is out of all proportion to a missing
         # selector: apply-ism-policy.sh and apply-index-template.sh could not
         # open a connection, so no ISM policy and no index template were ever
-        # created, and because ../../config/provisioning/opensearch-provision.yaml
+        # created, and because ../config/provisioning/opensearch-provision.yaml
         # chains the three scripts with `&&`, create-index-pattern.sh never
         # ran either - leaving Discover asking for an index pattern on a
         # cluster that had been ingesting logs the whole time. The label is

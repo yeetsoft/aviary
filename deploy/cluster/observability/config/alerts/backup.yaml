@@ -1,47 +1,45 @@
-# The cluster plan Phase 8b.11 - the fourth PrometheusRule beside ./cluster.yaml
+# The backup-staleness PrometheusRule beside ./cluster.yaml
 # and ./flux.yaml, selected the same way and for the same reason
 # (../../controllers/kube-prometheus-stack.yaml's
-# ruleSelectorNilUsesHelmValues: false).
+# ruleSelectorNilUsesHelmValues: false). docs/disaster-recovery.md holds the
+# backup paths these rules watch and what to do when one fires.
 #
-# Phase 8's finding 8 is why this file is the whole of the work: every backup
-# in this system is a Kubernetes CronJob or a CNPG object, kube-state-metrics
-# is already scraping the cluster, and CNPG's and Longhorn's own collectors
-# are already scraped by ../../config/scrape/. No exporter, no sidecar, no
-# push gateway, no new scrape target.
+# This file is the whole of the work: every backup in this system is a
+# Kubernetes CronJob or a CNPG object, kube-state-metrics is already scraping
+# the cluster, and CNPG's and Longhorn's own collectors are already scraped by
+# ../../config/scrape/. No exporter, no sidecar, no push gateway, no new
+# scrape target.
 #
 # ---------------------------------------------------------------------------
-# What was checked against this cluster before this file was committed, since
-# 8b.11 required exactly that and two of the three answers changed the file:
+# What each rule's metric was checked against, since a rule on a metric that
+# does not behave as assumed is silent rather than wrong:
 #
-# 1. `kube_cronjob_status_last_successful_time` - REAL, and carries
-#    `namespace` and `cronjob` labels as written. Present for
-#    aerie/aerie-backup, aerie/aerie-backup-verify and
-#    longhorn-system/aerie-critical-daily.
+# 1. `kube_cronjob_status_last_successful_time` carries `namespace` and
+#    `cronjob` labels as written, and is present for aerie/aerie-backup,
+#    aerie/aerie-backup-verify and longhorn-system/aerie-critical-daily.
 # 2. A Longhorn `RecurringJob` IS backed by an ordinary Kubernetes CronJob
-#    that kube-state-metrics therefore already sees - the fallback 8b.11
-#    pre-authorized is not needed. One correction to 8b.10's note: the
-#    generated CronJob is named `aerie-critical-daily`, not
-#    `aerie-critical-daily-c`.
-# 3. `cnpg_collector_last_available_backup_timestamp` - REAL but permanently
-#    **0**, on all three instances, on a cluster backing up nightly. The
+#    that kube-state-metrics therefore already sees, so no separate Longhorn
+#    exporter is needed. The generated CronJob is named
+#    `aerie-critical-daily`, not `aerie-critical-daily-c`.
+# 3. `cnpg_collector_last_available_backup_timestamp` exists but is
+#    permanently **0**, on a cluster backing up nightly. The
 #    long-form reason is in ../../controllers/kube-prometheus-stack.yaml
 #    beside the CustomResourceState entry that replaces it: under the
 #    barman-cloud plugin nothing writes the Cluster status fields that metric
-#    renders. `time() - 0` is fifty-six years, so the rule 8b.11 specified
-#    would have fired every night forever rather than gone quiet - the
+#    renders. `time() - 0` is fifty-six years, so a rule on it
+#    would fire every night forever rather than go quiet - the
 #    failure mode this file is most concerned with, in its loud form.
 #    CNPGBackupTooOld reads `aerie_cnpg_backup_stopped_at` instead, which is
 #    `status.stoppedAt` off the Backup objects themselves.
 #
 # ---------------------------------------------------------------------------
-# Two deliberate departures from 8b.11's table, both of them things that read
-# as a wrong guess unless written down:
+# Two deliberate choices that read as a wrong guess unless written down:
 #
 # - **`kube_job_failed`, not `kube_job_status_failed`.** The latter counts
 #   failed *pods* and keeps counting them after the Job as a whole succeeds -
 #   a backup that lost one pod to a node reboot, retried inside its
 #   backoffLimit and finished would leave the series at 1 for as long as the
-#   Job object survives (three days here), so the alert would page for three
+#   Job object survives (three days), so the alert would page for three
 #   days about a backup that exists. `kube_job_failed{condition="true"}` is
 #   the Job's own Failed condition: it appears only when the Job gave up.
 #   The `kube_job_created` clause beside it bounds the alert to failures from
@@ -51,15 +49,15 @@
 #   of that signal is the staleness rule above it, which is what stays firing
 #   until a backup actually succeeds.
 #
-# - **A sixth rule, LonghornVolumeBackupStale.** 8b.10 found that Longhorn
+# - **A sixth rule, LonghornVolumeBackupStale.** Longhorn
 #   skips a *detached* volume with a warn log and a successful job -
-#   `allow-recurring-job-while-volume-detached` is off - and assigned the gap
+#   `allow-recurring-job-while-volume-detached` is off - so the gap is covered
 #   here explicitly. LonghornBackupTooOld cannot see it: the CronJob succeeds.
 #   This rule reads each volume's own `longhorn_volume_last_backup_at`,
 #   selected by joining on the PVCs whose storageClass is `longhorn-r3` -
-#   which is finding 2's definition of the wanted set, and a better selector
-#   than 8a.3's label for exactly the trap 8a.3 names: a volume restored
-#   without the recurring-job label keeps its class, so it stays in this
+#   the definition of the set that needs backing up, and a better selector
+#   than the recurring-job label: a volume restored
+#   without the label keeps its class, so it stays in this
 #   rule's set and goes stale loudly instead of dropping out of it silently.
 #
 # Every staleness rule below has an `absent()` sibling, which is the part that
@@ -161,7 +159,7 @@ spec:
           annotations:
             summary: 'kube_cronjob_status_last_successful_time is missing for longhorn-system/aerie-critical-daily - the RecurringJob was deleted, and with it the CronJob LonghornBackupTooOld reads'
         - alert: LonghornVolumeBackupStale
-          # 8b.10's detached-volume gap, which the CronJob rule above cannot
+          # The detached-volume gap, which the CronJob rule above cannot
           # see. A volume that has never been backed up reports 0 here, so it
           # fires rather than being silently excluded - which is the intended
           # reading of a longhorn-r3 volume with no backup behind it.

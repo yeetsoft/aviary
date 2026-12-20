@@ -25,8 +25,8 @@
 # notification-controller records as Warning events on the Alert.
 #
 # API versions are not uniform across this group and the mismatch is upstream's,
-# not a typo: Alert and Provider are v1beta3, while Receiver (Phase 2 of the
-# plan, not yet written) is v1.
+# not a typo: Alert and Provider are v1beta3, while Receiver (which this
+# repository does not declare) is v1.
 #
 # Namespace flux-system throughout: an Alert can only name a Provider in its
 # own namespace, the Provider reads its Secret from beside itself, and every
@@ -60,7 +60,7 @@ spec:
   # chart's Service listens on 80.
   address: http://kube-prometheus-stack-grafana.observability/api/annotations
   secretRef:
-    # 3b.6's ExternalSecret, from parameters.json's grafana/annotations-token.
+    # The ExternalSecret generated from parameters.json's grafana/annotations-token.
     # The key inside it must be `token` - with `username`/`password` the
     # provider does basic auth instead, and a Grafana service-account token is
     # not a password, so the failure is a 401 on every event and a Provider

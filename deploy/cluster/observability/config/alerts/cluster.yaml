@@ -1,5 +1,4 @@
-# The cluster plan Phase 6b.8, half 2 of 2 - the cluster alerts beyond
-# kube-prometheus-stack's own default rule
+# The cluster alerts beyond kube-prometheus-stack's own default rule
 # groups, which already cover pod crash-looping, PVC filling and kubelet
 # health - do not re-implement any of that here.
 #
@@ -7,44 +6,42 @@
 # the default cannot express this, not "ours would be nicer".
 #
 # etcd quorum - ../../controllers/kube-prometheus-stack.yaml's kubeEtcd block
-# and scripts/k3s/Install-K3sNode.ps1's etcd-expose-metrics (6b.1) are what put
-# a target here to alert on. Three servers since Phase 7c.7, and that is where
-# the two rules part company - they were both `for: 1m` / critical while a lost
-# member on two servers was an instant outage. EtcdNoLeader keeps both: no
+# and scripts/k3s/Install-K3sNode.ps1's etcd-expose-metrics are what put
+# a target here to alert on. With three servers the two rules part company: a
+# lost member on two servers is an instant outage, but on three it is a
+# survivable degradation. EtcdNoLeader is `for: 1m` / critical: no
 # leader is a stopped cluster whatever the member count, and no amount of
-# waiting makes it less true. EtcdMemberDown is now a warning at `for: 15m`,
-# because one member of three is a survivable degradation and Phase 1's
+# waiting makes it less true. EtcdMemberDown is a warning at `for: 15m`,
+# because one member of three is a survivable degradation and the hosts'
 # staggered Windows Update reboots produce it on a schedule - long enough to
 # ride out a reboot, short enough that a member that never comes back is
-# reported while there is still a second one to lose. The job label on it was
-# the one part of this file that had not been checked against a running
-# cluster, with a note here saying so - and it was wrong: it read
-# `kube-prometheus-stack-kube-etcd`, the *scrape pool* name, while the label
-# prometheus-operator actually attaches is `kube-etcd`, from the jobLabel on
-# the Service the chart's kubeEtcd block creates. `up{job="..."}` matched
-# nothing, so EtcdMemberDown could not fire for any input - a silently-dead
-# rule, exactly as this note warned. Corrected 7c.11, from the live target
-# list; re-confirm with `kubectl get --raw
+# reported while there is still a second one to lose. Its job label is
+# `kube-etcd`, which is what prometheus-operator attaches from the jobLabel on
+# the Service the chart's kubeEtcd block creates - not
+# `kube-prometheus-stack-kube-etcd`, the *scrape pool* name. A selector on the
+# pool name matches nothing, so the rule could not fire for any input: a
+# silently-dead rule. Re-confirm the label against the live target list with
+# `kubectl get --raw
 # /api/v1/namespaces/observability/services/prometheus-operated:9090/proxy/api/v1/targets`
 # if the chart version ever moves.
 #
-# Longhorn degraded volumes - ../../scrape/longhorn.yaml (6b.6) is the job.
-# `for: 30m`, deliberately long: Phase 1's staggered Windows Update reboots
+# Longhorn degraded volumes - ../scrape/longhorn.yaml is the job.
+# `for: 30m`, deliberately long: staggered Windows Update reboots of the hosts
 # produce exactly this state on a healthy cluster, and
 # ../../../infrastructure/config/longhorn-storageclasses.yaml's
 # staleReplicaTimeout: 30 (minutes) is the number this must not undercut.
-# Through the two-node build window this fired continuously and was expected
-# to - longhorn-r3 cannot be satisfied on two nodes, which that storage class
-# file already says out loud. Phase 7c.8's third node ended that: every
-# longhorn-r3 volume rebuilt to three replicas, and this rule now means what
-# it says.
+# On a cluster with fewer nodes than longhorn-r3 asks for replicas, this fires
+# continuously and is expected to - that storage class cannot be satisfied
+# there, which that file already says out loud. Once the node count reaches the
+# replica count, every volume rebuilds to full strength and this rule means
+# what it says.
 #
-# CNPG replication lag and instance count - ../../scrape/cloudnative-pg.yaml
-# (6b.6) is the job. The instance-count threshold reads ${POSTGRES_INSTANCES}
-# rather than a literal 2, which is why Phase 7's raise to 3 was a repository
-# variable and not an edit here - the exact caveat the cluster plan's own text
-# flags for a hardcoded threshold, sidestepped by templating against the same
-# key deploy/cluster/data/cluster/cluster.yaml already uses.
+# CNPG replication lag and instance count - ../scrape/cloudnative-pg.yaml
+# is the job. The instance-count threshold reads ${POSTGRES_INSTANCES}
+# rather than a literal, so changing the instance count is a change to the
+# repository variable and not an edit here - a hardcoded threshold would
+# otherwise go stale the moment the cluster is resized. It templates against
+# the same key deploy/cluster/data/cluster/cluster.yaml already uses.
 #
 # BEFORE ADDING A LATENCY THRESHOLD HERE, read this. Prometheus histograms
 # have coarse buckets, and `histogram_quantile` interpolates linearly *inside*
@@ -52,9 +49,9 @@
 # metric does not have. etcd_disk_wal_fsync_duration_seconds uses power-of-two
 # buckets, and there is **no bucket between 8 ms and 16 ms**: with ~93% of
 # fsyncs at or under 8 ms and ~99.8% at or under 16 ms, p99 computes to ~15 ms
-# whatever the truth is. Three nodes on destination volumes spanning a 20x
-# range in measured latency all reported 14.90/14.94/15.43 ms, which is not a
-# coincidence and is not the storage.
+# whatever the truth is. Nodes on volumes spanning a 20x range in measured
+# latency all reported 14.90/14.94/15.43 ms, which is not a coincidence and is
+# not the storage.
 #
 # The consequence, learned by writing a gate that could not be checked: a
 # threshold like "p99 under 10 ms" is **not expressible** against that metric -
