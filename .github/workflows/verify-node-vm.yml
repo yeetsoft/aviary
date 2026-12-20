@@ -3,14 +3,12 @@
 # checkpoints, static memory, the start action that was asked for - plus the
 # root filesystem the guest actually got.
 #
-# This exists because every node that exists today was retrofitted by
-# Move-NodeOsDisk.ps1 rather than built correctly by Provision 0, so "a node
-# built today comes out right" is a claim nobody has observed. Dispatch this
-# straight after Provision 0 and
-# the claim is either observed or refuted.
+# It observes what Provision 0 and Move-NodeOsDisk.ps1 intend: dispatch it
+# straight after either, and a node that came out wrong is caught rather than
+# assumed right.
 #
 # Worth running against a permanent node too, and against one that was built
-# before any of this: the three defects it looks for - a checkpoint layering
+# some other way: the three defects it looks for - a checkpoint layering
 # a dynamic disk over a fixed one, a 32 GB template, a root filesystem that
 # never grew - all look identical to a healthy node in every dashboard.
 #
@@ -134,8 +132,7 @@ jobs:
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # A handful of Hyper-V reads and one SSH round trip.
-    # Five minutes is ceil(2x the slowest green run) with a floor of 5.
-    # History is thin, so the floor applies.
+    # Five minutes is the floor under ceil(2x the slowest green run).
     timeout-minutes: 5
 
     steps:

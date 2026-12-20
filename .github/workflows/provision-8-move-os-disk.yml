@@ -9,12 +9,12 @@
 # already land this way and never need this.
 #
 # **Once per node, one node at a time.** Quorum is a majority of the etcd
-# membership, so exactly one node may be down at a time in a three-node
-# cluster. The script refuses to start when taking the target down would lose
+# membership, so exactly one node may be down at a time in a cluster with three
+# servers. The script refuses to start when taking the target down would lose
 # quorum, but nothing stops two humans dispatching this twice at once - hence
 # the concurrency group below, which is keyed on the *workflow* rather than on
-# the VM. That is deliberate and is the one place this differs from Provision
-# 5 and 7.
+# the VM. That is deliberate and is the one place this differs from Provision 5
+# and 7.
 #
 # **`runs-on` picks the host, not just a runner.** Convert-VHD and
 # Set-VMHardDiskDrive are Hyper-V operations on the machine that holds the VM,
@@ -30,7 +30,7 @@
 #
 # Nothing here is a repository variable, and `destination_path` in particular
 # is not - it has no default either. Which volume on which host is the fast one
-# was measured per host and is a fact about one installation, not about Aviary -
+# differs per host and is a fact about one installation, not about Aviary -
 # see docs/ethos.md, and scripts/hyperv/README.md's "Choosing the OS disk's
 # volume" for how to measure it. It is
 # not the same answer on every host: a host whose VM volume is already the
@@ -166,7 +166,7 @@ on:
 
 # Keyed on the workflow, not on the VM. Two runs against *different* nodes are
 # exactly as dangerous as two against the same one: each takes an etcd member
-# down, and a three-member cluster survives one.
+# down, and a cluster with three servers survives one.
 concurrency:
   group: provision-8-move-os-disk
   cancel-in-progress: false
@@ -177,18 +177,17 @@ jobs:
     runs-on: [self-hosted, '${{ inputs.host }}']
 
     # Convert-VHD writes size_gb of zeroes plus the data, and that is nearly
-    # all of the wall clock: ~15-25 min per node at 100 GiB on the volumes
-    # this plan measured, and less for a conversion in place, which never
-    # crosses a volume boundary. The rest - drain, boot, growpart, waiting for
-    # etcd to rejoin - is minutes. Failing at 155m means something hung, most
-    # likely a drain blocked on a PodDisruptionBudget.
+    # all of the wall clock: it scales with size_gb and the volume's speed, and
+    # is less for a conversion in place, which never crosses a volume boundary.
+    # The rest - drain, boot, growpart, waiting for etcd to rejoin - is
+    # minutes. Failing at 155m means something hung, most likely a drain
+    # blocked on a PodDisruptionBudget.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). Thin history (7 green runs).
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
     # 'Move the OS disk' stays above the script's own 90-minute
-    # checkpoint-merge deadline, which runs before a conversion of about 36
-    # minutes.
+    # checkpoint-merge deadline, which runs before the conversion.
     timeout-minutes: 155
 
     steps:

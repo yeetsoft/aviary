@@ -34,14 +34,14 @@
 # consume Actions minutes.
 #
 # Before this step, by hand on the Hyper-V host that holds the node - the one
-# part of Phase 1 that is not automated, because it is the one part that is a
-# statement about physical hardware:
+# part of building a node that is not automated, because it is the one part
+# that is a statement about physical hardware:
 #
 #   New-VHD -Path D:\Aerie\aerie-node-N-bulk.vhdx -SizeBytes 1288490188800 -Dynamic
 #   Add-VMHardDiskDrive -VMName aerie-node-N -Path D:\Aerie\aerie-node-N-bulk.vhdx -ControllerType SCSI
 #
-# Dynamic, not fixed like the 200GB data disks: it is sized against whatever
-# free space the chosen drive had, and a dynamic VHDX bills only what it
+# Dynamic, not fixed like the data disks: it is sized against whatever free
+# space the chosen drive has, and a dynamic VHDX bills only what it
 # holds. Size it *under* the free space, not at it - a dynamic disk that grows
 # to its maximum must not be able to fill the volume it shares with that
 # node's Longhorn data disk.
@@ -143,10 +143,9 @@ jobs:
     # for Longhorn's node controller to report the disk Ready. Failing at 27m
     # means something hung.
     #
-    # Ceilings come from measured run times (slowest green run seen:
-    # step = max(2, 3x), job = max(5, 2x) minutes, raised past a script's own
-    # wait deadline and for first-run installs). Only 2 green runs, so the
-    # ceilings are estimates pending more runs.
+    # Ceilings come from run times: step = max(2, 3x the slowest green run)
+    # minutes, job = max(5, 2x), raised past a script's own wait deadline and
+    # for first-run installs. They are estimates; re-set them from your runs.
     timeout-minutes: 27
 
     steps:

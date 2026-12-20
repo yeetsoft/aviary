@@ -13,8 +13,8 @@
 #
 # Against the local repo, which is deliberate on two axes: it exercises the
 # copy that is not in AWS, and it exercises the CIFS mount underneath it -
-# the least-proven thing in this design, since restic coordinates through lock
-# files and CIFS's handling of them is the corner nobody has run yet. A stale
+# the part most likely to surprise, since restic coordinates through lock
+# files and CIFS's handling of them is an uncommon pairing. A stale
 # lock surfacing here is a finding for
 # deploy/cluster/data/backup/local-repo-volume.yaml's comment, not a mystery.
 set -eu
@@ -67,9 +67,9 @@ initdb -D "$PGDATA" -U verify --auth=trust > /dev/null
 pg_ctl -D "$PGDATA" -o "-p 5433 -k $SCRATCH" -w start -l "$SCRATCH/pg.log"
 
 # Each dump into a scratch database of its own, named for the dump: a
-# platform-only snapshot restores one (aerie_verify), the first
-# installation's restores two (aerie_verify, quartz_verify), and neither
-# needs this script to know which in advance.
+# snapshot of the platform's own database restores one (aerie_verify), an
+# installation with its own databases restores more, and neither needs this
+# script to know which in advance.
 for DUMP_FILE in $DUMP_FILES; do
   NAME=$(basename "$DUMP_FILE" .dump)
   DB="${NAME}_verify"
@@ -85,12 +85,10 @@ for DUMP_FILE in $DUMP_FILES; do
   createdb -h "$SCRATCH" -p 5433 -U verify "$DB"
   pg_restore --no-owner --no-privileges -h "$SCRATCH" -p 5433 -U verify -d "$DB" "$DUMP_FILE"
 
-  # Every non-system schema, and deliberately not a list of the ones that
-  # existed when this was written. This check used to name the schemas that
-  # existed. Two more arrived days later and nothing told this line, so for a
-  # while a dump that had lost both of them entirely would have passed. The
-  # 8b.15 rehearsal found that; naming schemas here is what made it possible,
-  # so no schema is named here now.
+  # Every non-system schema, and deliberately not a named list. A
+  # list misses every schema added after it was written, so a dump that had
+  # lost a new schema entirely would still pass; counting every non-system
+  # schema cannot go stale that way.
   TABLE_COUNT=$(psql -h "$SCRATCH" -p 5433 -U verify -d "$DB" -tAc \
     "SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')")
 

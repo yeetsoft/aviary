@@ -5,8 +5,7 @@
 # the parameter tree beside them, pushes the result to both restic repos and
 # prunes each to the standard retention.
 #
-# What this deliberately no longer does, both from the cluster plan Phase 8's
-# findings:
+# What this deliberately does not do:
 #   - `pg_dumpall`. CNPG disables the superuser role, so the cluster-wide dump
 #     has no credential to run under, and it was already the wrong artifact:
 #     its CREATE ROLE / CREATE DATABASE collide with what CNPG's own bootstrap
@@ -14,7 +13,7 @@
 #     by the `aerie` role in the CNPG-generated aerie-pg-app Secret, which is
 #     what PGUSER below is, so the per-database dumps carry everything a
 #     restore needs and the globals carry nothing it can use.
-#   - The Uptime Kuma SQLite snapshot. No pod can reach that volume any more
+#   - The Uptime Kuma SQLite snapshot. No pod can reach that volume
 #     (its PVC is ReadWriteOnce and nothing co-schedules this Job with it);
 #     it is Longhorn's backup target's job now, through a frozen snapshot.
 set -eu
@@ -25,12 +24,12 @@ set -eu
 /app/scripts/init-repos.sh
 
 # A fixed staging path rather than `mktemp -d`, because restic records the
-# absolute path of every file it backs up: a random directory per run means
-# the same dump lands at a different path in every snapshot, and
-# `restic dump latest /...` - the recovery path Phase 8b.7 depends on for
-# reading a parameter value back with nothing but the offline password - has
-# no name to ask for. Cleared rather than assumed empty, and torn down on the
-# way out; the pod's filesystem is ephemeral either way.
+# absolute path of every file it backs up: a random directory per run means the
+# same dump lands at a different path in every snapshot, and `restic dump
+# latest /...` - the recovery path procedure 4 in docs/disaster-recovery.md
+# depends on for reading a parameter value back with nothing but the offline
+# password - has no name to ask for. Cleared rather than assumed empty, and
+# torn down on the way out; the pod's filesystem is ephemeral either way.
 STAGING=/tmp/aerie-backup
 rm -rf "$STAGING"
 mkdir -p "$STAGING"
@@ -118,16 +117,17 @@ for REPO in "$RESTIC_REPOSITORY_LOCAL" "$RESTIC_REPOSITORY_S3"; do
   # race itself.
   #
   # --keep-tag cutover-final protects one snapshot from the policy above: the
-  # last complete copy of the pre-cluster world, taken at the Phase 7 cutover.
-  # Uptime Kuma's SQLite and the pre-cutover `pg_dumpall` exist nowhere else,
-  # and after the old host's disk was reformatted the only copies left are the
-  # local repo this loop writes to and the S3 one - both of which this
-  # `forget` now prunes. The flag is here in the same commit that first wrote
-  # the `forget`, rather than added once the retention has had a year to reach
-  # that snapshot, because by then the snapshot is gone and nothing reports it.
+  # last complete copy of the pre-cluster world, taken at the cutover; "The
+  # pre-cutover archive" in docs/disaster-recovery.md says what it holds.
+  # Uptime Kuma's SQLite and the pre-cutover `pg_dumpall` may exist nowhere
+  # else, and once the old host's disk is reformatted the only copies left are
+  # the local repo this loop writes to and the S3 one - both of which this
+  # `forget` prunes. The flag belongs with the `forget`, rather than being
+  # added once the retention has reached that snapshot, because by then the
+  # snapshot is gone and nothing reports it.
   #
-  # Phase 8b.6 asks for that protection to be asserted rather than read, and
-  # this is where the assertion is cheapest and does the most good. `--prune`
+  # That protection is asserted rather than read, and this is where the
+  # assertion is cheapest and does the most good. `--prune`
   # deletes data, so a check that runs afterwards cannot undo anything - but
   # this loop does the local repository first and `set -e` aborts the script,
   # so a policy change that eats the tagged snapshot here stops the run before
@@ -135,8 +135,8 @@ for REPO in "$RESTIC_REPOSITORY_LOCAL" "$RESTIC_REPOSITORY_S3"; do
   # between finding out and losing it.
   #
   # The comparison is the projected snapshot list either side of the `forget`,
-  # not a count: 8b.6's exit condition is "still exactly one, and still the
-  # pre-cutover date", and short_id + time carries both. Projected rather than
+  # not a count: the property is "still exactly one, and still the pre-cutover
+  # date", and short_id + time carries both. Projected rather than
   # compared raw because restic's snapshot JSON has grown fields between
   # versions (`summary` most recently) and an image bump should not read as a
   # lost snapshot. `.[]?` normalises the empty repository, which restic may
