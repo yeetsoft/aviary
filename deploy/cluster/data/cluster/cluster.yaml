@@ -1,33 +1,32 @@
-# The cluster plan Phase 4b.6 - Aviary's Postgres, the centre of the phase.
-# Listed after ./objectstore.yaml (4b.5) in ./kustomization.yaml so archiving
-# never starts against a destination that doesn't exist yet - see the ordering
-# note at the top of that file for what this guarantees and what it doesn't.
+# Aviary's Postgres, the centre of the data layer. Listed after
+# ./objectstore.yaml in ./kustomization.yaml so archiving never starts against
+# a destination that doesn't exist yet - see the ordering note at the top of
+# that file for what this guarantees and what it doesn't.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: aerie-pg
   namespace: aerie
 spec:
-  # 3 since Phase 7c.8, and 2 through the build window before it - exactly
-  # parallel to LONGHORN_REPLICA_COUNT. The raise was a repository variable
-  # and a Provision 4 re-dispatch rather than a commit, which is the point of
-  # the ConfigMap this substitutes from. The substitution is textual and
-  # happens before YAML parsing, so this renders as `instances: 3` and parses
-  # as an integer; quoting it would produce the type error the operator's own
-  # schema does catch.
+  # The count is POSTGRES_INSTANCES, set like LONGHORN_REPLICA_COUNT: raising
+  # it is a repository variable and a Provision 4 re-dispatch rather than a
+  # commit, which is the point of the ConfigMap this substitutes from. The
+  # substitution is textual and happens before YAML parsing, so this renders as
+  # a bare number and parses as an integer; quoting it would produce the type
+  # error the operator's own schema does catch.
   instances: ${POSTGRES_INSTANCES}
 
-  # Pinned to the major Phase 4a.5 recorded (prod runs postgres:18.4) or
-  # newer - never left unset. pg_restore only goes forwards across major
-  # versions, so an unpinned image is a major-version change that could arrive
-  # inside a routine chart bump, with no way back from it.
+  # Pinned to a major, never left unset: pg_restore only goes forwards across
+  # major versions, so an unpinned image is a major-version change that could
+  # arrive inside a routine chart bump, with no way back from it. The backup
+  # image (containers/backup/Dockerfile) has to move with this.
   imageName: ghcr.io/cloudnative-pg/postgresql:18.4
 
   storage:
     storageClass: local-path
-    # Sized from the current pgdata volume with room to grow. Postgres does
-    # not go on Longhorn - replicating Postgres's own replication on top of
-    # distributed block storage is wasteful and slow.
+    # Room for a small database to grow. Postgres does not go on Longhorn -
+    # replicating Postgres's own replication on top of distributed block
+    # storage is wasteful and slow.
     size: 20Gi
 
   # A separate PVC from pgdata, same class. WAL and data sharing one volume
@@ -45,32 +44,29 @@ spec:
     synchronous:
       method: any
       number: 1
-      # required since Phase 7c.9, when the third node made it affordable -
-      # the single most consequential line in this file. required is RPO=0: a
-      # write is not acknowledged until the synchronous standby holds it, and
-      # nothing acknowledged can be lost to a primary failure. What it costs
-      # is that a write pauses whenever no standby can satisfy number: 1, and
-      # on two instances Phase 1's staggered Windows Update reboots took the
-      # only candidate away on a schedule - a recurring, self-inflicted write
-      # outage that presents as a hung site, with nothing in Postgres's own
-      # logs but a wait. That was the whole case for preferred, and three
-      # instances end it: either surviving standby satisfies number: 1, so one
-      # node rebooting no longer costs the quorum.
+      # required, not preferred - the single most consequential line in this
+      # file. required is RPO=0: a write is not acknowledged until the
+      # synchronous standby holds it, and nothing acknowledged can be lost to a
+      # primary failure. What it costs is that a write pauses whenever no
+      # standby can satisfy number: 1. Each host reboots on its own schedule,
+      # and with two instances that takes the only sync candidate - a
+      # recurring, self-inflicted write outage that presents as a hung site,
+      # with nothing in Postgres's own logs but a wait. Three instances end
+      # that: either surviving standby satisfies number: 1, so one node
+      # rebooting does not cost the quorum.
       #
-      # This is why POSTGRES_INSTANCES must never fall back to 2 while this
-      # says required - the pair is what makes reboots survivable, not either
-      # line alone.
+      # So run POSTGRES_INSTANCES at 3 wherever there are three nodes. With
+      # this line it is the pair that makes reboots survivable, not either
+      # alone.
       dataDurability: required
 
   # required, not the preferred default: preferred will happily co-locate two
   # instances on one node under pressure, which silently converts an HA
   # database into a single point of failure - and the failure being invisible
-  # is the argument for required here. Two instances across two nodes is a
-  # clean split; the third instance Phase 7 added still fits, because required
-  # anti-affinity is a per-pod constraint, not a per-node cap. What it does
-  # cost is that a two-node cluster asked for 3 instances would leave one pod
-  # permanently Pending, which is the reason 4b.7's pattern caps
-  # POSTGRES_INSTANCES at the node count.
+  # is the argument for required here. It means one instance per node, so a
+  # two-node cluster asked for 3 instances leaves one pod permanently Pending,
+  # which is why POSTGRES_INSTANCES is never more than the node count
+  # (scripts/k3s/cluster-config.json).
   affinity:
     enablePodAntiAffinity: true
     podAntiAffinityType: required
@@ -90,8 +86,8 @@ spec:
       database: aerie
       owner: aerie
       # CNPG generates the password and publishes it as the aerie-pg-app
-      # Secret - what Phase 5's connection strings read, and what finally
-      # retires appsettings.Docker.json's hardcoded user/password.
+      # Secret, which is what a client connects with (../backup/'s jobs among
+      # them), so no password is committed anywhere.
 
   # The WAL archiver. This one block enables both continuous WAL archiving and
   # base backups, through the same plugin, for ./scheduledbackup.yaml.
@@ -111,13 +107,16 @@ spec:
   # silently never finishes.
   primaryUpdateStrategy: unsupervised
 
-  # Left at its default (false). 4b.8's DDL Job and 4b.9's restore Job are
-  # both designed to run as the aerie owner role; needing a superuser would be
-  # a sign one of them is doing something it should not.
+  # Left at its default (false). Clients run as the aerie owner role, the
+  # backup CronJob in ../backup/ among them; needing a superuser would be a
+  # sign one of them is doing something it should not.
   enableSuperuserAccess: false
 
-  # False until Phase 6 registers the PodMonitor CRD - see
-  # ../../infrastructure/controllers/cloudnative-pg.yaml, whose HelmRelease
-  # already ships the ~480 lines of exporter queries this will scrape.
+  # False, and it stays false:
+  # ../../observability/config/scrape/cloudnative-pg.yaml scrapes every
+  # instance of every Cluster. The Cluster-level toggle is deprecated upstream
+  # in favour of a hand-written PodMonitor like that one, and
+  # ../../infrastructure/controllers/cloudnative-pg.yaml's chart already ships
+  # the exporter queries it reads.
   monitoring:
     enablePodMonitor: false

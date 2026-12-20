@@ -1,7 +1,7 @@
-# The instance itself: three replicas of the upstream api image, one per node,
-# behind ../migrate's Job. A deploy briefly runs a fourth, surging copy so the
-# board stays up through the whole rollout - see the strategy and the spread
-# constraint below, both bent around that fourth copy.
+# The instance itself: three replicas of the upstream api image, spread across
+# nodes, behind ../migrate's Job. A deploy briefly runs a fourth, surging copy
+# so the board stays up through the whole rollout - see the strategy and the
+# spread constraint below, both written with that fourth copy in mind.
 #
 # Two things make this silo different from an ordinary tenant, and both are
 # the point of it: the image is upstream's rather than this repository's,
@@ -20,12 +20,10 @@ spec:
   # maxSurge: 1 / maxUnavailable: 0 is the house's "no gap" shape: a fourth
   # pod comes up and passes its readiness probe before any of the three
   # already serving is touched, so the Service never drops below three
-  # Ready endpoints. It depends on the spread constraint below giving up its
-  # DoNotSchedule - 3 replicas at maxSkew 1 over 3 nodes fill the spread
-  # exactly, so the surge pod has nowhere to land that keeps skew at 1
-  # unless doubling a node up is allowed. HA-3511's own Quartz instance id
-  # and HA-3512's readiness-fails-on-stop are what make a fourth, overlapping
-  # copy safe to run at all.
+  # Ready endpoints. It also depends on the spread constraint below being a
+  # preference rather than a rule. Two things make a fourth, overlapping copy
+  # safe to run at all: each copy takes its own Quartz instance id, and a
+  # stopping copy fails its readiness probe.
   strategy:
     rollingUpdate:
       maxSurge: 1
@@ -45,18 +43,18 @@ spec:
       # which is true: nothing here reads Kubernetes, and a mounted token is a
       # credential a compromised process would otherwise be holding.
       automountServiceAccountToken: false
-      # **No imagePullSecrets**, the one workload pair in this tree without
-      # them: upstream's Hatch packages are public. A refused pull is
-      # upstream's package visibility rather than a missing Secret here -
-      # ./image-automation.yaml's footer has it.
+      # **No imagePullSecrets**: upstream's Hatch packages are public. A
+      # refused pull is upstream's package visibility rather than a missing
+      # Secret here - ./image-automation.yaml's header has it.
       #
-      # ScheduleAnyway, not DoNotSchedule: a hard constraint on 3 nodes
-      # already holding one pod each refuses the rollout's fourth, surging
-      # pod outright, which is the stuck rollout the strategy above exists
-      # to avoid. ScheduleAnyway keeps the same 1-1-1 preference in steady
-      # state - the scheduler still spreads 3 replicas over 3 nodes evenly
-      # when it can - and only lets a node double up for the length of a
-      # rollout, when there is nowhere else for the surge pod to go.
+      # ScheduleAnyway, not DoNotSchedule. With every node up, a hard
+      # constraint would still admit the rollout's fourth, surging pod: 2-1-1
+      # over three nodes is a skew of 1. But a node that is drained or down
+      # still counts as a domain, holding nothing, so a second pod on any
+      # other node is a skew of 2 and a hard constraint refuses it - a rollout
+      # stuck for as long as the node is away. ScheduleAnyway keeps the same
+      # preference for an even spread and lets a node double up when that is
+      # all there is.
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -89,13 +87,13 @@ spec:
               containerPort: 8080
           # Sized for the process this image runs - an ASP.NET
           # Core host serving a board and a bundle. The memory limit is 2x the
-          # request as every limit in this repository is.
+          # request.
           #
-          # 768Mi was the limit until a board with a busy merge train and a
-          # dozen runners polling it outgrew it: the GC's heap ceiling is 75%
-          # of the container limit, and a few large reads at once reached it
-          # within a minute of a pod starting, so every replica died with "Out
-          # of memory." in turn and the Service was left with none Ready. The
+          # Not 768Mi: a busy board - a long merge train and a dozen runners
+          # polling it - runs the GC out of heap there. The heap ceiling is 75%
+          # of the container limit, and a few large reads at once reach it
+          # within a minute of a pod starting, so every replica dies with "Out
+          # of memory." in turn and the Service is left with none Ready. The
           # .NET process prints that line itself; it is not the kernel's OOM
           # kill, and the pod's restart count is where it shows.
           resources:
@@ -106,10 +104,10 @@ spec:
               memory: 1536Mi
           env:
             # Docker, which ../migrate/job.yaml also sets, and it reads like
-            # a mistake without this note: the image's
-            # own appsettings.Docker.json carries connection strings naming the
-            # compose stack's `db` container. The block below overrides them,
-            # because .NET adds the environment provider *after* the JSON
+            # a mistake without this note: the image's own Docker settings
+            # carry connection strings for the database upstream runs beside it
+            # in a container, which is not this one. The block below overrides
+            # them, because .NET adds the environment provider *after* the JSON
             # files.
             - name: DOTNET_ENVIRONMENT
               value: Docker
@@ -150,9 +148,10 @@ spec:
             # the one maxSurge: 1 above lets run alongside them for the
             # length of a rollout - and the twelve left over are Postgres's
             # three reserved for a superuser plus room for the migration Job
-            # and an operator's own psql. The caps were 20/10 against three
-            # replicas before this story's rollout strategy added a fourth,
-            # overlapping copy; cut proportionally, they still sit well above
+            # and an operator's own psql.
+            #
+            # Each cap is sized against four copies, not three: at 20 and 10,
+            # four would ask for 120 of the 100. These still sit well above
             # the steady three's ordinary load. The Job carries no cap
             # because it is one short-lived process that opens a handful, and
             # because a Job's spec cannot change without the migration
@@ -180,7 +179,7 @@ spec:
             # operator has: the wall is up. A page load with no cookie is sent
             # to sign in at /apps/auth/ with the Google client below, an API
             # call needs a cookie or a `hatch_ak_` key, and a runner naming
-            # itself with a header is no longer heard. Hatch enforces it in
+            # itself with a header is not heard. Hatch enforces it in
             # process - ./ingress.yaml says why no Traefik middleware does.
             # ../migrate/job.yaml carries the same line; lowering the wall is
             # both back to "false", and nothing is lost.
@@ -206,11 +205,11 @@ spec:
                   key: client-secret
             - name: Auth__Google__RedirectUri
               value: "https://${HATCH_HOST}/api/auth/google/callback"
-            # **No Auth__LocalPerson__Name, deliberately.** The shipped compose
-            # stack sets it from the developer's own shell because that stack
-            # has one person in it. On an instance several people reach it
-            # would name every browser the same and make `Settings -> Your
-            # name` report itself already configured. What
+            # **No Auth__LocalPerson__Name, deliberately.** Upstream's
+            # single-user setup takes it from the developer's own shell, because
+            # that setup has one person in it. On an instance several people
+            # reach it would name every browser the same and make `Settings ->
+            # Your name` report itself already configured. What
             # LocalPersonController reads first is the `LocalPersonName` site
             # setting, which is what Settings writes - so leaving this unset is
             # what lets an operator sign their own events instead of `friend`.
@@ -222,8 +221,7 @@ spec:
             # built from whatever address the runner itself reached Hatch at.
             # A chat workspace's messages link their tickets with it too, and
             # without it name a ticket with no link. Hatch reads it as
-            # Hatch:PublicBaseUrl; the Apps:PublicBaseUrl this line used to
-            # set is read by nothing.
+            # Hatch:PublicBaseUrl.
             - name: Hatch__PublicBaseUrl
               value: "https://${HATCH_HOST}"
             # The key Hatch seals the secrets it stores under - Settings
@@ -265,7 +263,7 @@ spec:
               path: /health/live
               port: http
             periodSeconds: 10
-          # HA-3512's /health/ready answers 503 the moment stopping begins,
+          # /health/ready answers 503 the moment stopping begins,
           # but kube-proxy and the Ingress controller learn that
           # asynchronously - a request already routed here can land after
           # SIGTERM. The sleep holds the container up long enough for that
@@ -275,9 +273,9 @@ spec:
             preStop:
               exec:
                 command: ["sleep", "10"]
-      # 150s is HA-3512's own in-flight shutdown timeout, once the preStop
-      # sleep above has run its course; this is a few seconds past both so
-      # the process is never killed mid-shutdown.
+      # The process gives itself 150s to finish in-flight requests once it is
+      # told to stop, which happens after the preStop sleep above; this is a
+      # few seconds past both so it is never killed mid-shutdown.
       terminationGracePeriodSeconds: 180
       volumes:
         # readOnlyRootFilesystem above leaves nowhere for .NET's own
