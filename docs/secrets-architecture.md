@@ -25,7 +25,7 @@ it is a committed manifest.
 
 ## Why not SOPS
 
-The original cluster plan called for SOPS + age with encrypted secrets
+An earlier design called for SOPS + age with encrypted secrets
 committed to the repo. That was rejected — not on cryptographic grounds, which
 are sound, but because Aviary is a product that produces deployments. A committed
 encrypted secret is one operator's secret sitting in a shared artifact:
@@ -42,15 +42,15 @@ commit, no deploy.** A SOPS rotation *is* a commit.
 ESO speaks to many backends. The *interface* — `ExternalSecret` manifests and
 the paths below — is committed; the *provider* is chosen per install.
 
-This installation uses **AWS SSM Parameter Store**: the AWS account already
-exists for Route53 DNS-01 and the restic S3 bucket, `SecureString` parameters
+The provider the template ships is **AWS SSM Parameter Store**: the AWS account
+already exists for Route53 DNS-01 and the restic S3 bucket, `SecureString` parameters
 are free at this scale (Secrets Manager would be $0.40/secret/month), and it
 puts the keys off-site, which is a better DR story than a key that only lives on
 the nodes it protects.
 
-**A self-hosted provider — in-cluster OpenBao — is required before
-open-sourcing.** Forcing every home user to open an AWS account to run a home
-server defeats the premise. The `ClusterSecretStore` is deliberately kept in its
+**No self-hosted provider is built.** An in-cluster one, such as OpenBao,
+would spare a home user from opening an AWS account to run a home server, and
+nothing here provides it yet. The `ClusterSecretStore` is deliberately kept in its
 own manifest —
 [`deploy/cluster/infrastructure/config/cluster-secret-store.yaml`](../deploy/cluster/infrastructure/config/cluster-secret-store.yaml)
 — so that swap touches one file. It is named `aerie-secrets` for the same
@@ -76,8 +76,8 @@ which kind they're holding.
 ### The tree
 
 The authoritative list is [`scripts/secrets/parameters.json`](../scripts/secrets/parameters.json)
-— committed, no values in it — which both the seeding script and (from Phase 3)
-the `ExternalSecret` manifests read. Change a path there and nowhere else.
+— committed, no values in it — which both the seeding script and the
+`ExternalSecret` manifests read. Change a path there and nowhere else.
 
 That file carries the platform's own parameters: structural, identical for
 every installation. An installation's own parameters — and the house targets
@@ -91,33 +91,35 @@ provisioning workflows hand the values over as one JSON document rather than
 naming each one — see [`scripts/secrets/README.md`](../scripts/secrets/README.md#pointing-the-scripts-at-your-value-files)
 and [`docs/seam.md`](seam.md).
 
-| Parameter | Consumer | Phase |
-|---|---|---|
-| `/aerie/cert-manager/route53-access-key-id` | cert-manager DNS-01 | 3 |
-| `/aerie/cert-manager/route53-secret-access-key` | cert-manager DNS-01 | 3 |
-| `/aerie/cert-manager/hatch-route53-access-key-id` | cert-manager DNS-01, the hatch host | 3 |
-| `/aerie/cert-manager/hatch-route53-secret-access-key` | cert-manager DNS-01, the hatch host | 3 |
-| `/aerie/hatch/google-client-id` | the hatch host's Google sign-in | - |
-| `/aerie/hatch/google-client-secret` | the hatch host's Google sign-in | - |
-| `/aerie/hatch/secret-key` | the hatch host's sealed secrets (Settings credentials, chat tokens) | - |
-| `/aerie/alerts/webhook-token` | Uptime Kuma → the alert webhook (optional) | - |
-| `/aerie/smb/username` | SMB CSI driver, the backup's share | 5 |
-| `/aerie/smb/password` | SMB CSI driver, the backup's share | 5 |
-| `/aerie/postgres/wal-s3-access-key-id` | CloudNativePG WAL archiving | 4 |
-| `/aerie/postgres/wal-s3-secret-access-key` | CloudNativePG WAL archiving | 4 |
-| `/aerie/backup/restic-password` | restic CronJob | 8 |
-| `/aerie/backup/s3-access-key-id` | restic CronJob | 8 |
-| `/aerie/backup/s3-secret-access-key` | restic CronJob | 8 |
-| `/aerie/longhorn/backup-s3-access-key-id` | Longhorn backup target | 8 |
-| `/aerie/longhorn/backup-s3-secret-access-key` | Longhorn backup target | 8 |
-| `/aerie/tailscale-operator/client-id` | Tailscale Kubernetes operator, business tailnet | - |
-| `/aerie/tailscale-operator/client-secret` | Tailscale Kubernetes operator, business tailnet | - |
+| Parameter | Consumer |
+|---|---|
+| `/aerie/cert-manager/route53-access-key-id` | cert-manager DNS-01 |
+| `/aerie/cert-manager/route53-secret-access-key` | cert-manager DNS-01 |
+| `/aerie/cert-manager/hatch-route53-access-key-id` | cert-manager DNS-01, the hatch host |
+| `/aerie/cert-manager/hatch-route53-secret-access-key` | cert-manager DNS-01, the hatch host |
+| `/aerie/hatch/google-client-id` | the hatch host's Google sign-in |
+| `/aerie/hatch/google-client-secret` | the hatch host's Google sign-in |
+| `/aerie/hatch/secret-key` | the hatch host's sealed secrets (Settings credentials, chat tokens) |
+| `/aerie/alerts/webhook-token` | Uptime Kuma → the alert webhook (optional) |
+| `/aerie/smb/username` | SMB CSI driver, the backup's share |
+| `/aerie/smb/password` | SMB CSI driver, the backup's share |
+| `/aerie/postgres/wal-s3-access-key-id` | CloudNativePG WAL archiving |
+| `/aerie/postgres/wal-s3-secret-access-key` | CloudNativePG WAL archiving |
+| `/aerie/backup/restic-password` | restic CronJob |
+| `/aerie/backup/s3-access-key-id` | restic CronJob |
+| `/aerie/backup/s3-secret-access-key` | restic CronJob |
+| `/aerie/longhorn/backup-s3-access-key-id` | Longhorn backup target |
+| `/aerie/longhorn/backup-s3-secret-access-key` | Longhorn backup target |
+| `/aerie/tailscale-operator/client-id` | Tailscale Kubernetes operator, the operator's tailnet |
+| `/aerie/tailscale-operator/client-secret` | Tailscale Kubernetes operator, the operator's tailnet |
 
-Entries ahead of their phase are listed so the convention is settled before the
-manifest that needs it exists. Seeding skips an *optional* entry whose value
-isn't supplied, with a note; a `required: true` one fails preflight instead,
-before anything is written — the alternative is a cluster that comes up with a
-silently missing credential and fails at the point of use, weeks later.
+What seeding does with an entry depends on whether it is required. An
+*optional* entry whose value isn't supplied is skipped, with a note. A
+`required: true` one fails preflight instead, before anything is written — the
+alternative is a cluster that comes up with a silently missing credential and
+fails at the point of use, weeks later. An optional entry whose block carries a
+`path` renders its `ExternalSecret` into its own leaf layer (see below), and
+that layer reports `SecretSyncError` until the value is seeded.
 
 Most of these values have an issuer you fetch them from: the alert webhook's
 receiver mints `alerts/webhook-token`, IAM mints every key pair, `ssh-keygen`
@@ -137,15 +139,17 @@ manifests that read them back — `ExternalSecret`s under
 `ci.yml` fails a build where the two disagree. "Both halves read one file" is
 otherwise a promise that survives exactly as long as someone remembers it.
 
-| Parameter | Kubernetes Secret | From |
+| Parameter | Kubernetes Secret | Used for |
 |---|---|---|
-| `cert-manager/route53-*` | `route53-credentials` in `cert-manager`, keys `access-key-id` / `secret-access-key` | Phase 3b.6 |
-| `cert-manager/hatch-route53-*` | `hatch-route53-credentials` in `cert-manager`, same two keys | Phase 3b.6 |
+| `cert-manager/route53-*` | `route53-credentials` in `cert-manager`, keys `access-key-id` / `secret-access-key` | cert-manager DNS-01 |
+| `cert-manager/hatch-route53-*` | `hatch-route53-credentials` in `cert-manager`, same two keys | cert-manager DNS-01 for the hatch host |
 | `hatch/google-client-*` | `hatch-google-oauth` in `hatch`, keys `client-id` / `client-secret` | the standalone Hatch's wall |
 | `hatch/secret-key` | `hatch-secret-key` in `hatch`, key `key` | the standalone Hatch's sealed secrets |
-| `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | Phase 5 |
+| `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | the backup's share |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
-| `backup/*`, `postgres/wal-s3-*` | none yet | the phase that creates the workload reading them |
+| `backup/*` | `restic` in `aerie`, keys `password` / `access-key-id` / `secret-access-key` | the restic backup CronJob |
+| `postgres/wal-s3-*` | `cnpg-wal-s3` in `aerie` and in `hatch`, keys `access-key-id` / `secret-access-key` / `region` | CloudNativePG WAL archiving |
+| `longhorn/backup-s3-*` | `longhorn-backup-target` in `longhorn-system`, keys `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | the Longhorn backup target |
 | `tailscale-operator/client-id`, `tailscale-operator/client-secret` | `operator-oauth` in `tailscale`, keys `client_id` / `client_secret` — rendered into that layer, not here, via `path` (below) | the Tailscale operator |
 
 A credential *pair* is one Secret with two keys, not two Secrets: the two halves
@@ -155,9 +159,10 @@ applied to one and not the other.
 The rule for whether a manifest exists at all is `required: true` — enforced,
 not conventional. An `ExternalSecret` pointing at a parameter no run ever seeded
 reports `SecretSyncError` indefinitely, and Flux's `wait: true` promotes that to
-a NotReady Kustomization and a stuck phase gate. The generator refuses the
-combination, and refuses the reverse too: a required parameter with no manifest
-must say in writing which phase adds one.
+a NotReady Kustomization that holds back whatever depends on it. The generator
+refuses the combination, and refuses the reverse too: a required parameter with
+no manifest must say in writing, in a `kubernetesDeferred` note, why it has
+none.
 
 A manifest may instead render into the layer that reads it, when its credential
 is meant to arrive *after* the manifest merges — an OAuth client made by hand
@@ -184,10 +189,11 @@ the platform verify warns instead of failing. A layer that waits, like
   cluster that would hold them. Chicken-and-egg; they stay GitHub Actions
   secrets.
 - **`RESTIC_PASSWORD`'s printed offline copy** — the parameter is a
-  convenience for the Phase 8 CronJob. The printed copy remains the root of
+  convenience for the restic CronJob. The printed copy remains the root of
   trust: a backup password that only exists in the account you're trying to
-  recover from is not a recovery plan. Phase 8 closes the loop from the other
-  direction by exporting the `/aerie/*` tree *into* the restic repos.
+  recover from is not a recovery plan. The backup closes the loop from the other
+  direction: the CronJob exports the `/aerie/*` tree *into* the restic repos
+  ([`export-parameters.sh`](../containers/backup/scripts/export-parameters.sh)).
 - **An application's runtime credentials** — an OAuth refresh token minted by a
   consent screen, a device password typed into an admin page — live in that
   application's own database. A store an operator seeds by hand is the wrong
@@ -198,14 +204,14 @@ the platform verify warns instead of failing. A layer that waits, like
 
 ## The three IAM users
 
-Same isolation discipline as Phase 0's `aerie-restic`: one user per job, each
+Same isolation discipline as the `aerie-restic` user: one user per job, each
 scoped to exactly what it needs.
 
 | User | Rights | Held by |
 |---|---|---|
 | seed writer | `ssm:PutParameter`, `ssm:GetParameter*` on `/aerie/*`, `kms:Decrypt` via SSM | the `SSM_AWS_*` pair — id as a repository variable, secret half as a repository secret — used only by Provision 2 |
 | `aerie-eso` | `ssm:GetParameter*`, `ssm:GetParametersByPath` on `/aerie` **and** `/aerie/*`, `kms:Decrypt` via SSM | the in-cluster bootstrap Secret |
-| Route53 / `aerie-restic` | unchanged from Phase 0; for a newcomer with neither, [`iam/aerie-route53.policy.json`](../scripts/secrets/iam/aerie-route53.policy.json) and [`iam/aerie-restic-bucket.policy.json`](../scripts/secrets/iam/aerie-restic-bucket.policy.json), attached on request | seeded *as values* into the tree above |
+| Route53 / `aerie-restic` | created outside this tree, and not changed by it; for a newcomer with neither, [`iam/aerie-route53.policy.json`](../scripts/secrets/iam/aerie-route53.policy.json) and [`iam/aerie-restic-bucket.policy.json`](../scripts/secrets/iam/aerie-restic-bucket.policy.json), attached on request | seeded *as values* into the tree above |
 
 Don't hand-write these. They are committed as
 [`scripts/secrets/iam/`](../scripts/secrets/iam/) with the account, region and
@@ -293,7 +299,7 @@ design exists to buy.
 ## Known gap: no VIP in front of the apiserver
 
 `kubectl`, Provision 2 and Provision 3 all target **one node's IP directly**.
-kube-vip (Phase 3) fronts *ingress* traffic; it does not front the apiserver.
+kube-vip fronts *ingress* traffic; it does not front the apiserver.
 
 Consequences, stated so they're a decision and not a surprise:
 
@@ -306,8 +312,7 @@ Consequences, stated so they're a decision and not a surprise:
 
 Acceptable for a home cluster, and cheap to revisit: an apiserver VIP is
 another kube-vip instance, or an haproxy in front of `:6443`. Revisit if the
-manual repoint ever costs more than that. Tracked in
-the cluster plan's Phase 2.
+manual repoint ever costs more than that.
 
 ## Related
 
