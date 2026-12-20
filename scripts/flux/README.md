@@ -64,11 +64,11 @@ is ever copied onto a runner.
 
 1. Provision 1 — at least one k3s server, Ready.
 2. Provision 2 — the ESO bootstrap Secret exists. Not enforced by preflight
-   (Flux installs fine without it), but Phase 3's first `HelmRelease` is ESO,
-   and it can't sync without that Secret.
+   (Flux installs fine without it), but the first `HelmRelease` Flux applies is
+   ESO, and it can't sync without that Secret.
 3. `path` exists on `branch`. [`deploy/cluster/kustomization.yaml`](../../deploy/cluster/kustomization.yaml)
-   is committed for exactly this reason: bootstrap used to create the directory
-   on its way past, and nothing does now.
+   is committed for exactly this reason: nothing in this step creates the
+   directory.
 4. This.
 
 Provision 4 follows it, straight away: it plants the `aerie-cluster-config`
@@ -81,11 +81,9 @@ This step reads `NODE_SSH_PRIVATE_KEY` and the optional `FLUX_GITHUB_TOKEN`;
 for a private repository: a PAT with **contents:read**, nothing else. Leave it
 unset for a public one.
 
-`FLUX_GITHUB_TOKEN` used to demand contents:**write** (to commit the manifests)
-plus administration:**write** (to register a deploy key), which is why the
-automatic `secrets.GITHUB_TOKEN` couldn't be used — it cannot be granted
-administration:write. Neither scope is needed now. A public repository — which
-is where this one is headed — is cloned anonymously and needs no credential at
+`FLUX_GITHUB_TOKEN` needs neither contents:**write** nor
+administration:**write**, since nothing is committed back and no deploy key is
+registered. A public repository is cloned anonymously and needs no credential at
 all.
 
 When a token *is* supplied it becomes the `flux-system` Secret
@@ -111,7 +109,7 @@ the cluster can only ever be pointed at the repository it was dispatched from.
    carries no **contents:read** here). Either way the failure lands in preflight
    rather than as an opaque source-controller error four stages and fifteen
    minutes later. Any other answer — timeout, DNS, rate limit — says nothing
-   about the repository and only warns; this runs on a home runner whose egress
+   about the repository and only warns; this runs on the runner, whose egress
    isn't the script's business.
 2. **Install the flux CLI** on the node, at that exact version — skipped if
    it's already there. Downloaded to `/tmp/flux-install.sh` and run from disk
@@ -145,22 +143,22 @@ Everything in that remote script is quoted with `'`, never `"`, and
 PowerShell 5.1 doesn't escape embedded double quotes when it builds `ssh.exe`'s
 command line, and `ssh.exe`'s own argument parsing then strips them — so the
 node would run a script that is subtly not the one that was written, with no
-error anywhere. That is not theoretical: it is what broke this stage. `tr -d
-"\r\n"` arrived as `tr -d rn`, silently deleting every `r` and `n` from the
-token, and GitHub answered 401 on a PAT that was perfectly good.
+error anywhere. `tr -d "\r\n"` arrives as `tr -d rn`, silently deleting every
+`r` and `n` from a token, and GitHub answers 401 on a PAT that is perfectly
+good.
 
 ## The token crosses as base64
 
 Standard input is a *text* channel, and PowerShell picks its encoding from
-ambient state no script here owns. On this repo's runner a piped string reaches
+ambient state no script here owns. On some runners a piped string reaches
 the node with a UTF-8 BOM (`EF BB BF`) welded to its front — pinning
 `$OutputEncoding` to a BOM-less encoding does not stop it, so something below
-that variable is emitting the preamble. The PAT went into the `flux-system`
-Secret three bytes too long, preflight passed because it encodes the
-in-process string and never touches the pipe, and `source-controller` answered
-`401` fifteen minutes later.
+that variable is emitting the preamble. A PAT piped that way lands in the
+`flux-system` Secret three bytes too long, preflight still passes because it
+encodes the in-process string and never touches the pipe, and
+`source-controller` answers `401` fifteen minutes later.
 
-Note *why* only this step noticed. Provision 2 pipes a YAML manifest through
+Note *why* only this step notices. Provision 2 pipes a YAML manifest through
 the same helper and is unharmed, because the YAML spec explicitly permits a
 byte order mark at the start of a stream. A credential permits nothing.
 

@@ -30,8 +30,8 @@ disabled on this system.
 
 Which is why the `Set-ExecutionPolicy -Scope Process` at the top of every step
 in this repository does not help: it is inside the file that will not load.
-Windows Server defaults to `RemoteSigned`, so the first three hosts never met
-it; the fourth is somebody's desktop and met it on its first dispatch.
+Windows Server defaults to `RemoteSigned`, so only a client install, such as
+somebody's desktop, meets this.
 
 The fix is a composite action, [`.github/actions/ensure-powershell`](../../.github/actions/ensure-powershell/action.yml),
 placed immediately after `actions/checkout` in every workflow that has a
@@ -110,7 +110,7 @@ resolved and reported, never reinstalled.
 | `GitHubCli` | `gh.exe`. [`wait-for-ci`](../../.github/actions/wait-for-ci) polls the Actions API with it, which is the gate an image push can wait on. | Yes — `githubCli`, URL and SHA256 (the cli project's own). |
 | `AndroidSdk` | Google's command-line tools, then `platform-tools`, `platforms;android-34` and `build-tools;34.0.0` fetched by `sdkmanager`. For a workflow that builds an Android app; the pins follow that app's `compileSdk`. | The bootstrap zip, yes — `androidSdk`, URL and SHA256. The packages `sdkmanager` then downloads are verified by `sdkmanager` against Google's own manifest, which is the only integrity story on offer for them. |
 | `WindowsExporter` | The Prometheus exporter for a Hyper-V host's own metrics, from the version-specific MSI. Also converges the service (automatic, running) and the `aerie-windows-exporter` firewall rule (TCP 9182, local subnet), so a host built by hand matches a workflow-built one. | Yes — `windowsExporter`, URL and SHA256 (the project's own `sha256sums.txt`), verified before the MSI runs. A host that already has the service is not reinstalled. |
-| `Tailscale` | The Tailscale MSI, installed with unattended mode and no GUI launch. **Install only:** joining a tailnet, and deciding not to when no auth key or routes are set, is [`Connect-AerieTailscale.ps1`](Connect-AerieTailscale.ps1), not this entry point. | Yes — `tailscale`, URL and SHA256 (Tailscale's own `.sha256` beside the installer), verified before the MSI runs. A host that already has the service is not reinstalled. |
+| `Tailscale` | The Tailscale MSI, installed with unattended mode and no GUI launch. **Install only:** joining the hosts' tailnet, and deciding not to when no auth key or routes are set, is [`Connect-AerieTailscale.ps1`](Connect-AerieTailscale.ps1), not this entry point. | Yes — `tailscale`, URL and SHA256 (Tailscale's own `.sha256` beside the installer), verified before the MSI runs. A host that already has the service is not reinstalled. |
 | `Docker` | **Checked, never installed.** Verifies `docker.exe` exists, the daemon answers, and it is in *Linux*-container mode. | n/a — see below. |
 
 `AndroidSdk`, `WindowsExporter` and `Tailscale` are left out of the default set.
