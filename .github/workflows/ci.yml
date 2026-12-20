@@ -84,6 +84,15 @@ jobs:
       - name: Links in the docs resolve
         run: make links
 
+      # A comment or doc that still cites the old build plan or a router
+      # vendor this platform does not use fails here, by file and line - see
+      # the top of scripts/check-citations.sh.
+      - name: The citation check refuses the seeded fixture
+        run: make citations-fixture
+
+      - name: No plan citation or router vendor in the tree
+        run: make citations
+
   # The household-values scan: refuses a platform path that carries a value
   # belonging to one installation - an address, a domain, this repository's
   # own image under a literal namespace, or a secret-shaped string. The
