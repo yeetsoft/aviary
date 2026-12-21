@@ -87,8 +87,9 @@ to precede rolled past it.
 
 [`deploy/cluster/hatch/app/`](../deploy/cluster/hatch/app/). The
 [`Deployment`](../deploy/cluster/hatch/app/deployment.yaml) (three replicas,
-spread one per node by a `DoNotSchedule` topology constraint, non-root and
-read-only-rootfs, liveness on `/health/live` and readiness on `/health/ready`),
+spread across nodes by a `ScheduleAnyway` topology constraint, non-root and
+read-only-rootfs, startup and liveness on `/health/live` and readiness on
+`/health/ready`),
 its [`Service`](../deploy/cluster/hatch/app/service.yaml), a
 [`PodDisruptionBudget`](../deploy/cluster/hatch/app/pdb.yaml), the
 [`Ingress`](../deploy/cluster/hatch/app/ingress.yaml), the

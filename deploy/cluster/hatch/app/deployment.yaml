@@ -239,17 +239,25 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-          # The readiness probe doubles as the startup probe, so a slow first
-          # boot - a pod that came up while its database was still electing a
-          # primary - is a startup probe still trying rather than a crash loop.
+          # The startup probe is on /health/live, not readiness. Live answers
+          # once the process is listening, and Hatch listens only after its
+          # own wait of up to two minutes for its database - so a slow first
+          # boot, a pod that came up while its database was still electing a
+          # primary, is a startup probe still trying rather than a crash loop.
           # 30 x 5s matches the figure on Hatch's own "Rolling out with no
-          # gap" page. livenessProbe on /health/live never touches the
+          # gap" page. Readiness also waits for every migration the build
+          # carries, which has no upper bound when the copy starts before
+          # ../migrate's Job has run: on readiness, the startup probe would
+          # restart a copy that is only waiting, and a rollout would read as
+          # a crash loop. Readiness gates traffic for as long as that takes,
+          # and maxUnavailable: 0 keeps the copies already serving until it
+          # passes. livenessProbe on /health/live never touches the
           # database: a liveness probe that checks the database restarts
           # every replica at once during a failover, which makes the outage
           # longer rather than shorter.
           startupProbe:
             httpGet:
-              path: /health/ready
+              path: /health/live
               port: http
             failureThreshold: 30
             periodSeconds: 5
