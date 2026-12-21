@@ -35,7 +35,7 @@
 #
 #   hatch.toml - the instance's api Deployment (../../hatch/app/
 #                deployment.yaml), probed on /health/ready, the same endpoint
-#                that Deployment's own readiness and startup probes use - so
+#                that Deployment's own readiness probe uses - so
 #                this monitor and Kubernetes agree about what "up" means
 #                rather than each having an opinion. Not /health/live, which
 #                by design touches nothing: a liveness endpoint answers 200
