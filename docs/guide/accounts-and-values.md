@@ -539,6 +539,8 @@ worksheet:
 | [`SITE_REPO_URL`](../values.md#SITE_REPO_URL) | Variables | The address of the site repository, such as `https://github.com/<owner>/<site repository>`, with no `.git` at the end. |
 | [`AERIE_REPO_OWNER`](../values.md#AERIE_REPO_OWNER) | Variables | The owner of your first repository. Optional, but set it with the next. |
 | [`AERIE_REPO_NAME`](../values.md#AERIE_REPO_NAME) | Variables | The name of your first repository. |
+| [`LOG_FORWARDS`](../values.md#LOG_FORWARDS) | Variables | Optional. Namespaces whose logs are also sent to a remote OpenSearch, as one line of JSON. Leave it unset to send nothing. [How to set it](../monitoring-alerting-architecture.md#forwarding-logs-to-another-opensearch). |
+| [`LOG_FORWARD_SECRET`](../values.md#LOG_FORWARD_SECRET) | Variables | Optional. The name of the Secret holding the AWS key those forwards sign with. `fluent-bit-log-forward` when unset. |
 | [`IMAGE_REGISTRY`](../values.md#IMAGE_REGISTRY) | Variables | Where the images you build yourself live: `ghcr.io/<your owner>`. |
 | [`PLATFORM_IMAGE_REGISTRY`](../values.md#PLATFORM_IMAGE_REGISTRY) | Variables | Where Aviary's own images live: `ghcr.io/<owner>`, using the `<owner>` of `<owner>/<repo>` from [Your repository](your-repository.md). If you build Aviary's images from a fork of your own, name yourself instead. |
 

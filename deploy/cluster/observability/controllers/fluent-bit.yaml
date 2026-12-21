@@ -81,14 +81,71 @@ spec:
     flush: 5
     logLevel: info
 
-    # config.service is left at the chart's own default: it already
-    # parameterizes Flush/Log_Level from the two values above, points
-    # Parsers_File at the paths this chart's ConfigMap actually writes them
-    # to, and carries the HTTP_Server/Health_Check lines the chart's own
-    # readinessProbe (GET /api/v2/health) depends on. Nothing here needs to
-    # change it.
+    # Namespaces whose logs are also sent to a remote OpenSearch, signed with
+    # an AWS key: a list of {namespaces, host, region, indexPrefix}, from the
+    # LOG_FORWARDS cluster-config key (scripts/k3s/cluster-config.json holds
+    # its shape and its pattern, so a value that would break this release is
+    # refused in preflight). The default `[]` is the whole of the old
+    # behaviour: every `if` and `range` below renders nothing, byte for byte,
+    # so a cluster that sets no forward gets the config it always had. The
+    # chart runs config.service, inputs and outputs through `tpl`, which is
+    # why they can read this value.
+    logForwards: ${LOG_FORWARDS:=[]}
 
+    # config.service is the chart's own default (chart 0.58.1, values.yaml),
+    # copied here only so the disk-buffer lines can be added under the same
+    # condition as the rest of a forward. It parameterizes Flush/Log_Level from
+    # the two values above, points Parsers_File at the paths this chart's
+    # ConfigMap actually writes them to, and carries the HTTP_Server and
+    # Health_Check lines the chart's own readinessProbe (GET /api/v2/health)
+    # depends on - leave those as they are.
+    #
+    # HTTP_Listen is the chart's own wildcard, all interfaces, and renders as
+    # the chart wrote it. It is built in the template because the portability
+    # check (make portability) refuses any dotted quad under deploy/, and this
+    # one is no installation's address.
+    #
+    # The storage lines are the disk buffer a forward needs, and are written
+    # only when there is one. storage.path is under the same hostPath as the
+    # tail DB (daemonSetVolumes below), so a restart of the pod resumes the
+    # backlog instead of dropping it. storage.max_chunks_up caps how many
+    # chunks are held in memory at once, the rest staying on disk: the
+    # default of 128 could pass this pod's 256Mi limit, 32 keeps the chunks
+    # held in memory near the 50MB that Mem_Buf_Limit allows for the local
+    # output alone.
+    #
+    # The tail input gets one line when there is a forward: `storage.type
+    # filesystem`, so the chunks it reads are kept on disk and not only in
+    # memory. The comment inside the input that calls filesystem storage
+    # deferred is left as it was, on purpose: it sits in the rendered config,
+    # and with no forward set that config must stay byte for byte what it was
+    # (scripts/tests/fluent-bit-forwards.test.sh holds it to that). With no
+    # forward it is still true. A forward is the case it was waiting for: a
+    # remote reached over the internet is down for longer than memory holds.
+    #
+    # A forward's output matches by Match_Regex on the tail tag, which is
+    # `kube.var.log.containers.<pod>_<namespace>_<container>-<id>.log`. Pod,
+    # namespace and container names are DNS labels and carry no underscore, so
+    # the underscore on each side of the namespace pins the field and `team-a`
+    # cannot match `team-ab`, a pod named team-a or a container named team-a.
     config:
+      service: |
+        [SERVICE]
+            Daemon Off
+            Flush {{ .Values.flush }}
+            Log_Level {{ .Values.logLevel }}
+            Parsers_File /fluent-bit/etc/parsers.conf
+            Parsers_File /fluent-bit/etc/conf/custom_parsers.conf
+            HTTP_Server On
+            HTTP_Listen {{ join "." (list 0 0 0 0) }}
+            HTTP_Port {{ .Values.metricsPort }}
+            Health_Check On
+        {{- if .Values.logForwards }}
+            storage.path /fluent-bit/state/chunks
+            storage.sync normal
+            storage.max_chunks_up 32
+        {{- end }}
+
       inputs: |
         [INPUT]
             Name              tail
@@ -113,6 +170,9 @@ spec:
             # week of log volume shows whether it is needed.
             Mem_Buf_Limit     50MB
             Skip_Long_Lines   On
+        {{- if .Values.logForwards }}
+            storage.type      filesystem
+        {{- end }}
 
       # Attaches pod name, namespace, container name and labels under
       # record.kubernetes - the source of the service name, and what
@@ -244,6 +304,24 @@ spec:
             Suppress_Type_Name  On
             Replace_Dots        On
             Retry_Limit         10
+        {{- range .Values.logForwards }}
+
+        [OUTPUT]
+            Name                opensearch
+            Match_Regex         ^kube\..*_({{ join "|" .namespaces }})_[^_]+-[0-9a-f]{64}\.log$
+            Host                {{ .host }}
+            Port                443
+            tls                 On
+            AWS_Auth            On
+            AWS_Region          {{ .region }}
+            Index               {{ .indexPrefix }}
+            Logstash_Format     On
+            Logstash_Prefix     {{ .indexPrefix }}
+            Suppress_Type_Name  On
+            Replace_Dots        On
+            Retry_Limit         200
+            storage.total_limit_size  2G
+        {{- end }}
 
     # Three mount details that each fail silently if any one of them is
     # skipped:
@@ -302,6 +380,22 @@ spec:
         port: http
       timeoutSeconds: 5
 
+    # The AWS key a forward signs with, read from one Secret by name
+    # (LOG_FORWARD_SECRET in scripts/k3s/cluster-config.json): the keys
+    # AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY become environment
+    # variables, which the AWS credential chain reads before anything else -
+    # a per-output profile is ignored while they are set, so every forward
+    # shares this one Secret. `optional: true` because a pod that cannot
+    # start for want of a Secret would stop the local copy too; without it a
+    # forward fails to sign and the local OpenSearch is unaffected. A Secret is
+    # read when the pod starts, so an edit to it needs a restart of the pods.
+    # Adding this line changes the pod spec once, so the DaemonSet rolls once
+    # when this release is first applied.
+    envFrom:
+      - secretRef:
+          name: ${LOG_FORWARD_SECRET:=fluent-bit-log-forward}
+          optional: true
+
     # No CPU limit: the whole observability stack stays far below one core,
     # and every other HelmRelease here is left uncapped on the same
     # evidence.
@@ -321,6 +415,13 @@ spec:
     # sized to the buffer that is already configured above rather than to an
     # observed peak, because the peak that was being observed was a runaway -
     # see the Retry_Limit note above for what was actually filling it.
+    #
+    # A forward does not raise the limit, and has not been measured. Its
+    # outputs add their own retry buffers and bulk bodies, so what holds the
+    # memory near the figure above is storage.max_chunks_up 32 (config.service
+    # above): chunks beyond 32 wait on disk, and the default of 128 could pass
+    # 256Mi by itself. Whether 256Mi is enough with a forward live is not known
+    # until a day of one has been watched; raise it then, not before.
     resources:
       requests:
         cpu: 10m

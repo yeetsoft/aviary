@@ -56,6 +56,13 @@ jobs:
       - name: Release tests - which tag comes next
         run: make release-test
 
+      # What the LOG_FORWARDS key does to the fluent-bit config: with none
+      # set it is the golden file byte for byte, with one it gains one output
+      # that matches only its namespaces. Renders the pinned chart; kubectl,
+      # yq and helm are on the hosted runner.
+      - name: Log forwards - the fluent-bit config with and without one
+        run: make fluent-bit-forwards-test
+
       # Every platform workflow must stay callable from an installation at a
       # tag. yq is preinstalled on the hosted runner; jq is fetched by
       # scripts/lib/require-jq.sh if it is not.
