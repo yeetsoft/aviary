@@ -161,6 +161,84 @@ mounted with the `smb/username` and `smb/password` parameters
 ([`disaster-recovery.md`](disaster-recovery.md)). The backup alerts above watch
 what is written there. All three are in [the values document](values.md).
 
+## Forwarding logs to another OpenSearch
+
+Fluent Bit can send the logs of chosen namespaces to a remote OpenSearch as
+well, signed with an AWS key. The cluster keeps its own copy in its own
+OpenSearch either way: a forward adds an output and takes nothing away from
+the first one. With nothing set, the Fluent Bit config is exactly what it was
+before this existed.
+
+Two repository variables turn it on, then **Provision 4**. No commit.
+
+- `LOG_FORWARDS` is one line of compact JSON: an array with one object per
+  remote. Each object has these four keys, in this order, and no others.
+  `namespaces` is the list of namespaces to send. `host` is the remote's host
+  name alone, with no `https://` and no port. `region` is the AWS region that
+  signs the requests. `indexPrefix` is the start of the index names, in lower
+  case. Leave it unset, or `[]`, to send nothing.
+- `LOG_FORWARD_SECRET` is the name of the Secret that holds the key. Optional;
+  it is `fluent-bit-log-forward` when unset.
+
+```json
+[{"namespaces":["team-a","team-b"],"host":"logs.example.com","region":"us-east-1","indexPrefix":"team-a-logs"}]
+```
+
+Provision 4 refuses a value of any other shape, naming the variable, before it
+applies anything. Both are in [the values document](values.md).
+
+Every pod and every container in a listed namespace is sent, and no other
+namespace is. The match is on the log's tag, which carries the namespace
+between two underscores, so `team-a` does not catch `team-ab`, `team-a2`, or a
+pod or container that happens to be named `team-a`. A second object sends a
+second set of namespaces to a second remote.
+
+**The Secret.** It lives in the `observability` namespace and holds two keys,
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, of an AWS user that the
+remote domain's access policy lets write. It is made by hand and is not in the
+repository, which makes it the one secret here that does not come from the
+secret store, so a rebuilt cluster does not have it back until it is made
+again:
+
+```sh
+kubectl -n observability create secret generic fluent-bit-log-forward \
+  --from-literal=AWS_ACCESS_KEY_ID=<access key id> \
+  --from-literal=AWS_SECRET_ACCESS_KEY=<secret access key>
+```
+
+All the forwards share this one Secret. The AWS credential chain reads those
+two environment variables before anything else, and a profile named on one
+output is ignored while they are set, so a second Secret could not be live
+beside the first. Fluent Bit starts without the Secret, because losing the
+local copy over a missing credential would be worse: the forwards fail to sign
+and say so in the pod's log, and the local output carries on. A pod reads its
+Secret when it starts, so **after creating or changing the Secret, restart the
+pods**:
+
+```sh
+kubectl -n observability rollout restart daemonset/fluent-bit
+```
+
+**What happens when the remote is down.** The tail input keeps its chunks on
+the node's disk, under `/var/lib/fluent-bit/chunks`, and each forward's output
+holds at most 2 GiB of them per node. A remote that comes back inside that
+room gets everything it missed. Past it, Fluent Bit drops the oldest chunks of
+that forward, and the local copy is not touched. A forward retries a chunk 200
+times, with a backoff that is jittered and caps at 2000 seconds, which comes to
+roughly two days, and then drops it: a chunk the remote rejects every time must not be
+kept forever. That figure is an estimate, not a measurement.
+
+**Memory.** `storage.max_chunks_up` is 32 when there is a forward, which holds
+the chunks in memory near the 50 MB the local output already allows. The rest
+wait on disk. The pod's memory limit stays 256Mi. Whether that is
+enough with a forward live has not been measured; watch the pod's memory for a
+day after turning one on, and raise the limit in
+[`fluent-bit.yaml`](../deploy/cluster/observability/controllers/fluent-bit.yaml)
+if it climbs.
+
+The first release that carries this adds an `envFrom` to the pod spec, so the
+DaemonSet rolls once when it is applied, whether or not a forward is set.
+
 ## Authentication and LAN trust
 
 The stack's web UIs are reachable only on the local network, and their

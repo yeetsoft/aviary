@@ -127,6 +127,12 @@ script-tests:
 release-test:
 	bash scripts/tests/next-version.test.sh
 
+# What LOG_FORWARDS does to the fluent-bit config: nothing when it is empty,
+# one more output per forward when it is not. Renders the HelmRelease's own
+# chart with helm - needs kubectl, yq, helm and the network.
+fluent-bit-forwards-test:
+	bash scripts/tests/fluent-bit-forwards.test.sh
+
 # Every platform workflow is dispatchable and callable from an installation
 # at a tag, and checks Aviary out at the commit it was called at - see the top
 # of scripts/check-workflows-callable.sh. Needs yq (preinstalled on GitHub's
@@ -420,6 +426,6 @@ starter-check-fixture:
 	fi; \
 	echo "Fixture refused for every seeded defect, as expected."
 
-check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links citations-fixture citations starter-check-fixture starter-check
+check: external-secrets-check values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test fluent-bit-forwards-test scan-fixture scan workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links citations-fixture citations starter-check-fixture starter-check
 
-.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links citations-fixture citations starter starter-check-fixture starter-check check
+.PHONY: external-secrets-check external-secrets values-document values-document-check kustomize-build portability values-tree-fixture values-tree script-tests release-test fluent-bit-forwards-test scan-fixture scan scan-history workflows-callable-fixture workflows-callable seed-secrets-fixture seed-secrets links-fixture links citations-fixture citations starter starter-check-fixture starter-check check

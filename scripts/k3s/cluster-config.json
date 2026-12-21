@@ -267,6 +267,30 @@
       "description": "Name of the installation's own repository, the one its workflows run in, paired with AERIE_REPO_OWNER. Two keys rather than one owner/name string because the grafana-github-datasource query model takes `owner` and `repository` as separate fields and Flux's substitution cannot split one value across two."
     },
     {
+      "key": "LOG_FORWARDS",
+      "env": "LOG_FORWARDS",
+      "githubSource": "LOG_FORWARDS",
+      "githubKind": "variable",
+      "required": false,
+      "pattern": "^\\[(?:\\{\"namespaces\":\\[\"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\"(?:,\"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\")*\\],\"host\":\"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\",\"region\":\"[a-z]{2}(?:-gov|-iso[a-z]?)?-[a-z]+-[0-9]{1,2}\",\"indexPrefix\":\"[a-z0-9][a-z0-9._-]{0,99}\"\\}(?:,\\{\"namespaces\":\\[\"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\"(?:,\"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\")*\\],\"host\":\"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?\",\"region\":\"[a-z]{2}(?:-gov|-iso[a-z]?)?-[a-z]+-[0-9]{1,2}\",\"indexPrefix\":\"[a-z0-9][a-z0-9._-]{0,99}\"\\})*)?\\]$",
+      "hint": "One line of compact JSON, no spaces: an array of objects, each with exactly these four keys in this order - namespaces (an array of namespace names), host (the OpenSearch host name alone, with no https:// and no port), region (the AWS region that signs the requests) and indexPrefix (the index name prefix, lower case). [] sends nothing. A value that does not parse would break the fluent-bit HelmRelease, so it is refused here, before anything is applied.",
+      "example": "[{\"namespaces\":[\"team-a\",\"team-b\"],\"host\":\"logs.example.com\",\"region\":\"us-east-1\",\"indexPrefix\":\"team-a-logs\"}]",
+      "consumedBy": "fluent-bit logForwards",
+      "description": "Namespaces whose logs fluent-bit also sends to a remote OpenSearch, signed with an AWS key, as a list of forwards. Every pod and container in a listed namespace is sent; no other namespace is. The cluster keeps its own copy in its own OpenSearch either way. Each forward adds one output, and the forwards share the one Secret LOG_FORWARD_SECRET names. Sending is buffered on the node's disk, up to 2 GiB per forward, so a remote that is down for a while loses nothing until that fills. Optional, and the manifest that reads it carries a `:=` default of `[]`, so an installation that never sets it renders the config it always did. Set it and re-run Provision 4 - no commit."
+    },
+    {
+      "key": "LOG_FORWARD_SECRET",
+      "env": "LOG_FORWARD_SECRET",
+      "githubSource": "LOG_FORWARD_SECRET",
+      "githubKind": "variable",
+      "required": false,
+      "pattern": "^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$",
+      "hint": "The name of a Secret in the observability namespace, as a DNS name: lower case letters, digits, dots and hyphens.",
+      "example": "fluent-bit-log-forward",
+      "consumedBy": "fluent-bit envFrom",
+      "description": "Name of the Secret that holds the AWS key LOG_FORWARDS signs with: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. One Secret for every forward, because the AWS credential chain reads these two environment variables before anything else and a second Secret could not be live beside the first. Optional, with a `:=` default of fluent-bit-log-forward. The Secret itself is created by hand and is never in the repository; fluent-bit starts without it, and sends to the local OpenSearch as before. A change to the Secret needs a restart of the fluent-bit pods to be read."
+    },
+    {
       "key": "RESTIC_S3_REPOSITORY",
       "env": "RESTIC_S3_REPOSITORY",
       "githubSource": "RESTIC_S3_REPOSITORY",

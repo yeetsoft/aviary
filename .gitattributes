@@ -24,3 +24,7 @@
 # other end of the same fix, so that the bytes never arrive wrong rather than
 # only being corrected on the way out.
 *.ps1   text eol=lf
+
+# The golden fluent-bit config is compared byte for byte with a render made on
+# a Linux runner; a CRLF checkout would make every run a mismatch.
+scripts/fixtures/script-tests/fluent-bit/*.conf  text eol=lf
