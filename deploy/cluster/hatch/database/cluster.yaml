@@ -203,5 +203,11 @@ spec:
   # and the rest are in Grafana's CloudNativePG dashboard under the `hatch`
   # namespace, and that is where the sums in the resources block above are
   # checked against what the cluster is doing.
+  #
+  # The custom queries add this instance's costliest statements to the same
+  # scrape; ./monitoring-queries.yaml names the metrics.
   monitoring:
     enablePodMonitor: false
+    customQueriesConfigMap:
+      - name: hatch-pg-monitoring-queries
+        key: monitoring-queries.yaml

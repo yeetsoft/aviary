@@ -1,0 +1,75 @@
+# Custom metrics for hatch-pg, in the format of CloudNativePG's exporter:
+# which statements cost the database the most. ./kustomization.yaml generates
+# a ConfigMap from this file and ./cluster.yaml names it under
+# monitoring.customQueriesConfigMap. The exporter reads it beside the
+# operator's own cnpg-default-monitoring queries, so none of those are copied
+# here.
+#
+# What Prometheus gets, all counters:
+#
+#   cnpg_pg_stat_statements_top_calls                times the statement ran
+#   cnpg_pg_stat_statements_top_total_exec_seconds   time spent executing it
+#   cnpg_pg_stat_statements_top_rows                 rows returned or affected
+#
+# each labelled:
+#
+#   queryid   Postgres's identifier for the statement
+#   datname   the database it ran in
+#   query     the first 80 characters of its text, whitespace collapsed
+#
+# Only the 25 statements with the most total execution time are exported. Every
+# distinct statement is three more series, and pg_stat_statements holds
+# thousands, so the cut is what keeps Prometheus's series count small. A
+# statement that drops out of the 25 stops being reported until it returns.
+#
+# Only statements that start with select, insert, update, delete, with or merge
+# are exported, and the 25 are picked after that filter. Postgres replaces the
+# constants in those with $1, $2 and so on. It does not reliably do that for
+# utility statements, where a password written into an ALTER ROLE would become
+# a label.
+#
+# The rows are summed per database and queryid because pg_stat_statements keeps
+# one row for each role that ran a statement. Two rows with the same labels
+# would fail the instance's whole metrics scrape, not only these three metrics.
+#
+# primary: true, because the api connects to the primary only. A standby's
+# statistics hold little besides the monitoring queries themselves.
+pg_stat_statements_top:
+  query: |
+    SELECT s.queryid::text AS queryid,
+           d.datname,
+           left(regexp_replace(min(s.query), '\s+', ' ', 'g'), 80) AS query,
+           sum(s.calls)::bigint AS calls,
+           sum(s.total_exec_time) / 1000.0 AS total_exec_seconds,
+           sum(s.rows)::bigint AS rows
+      FROM pg_stat_statements s
+      JOIN pg_database d ON d.oid = s.dbid
+     WHERE s.query ~* '^\s*(select|insert|update|delete|with|merge)\y'
+     GROUP BY d.datname, s.queryid
+     ORDER BY sum(s.total_exec_time) DESC
+     LIMIT 25
+  primary: true
+  # One database is enough: the view covers the whole instance, so this one run
+  # reports the statements of hatch and quartz alike.
+  target_databases: ["postgres"]
+  # In the order the query selects them: the exporter matches label values to
+  # label names by position.
+  metrics:
+    - queryid:
+        usage: "LABEL"
+        description: "Postgres's identifier for the statement"
+    - datname:
+        usage: "LABEL"
+        description: "Database the statement ran in"
+    - query:
+        usage: "LABEL"
+        description: "First 80 characters of the statement text"
+    - calls:
+        usage: "COUNTER"
+        description: "Times the statement was executed"
+    - total_exec_seconds:
+        usage: "COUNTER"
+        description: "Total time spent executing the statement, in seconds"
+    - rows:
+        usage: "COUNTER"
+        description: "Total rows the statement returned or affected"

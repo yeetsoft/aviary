@@ -17,14 +17,14 @@
 #
 # Every hand-written manifest filed here declares `namespace: hatch` in its own
 # metadata, the one explicit way all three of this silo's layers read. The
-# `namespace:` transformer below is for the one resource that cannot carry it:
-# the ConfigMap ./quartz-ddl.sql is generated into, which kustomize gives no
-# namespace at all unless the Kustomization declares one - and a namespaced
-# kind with no namespace is what Flux's server-side apply rejects as
-# "namespace not specified". It covers the hand-written resources without
-# conflict, since they already agree with it. ../app deliberately does not
-# carry one, because its Flux image objects belong in flux-system and a
-# transformer there would relocate them.
+# `namespace:` transformer below is for the resources that cannot carry it:
+# the ConfigMaps generated from ./quartz-ddl.sql and ./monitoring-queries.yaml,
+# which kustomize gives no namespace at all unless the Kustomization declares
+# one - and a namespaced kind with no namespace is what Flux's server-side
+# apply rejects as "namespace not specified". It covers the hand-written
+# resources without conflict, since they already agree with it. ../app
+# deliberately does not carry one, because its Flux image objects belong in
+# flux-system and a transformer there would relocate them.
 #
 # The Namespace itself is *not* here. ../../infrastructure/config/namespaces.yaml
 # owns it, for that file's one-owner reason and because infra-config is
@@ -45,11 +45,20 @@ configMapGenerator:
   - name: quartz-ddl
     files:
       - quartz-ddl.sql
+  # The custom metrics ./cluster.yaml names. The label is what makes the
+  # operator reload the instances when the queries change.
+  - name: hatch-pg-monitoring-queries
+    files:
+      - monitoring-queries.yaml
+    options:
+      labels:
+        cnpg.io/reload: ""
 generatorOptions:
   # A fixed name, not the content-hash suffix kustomize adds by default. A
   # Job's pod template is immutable once created, so a hashed volume name that
   # changed on every DDL edit would be kustomize rewriting a reference on an
   # object it can no longer apply over, rather than beside. A DDL change is
   # picked up by deleting the completed Job and letting Flux recreate it
-  # against the (already updated) ConfigMap.
+  # against the (already updated) ConfigMap. The monitoring ConfigMap needs the
+  # fixed name too: kustomize does not rewrite the Cluster's reference to it.
   disableNameSuffixHash: true
