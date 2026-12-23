@@ -88,6 +88,27 @@ spec:
       # in ../app/deployment.yaml. Raising it is a change to both of those,
       # not to this line alone.
       max_connections: "100"
+      # Every statement that takes longer than 500 ms is written to the
+      # instance log with its duration, so an operator finds the slow ones by
+      # searching the log for "duration:" rather than by guessing. Quick
+      # statements stay out, which keeps the log readable.
+      log_min_duration_statement: "500"
+      # No bound-parameter value reaches the log. Fluent Bit ships these logs
+      # to OpenSearch and can forward a namespace's logs off the cluster
+      # (../../observability/controllers/fluent-bit.yaml), and Hatch's
+      # parameters carry issue text and sealed secrets. The statement text is
+      # still logged; the values bound into it are not, and neither is any
+      # value that arrives as a parameter.
+      log_parameter_max_length: "0"
+      # This line is the switch for pg_stat_statements. CloudNativePG treats
+      # any pg_stat_statements.* parameter as a request for the extension: it
+      # adds the library to shared_preload_libraries and runs CREATE EXTENSION
+      # in every database that accepts connections. Tracking top-level
+      # statements answers which ones cost the most. The extension holds a few
+      # MB of shared memory at the default pg_stat_statements.max of 5000, so
+      # the memory sum below is left as it is. A preloaded library needs a
+      # restart, so applying this restarts each instance once.
+      pg_stat_statements.track: "top"
 
   # required, not the preferred default: preferred will happily co-locate two
   # instances on one node under pressure, which silently converts an HA
