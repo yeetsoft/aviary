@@ -399,6 +399,9 @@ views the installation already has.
   name its container `api` too, so filter on namespace `hatch`:
   `kubernetes.namespace_name: hatch` is the query, and it needs no new index,
   template or saved search.
+  A database statement slower than 500 ms is in the `hatch-pg` instance logs
+  with its duration and no parameter values: search `kubernetes.namespace_name:
+  hatch` for the text `duration:`.
 - **Uptime.** A monitor in
   [`static-monitors-configmap.yaml`](../deploy/cluster/observability/controllers/static-monitors-configmap.yaml),
   synced into Uptime Kuma by AutoKuma, probing the api Service's readiness
