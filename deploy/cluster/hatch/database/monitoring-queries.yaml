@@ -15,7 +15,8 @@
 #
 #   queryid   Postgres's identifier for the statement
 #   datname   the database it ran in
-#   query     the first 80 characters of its text, whitespace collapsed
+#   query     the first 80 characters of its text, with whitespace collapsed
+#             and quoted strings replaced by '?'
 #
 # Only the 25 statements with the most total execution time are exported. Every
 # distinct statement is three more series, and pg_stat_statements holds
@@ -26,7 +27,10 @@
 # are exported, and the 25 are picked after that filter. Postgres replaces the
 # constants in those with $1, $2 and so on. It does not reliably do that for
 # utility statements, where a password written into an ALTER ROLE would become
-# a label.
+# a label. Even in the six it can keep the original text, for instance when a
+# prepared statement runs again after the statistics were reset, so the query
+# blanks quoted strings itself. A number written into a statement can still
+# show in that case.
 #
 # The rows are summed per database and queryid because pg_stat_statements keeps
 # one row for each role that ran a statement. Two rows with the same labels
@@ -38,7 +42,9 @@ pg_stat_statements_top:
   query: |
     SELECT s.queryid::text AS queryid,
            d.datname,
-           left(regexp_replace(min(s.query), '\s+', ' ', 'g'), 80) AS query,
+           left(regexp_replace(
+                  regexp_replace(min(s.query), '''[^'']*''', '''?''', 'g'),
+                  '\s+', ' ', 'g'), 80) AS query,
            sum(s.calls)::bigint AS calls,
            sum(s.total_exec_time) / 1000.0 AS total_exec_seconds,
            sum(s.rows)::bigint AS rows
