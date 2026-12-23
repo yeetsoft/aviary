@@ -86,8 +86,7 @@ spec:
             - name: http
               containerPort: 8080
           # Sized for the process this image runs - an ASP.NET
-          # Core host serving a board and a bundle. The memory limit is 2x the
-          # request.
+          # Core host serving a board and a bundle.
           #
           # Not 768Mi: a busy board - a long merge train and a dozen runners
           # polling it - runs the GC out of heap there. The heap ceiling is 75%
@@ -96,12 +95,22 @@ spec:
           # of memory." in turn and the Service is left with none Ready. The
           # .NET process prints that line itself; it is not the kernel's OOM
           # kill, and the pod's restart count is where it shows.
+          #
+          # The limit is temporarily 4x the request, not 2x. 1536Mi still ran
+          # out: the api's steady heap is 150-250MB, but moving a card into a
+          # column reads every card in that column whole, and a close moves it
+          # into the terminal column, which grows with every closed issue. A
+          # few merges at once reach the 1536Mi ceiling. The request stays put,
+          # so the three replicas schedule where they do today; the spike is
+          # brief, so the headroom is in the limit alone. Back to 2x once the
+          # api reads only the ranks it needs and a day has passed with no
+          # "Out of memory." restart.
           resources:
             requests:
               cpu: 100m
               memory: 768Mi
             limits:
-              memory: 1536Mi
+              memory: 3Gi
           env:
             # Docker, which ../migrate/job.yaml also sets, and it reads like
             # a mistake without this note: the image's own Docker settings
