@@ -378,8 +378,8 @@ change for `hatch-pg`.
 
 ## Where it shows up
 
-No dashboard was written for this instance, and that is the point: it joins the
-views the installation already has.
+Hatch has a dashboard of its own, and it sits beside the views the
+installation already has.
 
 - **Metrics.** The CNPG
   [`PodMonitor`](../deploy/cluster/observability/config/scrape/cloudnative-pg.yaml)
@@ -388,7 +388,10 @@ views the installation already has.
   draws hatch-pg's three instances. The 25 statements with the most total
   execution time are also exported, as `cnpg_pg_stat_statements_top_*`
   ([`monitoring-queries.yaml`](../deploy/cluster/hatch/database/monitoring-queries.yaml)
-  names each metric and label). The api Deployment's
+  names each metric and label). The
+  [Hatch dashboard](../deploy/cluster/hatch/database/hatch.json) adds those
+  costliest statements, connections against the api's caps, and CPU against the
+  limit. The api Deployment's
   replicas and restarts are already in the Kubernetes views, through
   kube-state-metrics, with nothing to add.
 - **Logs.** fluent-bit tails every container on every node, so api pod lines
