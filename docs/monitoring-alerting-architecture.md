@@ -2,12 +2,16 @@
 
 ## Summary
 
-Two things in the cluster notice trouble, and both tell one webhook:
+Two things in the cluster notice trouble, and both tell one webhook. A third
+reaches out to an address outside the installation while the installation is
+serving, so that a monitor out there can tell when the calls stop:
 
 - **Alertmanager** evaluates Prometheus rules. It answers "is the cluster
   healthy, and are the backups recent".
 - **Uptime Kuma** probes endpoints. It answers "is it up", and it hears when
   Alertmanager itself goes quiet.
+- **The heartbeat** calls one optional address every five minutes. It answers
+  "is the installation still serving", from outside it.
 
 The platform commits the shape. The webhook, its credential and the
 installation's own monitors are the installation's to supply.
@@ -17,13 +21,15 @@ Everything below runs in the `observability` namespace and is declared by
 Logs go through Fluent Bit into OpenSearch, read in OpenSearch Dashboards.
 Metrics and dashboards are Prometheus and Grafana.
 
-## The two alert paths
+## The three alert paths
 
 ```text
 PrometheusRules ──> Alertmanager ──POST──────────────────────┐
                          │                                    ├──> ALERT_WEBHOOK_URL
                          └─ Watchdog ──> Kuma push monitor    │
 monitors ──> Uptime Kuma ──"Alert webhook" notification──POST─┘
+
+heartbeat CronJob ──GET, every five minutes, while serving──> ALERT_HEARTBEAT_URL
 ```
 
 **Alertmanager.** The rules live in
@@ -45,6 +51,56 @@ covered within the hour.
 Kuma push monitor every few minutes. If Prometheus or Alertmanager dies, the
 pushes stop and Kuma sends its own notification, over the path that does not
 depend on either.
+
+## The heartbeat
+
+The third path is not an alert. It is a call, and its absence is the signal. It
+is a CronJob,
+[`heartbeat.yaml`](../deploy/cluster/observability/config/provisioning/heartbeat.yaml),
+running [`heartbeat.sh`](../deploy/cluster/observability/config/provisioning/heartbeat.sh)
+every five minutes. It needs one value, `ALERT_HEARTBEAT_URL`, an optional
+repository secret seeded as `alerts/heartbeat-url`. It lands as the Secret
+`alert-heartbeat`, key `url`, in the same `observability-alert-token` layer as
+the webhook token. An installation that sets none sees one `ExternalSecret` in
+`SecretSyncError`, every layer Ready, and a warning from the platform verify.
+
+With no address set, nothing is asked and nothing is sent: every run logs one
+line and succeeds. With one set, the address gets one GET, with no body and no
+added header, when the installation is serving:
+
+| Ingress | Hatch | Call |
+|---|---|---|
+| gives no HTTP answer | any | no |
+| answers | installed, `/health/ready` gives 200 through the ingress, certificate valid | yes |
+| answers | installed, anything else, a bad certificate included | no |
+| answers | not installed | yes |
+
+Hatch counts as not installed only when the cluster's DNS says the name of its
+Service does not exist (`NXDOMAIN`). A DNS timeout or any other error holds the
+call back: not knowing is not evidence that Hatch is gone. Each question is
+asked up to three times within a run, so one slow answer costs no call. The
+call itself is not retried, so the address sees one GET per run.
+
+**A run that holds its call back succeeds.** It logs one line saying why and
+ends as a success. Holding back is the heartbeat doing its job: the monitor
+outside notices the missing call, and a failed Job here would add a second
+message about the same thing.
+
+**A refused call fails the run.** After 30 minutes with no successful run,
+`HeartbeatCallFailing`
+([`heartbeat.yaml`](../deploy/cluster/observability/config/alerts/heartbeat.yaml))
+sends one alert on the ordinary Alertmanager path. The failed runs add no
+message of their own: the CronJob keeps a finished Job for ten minutes, so the
+chart's `KubeJobFailed`, which waits 15, never sees one. `HeartbeatMetricAbsent`
+fires if the CronJob is deleted or renamed. A run stuck on a lost node does not
+hold up the next one, and after a long outage the calls start again with
+nobody's help.
+
+**The address is the secret.** It often carries a token in its path. It is in no
+log, manifest or ConfigMap, including when the call fails and `curl` has an
+error to print: the script drops `curl`'s error output and never prints the
+address. The verify row on `Verify: Observability` says whether an address is
+set and whether the last run succeeded, and does not fail where none is set.
 
 ## The webhook
 

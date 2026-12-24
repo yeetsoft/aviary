@@ -365,8 +365,8 @@ layer in the order above that is not ready, and read its message.
   not meant to wait for ever. It is expected on a small cluster, and it is the
   reason in the table near the top of this page.
 - **`observability-alert-token`** is the reverse: it stays ready even when its
-  ExternalSecret reports an error. It does not wait for the alert token, which
-  is optional.
+  ExternalSecrets report an error. It does not wait for the alert token or the
+  heartbeat address, which are optional.
 
 If `infra-config` stays not ready for a long while, look at the wildcard
 certificate. The certificate is named `aerie-wildcard`, in `kube-system`:

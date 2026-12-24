@@ -186,8 +186,8 @@ pair (`SMB_USERNAME`, `SMB_PASSWORD`), the `aerie-longhorn` pair
 (`LONGHORN_AWS_ACCESS_KEY_ID`, `LONGHORN_AWS_SECRET_ACCESS_KEY`) and the hatch
 host's Route53 pair (`HATCH_ROUTE53_AWS_ACCESS_KEY_ID`,
 `HATCH_ROUTE53_AWS_SECRET_ACCESS_KEY`), plus the optional
-`ALERT_WEBHOOK_TOKEN`. [The values document](../../docs/values.md) says what
-each one is and which tab it goes on. What the seed writer and `aerie-eso` may
+`ALERT_WEBHOOK_TOKEN` and `ALERT_HEARTBEAT_URL`. [The values document](../../docs/values.md)
+says what each one is and which tab it goes on. What the seed writer and `aerie-eso` may
 do is in [the policies](#the-iam-policies-are-committed-not-retyped).
 
 The rest of what the workflow passes is listed in the same document. Optional

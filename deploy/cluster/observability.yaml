@@ -25,9 +25,9 @@
 # observed in order to run. An edge here would serialize two independent
 # layers and turn an application failure into an observability failure as well.
 #
-# observability-alert-token: the one ExternalSecret for the alert webhook's
-# optional bearer token. Its own comment below says why it is not part of
-# either layer above.
+# observability-alert-token: the ExternalSecrets for the two optional alert
+# values, the webhook's bearer token and the heartbeat address. Its own comment
+# below says why they are not part of either layer above.
 #
 # Controllers and config carry postBuild.substituteFrom the
 # aerie-cluster-config ConfigMap, for the same reason and with the same two
@@ -94,20 +94,23 @@ spec:
       - kind: ConfigMap
         name: aerie-cluster-config
 ---
-# The alert webhook's bearer token (parameters.json's alerts/webhook-token),
-# alone in a layer of its own.
+# The two optional alert values (parameters.json's alerts/webhook-token, the
+# webhook's bearer token, and alerts/heartbeat-url, the address the heartbeat
+# calls), alone in a layer of their own.
 #
-# The token is optional: a webhook that asks for no credential needs none. An
-# installation that never seeds it has an ExternalSecret sitting in
+# Both are optional: a webhook that asks for no credential needs no token, and
+# an installation with no outside monitor sets no address. An installation that
+# never seeds one has an ExternalSecret sitting in
 # SecretSyncError for good, and that must not leave a layer NotReady. So this
 # layer does not wait - unlike ./tailscale.yaml's `wait: true`, where a layer
 # stuck on an unseeded credential is the intended report. In infra-config or
 # observability-config, both of which wait, the same object would hold the
 # layer NotReady, and in infra-config everything downstream of it.
 #
-# Nothing depends on this layer. The one reader,
-# ./observability/config/provisioning/kuma-provision.yaml, names the Secret
-# `optional: true` and picks a new token up on an hourly run.
+# Nothing depends on this layer. The two readers,
+# ./observability/config/provisioning/kuma-provision.yaml and heartbeat.yaml
+# beside it, name their Secret `optional: true` and pick a new value up on their
+# next run, hourly and every five minutes.
 #
 # infra-config is the whole of its dependsOn: it registers the store and
 # creates the observability namespace. No postBuild - nothing under this path
