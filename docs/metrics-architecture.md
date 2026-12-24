@@ -16,6 +16,10 @@ dashboards at `metrics.${DOMAIN}`. Alerting is in
 | Containers | the kubelet's cAdvisor | scraped by the chart |
 | Hyper-V hosts | `windows_exporter` | the `WINDOWS_EXPORTER_TARGETS` list |
 
+Prometheus also takes pushed OTLP (OpenTelemetry protocol) metrics, from Hatch's
+api, and only from inside the cluster: the receiver takes writes without
+authentication, and no Ingress routes to Prometheus.
+
 [`Install-RunnerDependencies.ps1`](../scripts/runner/Install-RunnerDependencies.ps1)
 (`WindowsExporter`) installs `windows_exporter` natively on each Hyper-V host
 from a pinned, hash-checked MSI and opens its port to the local subnet;

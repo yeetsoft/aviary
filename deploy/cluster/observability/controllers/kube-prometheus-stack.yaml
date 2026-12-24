@@ -164,6 +164,36 @@ spec:
         ruleSelectorNilUsesHelmValues: false
 
         # -----------------------------------------------------------------
+        # Pushed metrics
+        # -----------------------------------------------------------------
+        # Everything above is scraped. Hatch's api is the one thing that is
+        # pushed: it sends its own metrics over OTLP (the OpenTelemetry
+        # protocol) when OTEL_EXPORTER_OTLP_ENDPOINT is set, and opens no
+        # scrape route of its own - ../../hatch/app/deployment.yaml sets it
+        # to this receiver. The receiver answers on the Prometheus Service at
+        # /api/v1/otlp and takes writes from anybody who can reach it, with no
+        # authentication. What keeps it closed is where it is not exposed:
+        # Prometheus has no Ingress (../config/ingress-logs.yaml and
+        # ingress-status.yaml route to other Services) and no NetworkPolicy
+        # selects its pods (the one in observability, in opensearch.yaml,
+        # selects OpenSearch's), so only a pod inside the cluster can reach
+        # it - the api's, from the hatch namespace, among them. Adding an
+        # Ingress for Prometheus would open it to whoever the Ingress is open
+        # to; put authentication in front of it first.
+        #
+        # translationStrategy is written though it is the version's default,
+        # because a default that moves would rename every pushed series, and
+        # Hatch's dashboard (../../hatch/database/hatch.json) is written
+        # against these names: dots become underscores, a unit becomes a
+        # suffix (_seconds, _bytes), a counter ends _total.
+        #
+        # Changing a Prometheus flag restarts its pod, so the first rollout
+        # leaves a short gap in scraping.
+        enableOTLPReceiver: true
+        otlp:
+          translationStrategy: UnderscoreEscapingWithSuffixes
+
+        # -----------------------------------------------------------------
         # Storage
         # -----------------------------------------------------------------
         # A StatefulSet's volumeClaimTemplates is immutable: getting the

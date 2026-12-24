@@ -179,6 +179,23 @@ spec:
               value: "Host=hatch-pg-rw;Port=5432;Database=hatch;Username=$(PGUSER);Password='$(PGPASSWORD)';Maximum Pool Size=15"
             - name: ConnectionStrings__Quartz
               value: "Host=hatch-pg-rw;Port=5432;Database=quartz;Username=$(PGUSER);Password='$(PGPASSWORD)';Maximum Pool Size=7"
+            # The api's own metrics, pushed to Prometheus's OTLP receiver
+            # (../../observability/controllers/kube-prometheus-stack.yaml says
+            # why that is reachable only from inside the cluster). The api
+            # sends nothing unless the first is set, and opens no scrape
+            # route. The name is the chart's Service, port 9090 its default;
+            # the exporter adds /v1/metrics itself, so it is not written here.
+            # The exporter's default protocol is gRPC, which Prometheus's
+            # receiver does not speak, so the second line is what makes the
+            # first work. An image from before the export existed ignores
+            # both, so the order of rollout does not matter. OTEL_SERVICE_NAME
+            # stays unset: the api sends hatch-api, which Prometheus makes the
+            # `job` label that ../database/hatch.json filters on.
+            # ../migrate/job.yaml carries neither: migrate mode starts no host.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: "http://kube-prometheus-stack-prometheus.observability.svc:9090/api/v1/otlp"
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: "http/protobuf"
             - name: TZ
               value: "${TZ}"
             # Written though the image's appsettings.json already defaults to
