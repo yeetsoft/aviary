@@ -7,7 +7,7 @@ page that walks it. It states facts about the tree. It has no steps of its own.
 Two things hold for the whole platform:
 
 - **It installs whole or not at all.** There is no smaller install. Every
-  account below is one you need, not one you might. The one exception is marked
+  account below is one you need, not one you might. The exceptions are marked
   in the third list.
 - **A YeetBox runs Windows with Hyper-V.** Every node is a virtual machine on
   one. A computer that cannot run Hyper-V cannot be a YeetBox.
@@ -62,7 +62,8 @@ not repeat that table.
 | A Google sign-in client | The standalone Hatch signs people in with a Google account. | [Accounts and values, step 6](accounts-and-values.md#6-the-google-sign-in-client) |
 | A Windows file share (SMB) | It holds the local copy of your backups. | [Accounts and values, step 7](accounts-and-values.md#7-the-file-share) |
 | A webhook that receives alerts | You bring your own. No particular product is required. | [Accounts and values, step 8](accounts-and-values.md#8-the-alert-webhook) |
-| Tailscale | This is the one row you can leave out. | [Accounts and values, step 9](accounts-and-values.md#9-tailscale-if-you-use-it) |
+| A service outside your home that listens for a call | It is optional. Only a service that runs elsewhere can notice that the whole cluster went quiet, so the cluster cannot do this for itself. No particular product is required. | [The outside address and the drill](outside-heartbeat.md) |
+| Tailscale | This is a row you can leave out. | [Accounts and values, step 9](accounts-and-values.md#9-tailscale-if-you-use-it) |
 | A router that can add a DHCP reservation and a name record | Every router has its own screens, and the platform has no way into them. You do it in your router's own interface. | [Prepare a YeetBox, step 2](prepare-a-yeetbox.md#2-reserve-an-address-for-the-computer-on-your-router) and [New cluster, step 7](new-cluster.md#7-make-the-name-records-on-your-home-network) |
 
 ## Where the scripts say the same
