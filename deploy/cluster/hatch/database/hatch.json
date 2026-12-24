@@ -3,7 +3,7 @@
   "title": "Hatch",
   "id": null,
   "schemaVersion": 39,
-  "description": "Hatch's own database: CPU against its limit, connections against the api's pool caps, and the statements that cost the most.",
+  "description": "Hatch's own database: CPU against its limit, connections against the api's pool caps, and the statements that cost the most. The api row below it draws the api's own request time, connection pools and heap.",
   "time": {
     "from": "now-6h",
     "to": "now"
@@ -452,6 +452,289 @@
               "Value #C": "Mean ms"
             }
           }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "row",
+      "title": "Api",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      },
+      "panels": []
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Request time by route",
+      "description": "Solid, left axis: requests per second to each route of the api. Dashed, right axis: the time within which 95% of that route's requests finished. A route is the template, not the address, so one line covers every ticket. Summed across the api's copies. The api is not a CloudNativePG pod, so the instance picker does not apply here. A pushed series has no staleness marker, so the last value of a pod that was replaced stays on the graph for five minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "axisLabel": "requests per second"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "95th percentile"
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (http_route) (rate(http_server_request_duration_seconds_count{job=\"hatch-api\"}[$__rate_interval]))",
+          "legendFormat": "{{http_route}} per second",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket{job=\"hatch-api\"}[$__rate_interval])))",
+          "legendFormat": "{{http_route}} 95th percentile",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Pools against caps",
+      "description": "Solid: connections in each of the api's two pools, hatch and quartz, one line per pool and state (used or idle) and a total per pool, for the busiest copy of the api. Dashed: each pool's cap. A pool's total is what to read against its cap. Unlike the backends panel above, which sums the copies against 60 and 28, this is one copy against its own cap of 15 and 7. The cap is the api's own report of Maximum Pool Size in deploy/cluster/hatch/app/deployment.yaml, so it follows a change there and no constant needs keeping in step. Npgsql names a pool after its whole connection string, so the name is cut down to the database. The api is not a CloudNativePG pod, so the instance picker does not apply here. A pushed series has no staleness marker, so the last value of a pod that was replaced stays on the graph for five minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 44
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0,
+          "custom": {
+            "stacking": {
+              "mode": "none"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/ cap$/"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (pool, db_client_connection_state) (label_replace(db_client_connection_count{job=\"hatch-api\"}, \"pool\", \"$1\", \"db_client_connection_pool_name\", \".*Database=([^;]+).*\"))",
+          "legendFormat": "{{pool}} {{db_client_connection_state}}",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (pool) (sum by (instance, pool) (label_replace(db_client_connection_count{job=\"hatch-api\"}, \"pool\", \"$1\", \"db_client_connection_pool_name\", \".*Database=([^;]+).*\")))",
+          "legendFormat": "{{pool}} total",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (pool) (label_replace(db_client_connection_max{job=\"hatch-api\"}, \"pool\", \"$1\", \"db_client_connection_pool_name\", \".*Database=([^;]+).*\"))",
+          "legendFormat": "{{pool}} cap",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Heap against limit",
+      "description": "The busiest copy of the api: the managed heap after its last garbage collection, summed over the generations (solid), the memory the process holds (solid), and the container's memory limit (dashed). The process holds more than the heap does, and it is the process that the limit applies to, so read the working set against the limit. The api is not a CloudNativePG pod, so the instance picker does not apply here. A pushed series has no staleness marker, so the last value of a pod that was replaced stays on the graph for five minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 44
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(sum by (instance) (dotnet_gc_last_collection_heap_size_bytes{job=\"hatch-api\"}))",
+          "legendFormat": "heap",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(dotnet_process_memory_working_set_bytes{job=\"hatch-api\"})",
+          "legendFormat": "working set",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(kube_pod_container_resource_limits{namespace=\"hatch\", container=\"api\", resource=\"memory\"})",
+          "legendFormat": "limit",
+          "refId": "C"
         }
       ]
     }

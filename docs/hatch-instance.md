@@ -391,7 +391,13 @@ installation already has.
   names each metric and label). The
   [Hatch dashboard](../deploy/cluster/hatch/database/hatch.json) adds those
   costliest statements, connections against the api's caps, and CPU against the
-  limit. The api Deployment's
+  limit. The api itself pushes its own metrics to Prometheus over OTLP
+  (`OTEL_EXPORTER_OTLP_ENDPOINT` in the
+  [api Deployment](../deploy/cluster/hatch/app/deployment.yaml)), and only
+  from inside the cluster: the receiver takes writes without authentication,
+  and no Ingress routes to Prometheus. The dashboard's api row draws request
+  time by route, each connection pool against its cap, and the heap against
+  the memory limit. The api Deployment's
   replicas and restarts are already in the Kubernetes views, through
   kube-state-metrics, with nothing to add.
 - **Logs.** fluent-bit tails every container on every node, so api pod lines
