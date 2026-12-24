@@ -633,8 +633,8 @@ comes up:
 
 Each asks for `host` and `ip_address`, as `Verify: Observability` does.
 
-The next page is [Add a node](add-a-node.md), item 8 in the
-[guide's list](README.md#the-pages-in-reading-order).
+The next page is [The outside address and the drill](outside-heartbeat.md), item 8
+in the [guide's list](README.md#the-pages-in-reading-order).
 
 Written from: this page was written by reading Aviary's workflows, scripts,
 manifests and README files. No workflow, script or gate was run, so every

@@ -649,6 +649,13 @@ You know it worked when you can send a test request to the address from a
 computer on your network, and the receiver shows it. A test from Uptime Kuma's
 own screen has `msg` alone, and that is normal.
 
+One more secret belongs beside these, and it is optional:
+[`ALERT_HEARTBEAT_URL`](../values.md#ALERT_HEARTBEAT_URL), on the Secrets tab. It
+is the address your cluster calls every five minutes, so that a service outside
+your home can tell you when the calls stop. It needs a service you choose, so it
+has [a page of its own](outside-heartbeat.md). Leave it unset for now and come
+back to it after [New cluster](new-cluster.md).
+
 Written from: read, not run.
 
 ## 9. Tailscale, if you use it

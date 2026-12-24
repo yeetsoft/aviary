@@ -125,6 +125,14 @@ heartbeat. Red or missing means Alertmanager's push is failing. Look for
 `AlertmanagerFailedToSendAlerts` firing. Until `Watchdog` is green, nothing
 notices Alertmanager dying.
 
+**Only a service outside the cluster hears the cluster itself go quiet.** `Watchdog`
+and every alert above are sent by the cluster, so a cluster that is down, or cut
+off from the internet, sends none of them. The heartbeat is one call every five
+minutes to an address outside your home, and the service there sends you a
+message when the calls stop. Setting it up, and proving it with a drill, is on
+[The outside address and the drill](guide/outside-heartbeat.md). Until the drill
+has run, do not count on it.
+
 ---
 
 # Restore procedures

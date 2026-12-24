@@ -26,8 +26,9 @@ text; it becomes a link when it lands.
 5. [Build a node](build-a-node.md) — build your first node on a prepared YeetBox, and prepare its data disk.
 6. [Accounts and values](accounts-and-values.md) — create each outside account the platform uses, and set every variable and secret.
 7. [New cluster](new-cluster.md) — install k3s and Flux on your node, bring the cluster up, and open its dashboards, log search and uptime page.
-8. [Add a node](add-a-node.md) — join a second or third server or a worker to the cluster, and raise its settings to match.
-9. [What stays manual](what-stays-manual.md) — every step the automation leaves to you, and every account it needs from outside, with the reason for each.
+8. [The outside address and the drill](outside-heartbeat.md) — set the address your cluster calls every five minutes, so that a service outside your home tells you when the calls stop, and prove it with a drill.
+9. [Add a node](add-a-node.md) — join a second or third server or a worker to the cluster, and raise its settings to match.
+10. [What stays manual](what-stays-manual.md) — every step the automation leaves to you, and every account it needs from outside, with the reason for each.
 
 Start with Concepts. Every later page uses its words without explaining them
 again.
