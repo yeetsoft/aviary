@@ -37,9 +37,11 @@
 #   INGRESS_PORT    the ingress's port (443)
 #   RETRY_SLEEP     seconds between tries (3)
 #   RESOLV_CONF     where the cluster domain is read from (/etc/resolv.conf)
-INGRESS_PORT="${INGRESS_PORT:-443}"
-RETRY_SLEEP="${RETRY_SLEEP:-3}"
-RESOLV_CONF="${RESOLV_CONF:-/etc/resolv.conf}"
+# No dollar-brace forms below: Flux expands them inside this ConfigMap, so
+# defaults are written with test instead.
+[ -n "$INGRESS_PORT" ] || INGRESS_PORT=443
+[ -n "$RETRY_SLEEP" ] || RETRY_SLEEP=3
+[ -n "$RESOLV_CONF" ] || RESOLV_CONF=/etc/resolv.conf
 TRIES=3
 
 log() {
@@ -51,7 +53,7 @@ hold_back() {
   exit 0
 }
 
-if [ -z "${HEARTBEAT_URL:-}" ]; then
+if [ -z "$HEARTBEAT_URL" ]; then
   log "no address set, nothing to do"
   exit 0
 fi
@@ -134,7 +136,7 @@ case "$code" in
     exit 0
     ;;
   *)
-    log "call refused (HTTP ${code:-000})"
+    log "call refused (HTTP $code)"
     exit 1
     ;;
 esac
