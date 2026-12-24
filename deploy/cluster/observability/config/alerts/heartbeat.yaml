@@ -1,0 +1,37 @@
+# The heartbeat's PrometheusRule beside ./backup.yaml, selected the same way
+# (../../controllers/kube-prometheus-stack.yaml's
+# ruleSelectorNilUsesHelmValues: false). docs/monitoring-alerting-architecture.md
+# draws the path these rules watch.
+#
+# A run that holds its call back succeeds, so a quiet heartbeat is not an alert
+# here: the monitor outside the installation is what notices missing calls. A
+# run whose call is refused fails, and these rules are the one message about
+# that. The failed runs add none of their own: ../provisioning/heartbeat.yaml
+# keeps a failed Job ten minutes, which the chart's KubeJobFailed (for: 15m)
+# never sees.
+#
+# With no address set every run still succeeds, so these rules stay quiet. The
+# `absent()` sibling is the rename-or-delete case, which would otherwise be
+# silence: see ./backup.yaml's header for why.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: heartbeat-alerts
+  namespace: observability
+spec:
+  groups:
+    - name: heartbeat
+      rules:
+        - alert: HeartbeatCallFailing
+          expr: time() - kube_cronjob_status_last_successful_time{namespace="observability", cronjob="heartbeat"} > 1800
+          labels:
+            severity: warning
+          annotations:
+            summary: 'No successful heartbeat run for {{ $value | humanizeDuration }} - the address refused the call, or no run has finished. `kubectl -n observability logs job/<newest heartbeat job>` while it is inside its ttlSecondsAfterFinished'
+        - alert: HeartbeatMetricAbsent
+          expr: absent(kube_cronjob_status_last_successful_time{namespace="observability", cronjob="heartbeat"})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: 'kube_cronjob_status_last_successful_time is missing for observability/heartbeat - the CronJob was deleted or renamed, and HeartbeatCallFailing can no longer fire for any input'

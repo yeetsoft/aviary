@@ -590,6 +590,10 @@ try {
         'sudo k3s kubectl -n observability get secret kuma-admin -o jsonpath={.metadata.name} 2>/dev/null || true'
         'printf ''\n--- grafanaadminsecret\n'''
         'sudo k3s kubectl -n observability get secret grafana-admin -o jsonpath={.metadata.name} 2>/dev/null || true'
+        'printf ''\n--- heartbeatsecret\n'''
+        'sudo k3s kubectl -n observability get secret alert-heartbeat -o jsonpath={.metadata.name} 2>/dev/null || true'
+        'printf ''\n--- heartbeatcronjob\n'''
+        'sudo k3s kubectl -n observability get cronjob heartbeat -o json 2>/dev/null || echo {}'
         'printf ''\n--- pods\n'''
         'sudo k3s kubectl -n observability get pods -o json 2>/dev/null || echo {}'
         'printf ''\n--- priorityclass\n'''
@@ -636,6 +640,8 @@ try {
     $externalSecrets = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'externalsecrets'))
     $kumaAdminSecretName = (Get-ProbeSection -Output $probe.StdOut -Name 'kumaadminsecret').Trim()
     $grafanaAdminSecretName = (Get-ProbeSection -Output $probe.StdOut -Name 'grafanaadminsecret').Trim()
+    $heartbeatSecretName = (Get-ProbeSection -Output $probe.StdOut -Name 'heartbeatsecret').Trim()
+    $heartbeatCronJob = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'heartbeatcronjob'
     $pods = @(Get-Items (ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'pods'))
     $priorityClass = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'priorityclass'
     $promTargets = ConvertFrom-ProbeJson -Output $probe.StdOut -Name 'promtargets'
@@ -813,6 +819,38 @@ try {
     }
     else {
         Add-Check -Step '6b.15' -Name 'Secret grafana-admin exists (6b.4)' -Status 'Fail' -Detail 'not found in namespace observability'
+    }
+
+    # --- Heartbeat (AV-100): whether an address is set, and whether the last
+    # run got through. The address is optional, so none is a pass, never a
+    # failure. The Secret's name is read, never its value - the address is the
+    # secret, and nothing here may print it.
+    if ($heartbeatSecretName -ne 'alert-heartbeat') {
+        Add-Check -Step '6b.15' -Name 'Heartbeat: address set, last run succeeded' -Status 'Pass' -Detail 'no address set (optional) - nothing is asked and nothing is sent'
+    }
+    elseif ($null -eq $heartbeatCronJob -or [string]::IsNullOrWhiteSpace([string](Get-Path $heartbeatCronJob 'metadata.name'))) {
+        Add-Check -Step '6b.15' -Name 'Heartbeat: address set, last run succeeded' -Status 'Fail' -Detail 'an address is set but CronJob heartbeat is not in namespace observability'
+    }
+    else {
+        $lastSuccess = Get-Path $heartbeatCronJob 'status.lastSuccessfulTime'
+        $lastSuccessAt = $null
+        if ($lastSuccess -is [datetime]) { $lastSuccessAt = $lastSuccess.ToUniversalTime() }
+        elseif (-not [string]::IsNullOrWhiteSpace([string]$lastSuccess)) {
+            $parsedAt = [datetime]::MinValue
+            if ([datetime]::TryParse([string]$lastSuccess, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$parsedAt)) { $lastSuccessAt = $parsedAt }
+        }
+        if ($null -eq $lastSuccessAt) {
+            Add-Check -Step '6b.15' -Name 'Heartbeat: address set, last run succeeded' -Status 'Fail' -Detail 'no successful run recorded - the CronJob has not yet got a call through'
+        }
+        else {
+            $ageMinutes = [math]::Round(([datetime]::UtcNow - $lastSuccessAt).TotalMinutes, 1)
+            if ($ageMinutes -lt 15) {
+                Add-Check -Step '6b.15' -Name 'Heartbeat: address set, last run succeeded' -Status 'Pass' -Detail "last successful run $ageMinutes minute(s) ago"
+            }
+            else {
+                Add-Check -Step '6b.15' -Name 'Heartbeat: address set, last run succeeded' -Status 'Fail' -Detail "last successful run $ageMinutes minute(s) ago, limit 15 - see 'kubectl -n observability get jobs' and docs/monitoring-alerting-architecture.md"
+            }
+        }
     }
 
     # --- Prometheus reports zero down targets - covers 6b.1, 6b.5, 6b.6 ----

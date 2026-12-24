@@ -1,0 +1,94 @@
+# One call every five minutes to an address outside the installation, while
+# the installation is serving. ./heartbeat.sh says what it asks and why a run
+# may hold its call back; docs/monitoring-alerting-architecture.md draws it as
+# the third alerting path, beside Alertmanager and the Uptime Kuma push
+# monitor.
+#
+# With no address seeded (parameters.json's alerts/heartbeat-url) the Secret
+# does not exist, the env var is empty and every run logs one line and
+# succeeds. That is the default, and it must stay quiet.
+#
+# Settings that look arbitrary and are not:
+#
+# - `concurrencyPolicy: Allow`. A run stuck on a lost node must not hold up the
+#   next one: with Forbid, one hung Pod would stop every later call until its
+#   activeDeadlineSeconds ran out, and with Replace it would be killed
+#   before it could say anything.
+# - `startingDeadlineSeconds: 120`. Without a deadline the controller counts
+#   missed starts and, past 100 of them (about eight hours of outage at this
+#   schedule), stops scheduling for good. With one it counts only the last 120
+#   seconds, so after a long outage the calls start again with nobody's help.
+# - `backoffLimit: 0`. The call is not retried: the address sees one GET per
+#   run. The questions before it are retried inside the script.
+# - `activeDeadlineSeconds: 240`, under the five-minute tick, so a hung run is
+#   ended before its successor would be.
+# - `ttlSecondsAfterFinished: 600`. The chart's KubeJobFailed rule
+#   (kube_job_failed > 0, for: 15m, read at chart 88.3.0, not overridden here)
+#   would send one message per failed run if a failed Job lingered. A Job that
+#   is gone in ten minutes never holds the condition for fifteen, so the chart's
+#   alert stays silent and ../alerts/heartbeat.yaml is the only message: one
+#   alert after 30 minutes without a success.
+#
+# The address comes from the alert-heartbeat Secret the
+# observability-alert-token layer syncs (../../../observability.yaml) and is
+# `optional: true`. It is the secret: it is not in this file, not in a
+# ConfigMap and not in any log. HATCH_HOST and INGRESS_VIP are not secret;
+# Flux's postBuild fills them in from aerie-cluster-config in this layer.
+#
+# curlimages/curl, a public image, the same as ./opensearch-provision.yaml. It
+# carries nslookup and timeout, which the script uses.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: heartbeat
+  namespace: observability
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Allow
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      ttlSecondsAfterFinished: 600
+      template:
+        spec:
+          restartPolicy: Never
+          # ../../controllers/priorityclass.yaml's aerie-observability.
+          priorityClassName: aerie-observability
+          containers:
+            - name: heartbeat
+              image: curlimages/curl:8.11.0
+              command:
+                - /bin/sh
+                - /scripts/heartbeat.sh
+              env:
+                - name: HATCH_HOST
+                  value: ${HATCH_HOST}
+                - name: INGRESS_VIP
+                  value: ${INGRESS_VIP}
+                - name: HEARTBEAT_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: alert-heartbeat
+                      key: url
+                      optional: true
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+              # Transient, so small. No CPU limit, per the convention every
+              # workload in this tree follows.
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
+          volumes:
+            - name: scripts
+              configMap:
+                name: heartbeat-scripts
+                defaultMode: 0o555

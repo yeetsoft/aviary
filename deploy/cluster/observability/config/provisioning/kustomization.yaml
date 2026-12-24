@@ -21,6 +21,7 @@ kind: Kustomization
 resources:
   - opensearch-provision.yaml
   - kuma-provision.yaml
+  - heartbeat.yaml
 configMapGenerator:
   - name: opensearch-provision-scripts
     namespace: observability
@@ -29,5 +30,11 @@ configMapGenerator:
       - apply-index-template.sh
       - create-index-pattern.sh
       - create-fleet-search.sh
+    options:
+      disableNameSuffixHash: true
+  - name: heartbeat-scripts
+    namespace: observability
+    files:
+      - heartbeat.sh
     options:
       disableNameSuffixHash: true

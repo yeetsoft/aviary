@@ -1,8 +1,9 @@
-# Layer 2's third tenant - see ../kustomization.yaml. Three PrometheusRules:
+# Layer 2's third tenant - see ../kustomization.yaml. Four PrometheusRules:
 # ./flux.yaml (Flux reconciliation), ./cluster.yaml (etcd quorum, Longhorn
 # degraded, CNPG replication lag and instance count)
 # and ./backup.yaml (restic, CNPG and Longhorn backup staleness, each with an
-# absent() sibling; docs/disaster-recovery.md holds the reasoning). Selected
+# absent() sibling; docs/disaster-recovery.md holds the reasoning) and
+# ./heartbeat.yaml (the heartbeat call going stale). Selected
 # regardless of label, same as ../scrape/'s objects and for the same reason:
 # ../../controllers/kube-prometheus-stack.yaml's
 # ruleSelectorNilUsesHelmValues: false.
@@ -12,3 +13,4 @@ resources:
   - flux.yaml
   - cluster.yaml
   - backup.yaml
+  - heartbeat.yaml

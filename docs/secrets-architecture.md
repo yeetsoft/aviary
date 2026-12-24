@@ -147,6 +147,7 @@ otherwise a promise that survives exactly as long as someone remembers it.
 | `hatch/secret-key` | `hatch-secret-key` in `hatch`, key `key` | the standalone Hatch's sealed secrets |
 | `smb/username`, `smb/password` | `smb-share` in `aerie`, keys `username` / `password` | the backup's share |
 | `alerts/webhook-token` | `alert-webhook` in `observability`, key `token` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
+| `alerts/heartbeat-url` | `alert-heartbeat` in `observability`, key `url` — rendered into the `observability-alert-token` layer, not here, via `path` (below) | optional |
 | `backup/*` | `restic` in `aerie`, keys `password` / `access-key-id` / `secret-access-key` | the restic backup CronJob |
 | `postgres/wal-s3-*` | `cnpg-wal-s3` in `aerie` and in `hatch`, keys `access-key-id` / `secret-access-key` / `region` | CloudNativePG WAL archiving |
 | `longhorn/backup-s3-*` | `longhorn-backup-target` in `longhorn-system`, keys `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | the Longhorn backup target |
@@ -178,7 +179,7 @@ the directory by hand; nothing checks that.
 
 Where a credential is optional for good, so that an installation may never seed
 it, the `path` block renders into a layer that holds nothing else and sets
-`wait: false`. `observability-alert-token` is that layer: unseeded, its
+`wait: false`. `observability-alert-token` is that layer: unseeded, each
 `ExternalSecret` reports `SecretSyncError`, the layer is Ready all the same, and
 the platform verify warns instead of failing. A layer that waits, like
 `tailscale`, stays NotReady until the value arrives.
