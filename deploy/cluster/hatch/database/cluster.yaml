@@ -144,14 +144,25 @@ spec:
   # connection term is one the API cannot reach on its own.
   #
   # The request is half the limit, and is about the steady state: full shared
-  # buffers plus the two dozen backends an ordinary day holds open. CPU has not
-  # been measured the same way.
+  # buffers plus the two dozen backends an ordinary day holds open.
+  #
+  # CPU is a sum too, from a week of the primary's use with 11 runners polling
+  # the board, under a limit of one CPU:
+  #
+  #   peak, as a 5-minute rate          0.71 cores
+  #   peak, as a 1-minute rate          1.00 cores, held there by the limit
+  #   95th percentile, 5-minute rate    0.29 cores
+  #
+  # The limit is twice the 1-minute peak, for twice the runners. That peak was
+  # cut off by the old limit, so 2 is the least that will do: if the primary is
+  # still throttled, raise it. The request is the 95th percentile rounded up.
+  # Every instance carries the primary's figures, since any of them can be it.
   resources:
     requests:
-      cpu: 100m
+      cpu: 300m
       memory: 1Gi
     limits:
-      cpu: "1"
+      cpu: "2"
       memory: 2Gi
 
   bootstrap:
@@ -181,11 +192,12 @@ spec:
         # Bare name, resolved in this namespace - ./objectstore.yaml.
         barmanObjectName: hatch-pg-wal
 
-  # Let the operator switch over on an image or config change rather than
-  # waiting on a human `kubectl cnpg promote`. With dataDurability: required
-  # the promoted replica is by definition caught up, so this is a safe
-  # default; a supervised strategy here would mostly mean a rollout that
-  # silently never finishes.
+  # Let the operator finish a rollout without waiting on a human.
+  # primaryUpdateMethod is left at its default, restart: the standbys are
+  # recreated first, one at a time, then the primary's pod is deleted and
+  # recreated on the same node, with no switchover. The database is unreachable
+  # through hatch-pg-rw until it is back. A supervised strategy here would
+  # mostly mean a rollout that silently never finishes.
   primaryUpdateStrategy: unsupervised
 
   # Left at its default (false). ./quartz-ddl-job.yaml and the migration Job
